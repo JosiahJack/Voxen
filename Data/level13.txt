@@ -8263,7 +8263,7 @@ constIndex:449|lP.x:258.04|lP.y:-16.14|lP.z:2.55|lR.x:-.70711|lR.w:.70711|health
 constIndex:455|lP.x:264.549|lP.y:-18.77698|lP.z:-.06147|lR.x:-.70711|lR.w:.70711|health:-1|cyberHealth:100
 constIndex:448|lP.x:264.46|lP.y:-25.1237|lP.z:2.66091|lR.x:-.70711|lR.w:.70711|health:-1|cyberHealth:100
 constIndex:452|lP.x:247.9505|lP.y:-18.53|lP.z:1.28|lR.x:-.70711|lR.w:.70711|health:-1|cyberHealth:100
-constIndex:451|lP.x:263.32|lP.y:-28.998|lP.z:6.35|lR.x:-.70711|lR.w:.70711|health:-1|cyberHealth:100
+constIndex:451|lP.x:263.32|lP.y:-28.998|lP.z:6.35|lR.x:-.70711|lR.w:.70711|health:-1|cyberHealth:100|version:0
 constIndex:452|lP.x:221.036|lP.y:-7.147|lP.z:56.34|lR.x:-.70711|lR.w:.70711|health:-1|cyberHealth:100
 constIndex:480|go.activeSelf:0|lP.x:218.52|lP.y:-15.33|lP.z:57.675|lS.x:.8|lS.y:.8|lS.z:.8
 constIndex:480|lP.x:214.68|lP.y:-19.17|lP.z:46.15|lS.x:.8|lS.y:.8|lS.z:.8
@@ -8296,7 +8296,7 @@ constIndex:448|lP.x:185.0914|lP.y:4.85|lP.z:-21.82273|lR.x:-.70711|lR.w:.70711|h
 constIndex:456|lP.x:200.53|lP.y:5.82|lP.z:-24.49577|lR.x:-.70711|lR.w:.70711|health:-1|cyberHealth:100
 constIndex:450|lP.x:200.4882|lP.y:7.292|lP.z:-14.01|lR.x:-.70711|lR.w:.70711|health:-1|cyberHealth:100
 constIndex:452|lP.x:123.644|lP.y:-.074|lP.z:27.02|lR.x:-.70711|lR.w:.70711|health:-1|cyberHealth:100
-constIndex:451|lP.x:120.9409|lP.y:-.225|lP.z:3.81148|lR.x:-.70711|lR.w:.70711|health:-1|cyberHealth:100
+constIndex:451|lP.x:120.9409|lP.y:-.225|lP.z:3.81148|lR.x:-.70711|lR.w:.70711|health:-1|cyberHealth:100|version:5
 constIndex:453|lP.x:157.0289|lP.y:-15.65|lP.z:29.416|lR.x:-.22415|lR.y:.1294|lR.z:.48293|lR.w:.83654|health:-1|cyberHealth:100
 constIndex:453|lP.x:123.7576|lP.y:26.348|lP.z:-26.68708|lR.x:-.70711|lR.w:.70711|health:-1|cyberHealth:100
 constIndex:452|lP.x:123.7715|lP.y:14.41|lP.z:-34.64|lR.x:-.70711|lR.w:.70711|health:-1|cyberHealth:100
@@ -8308,14 +8308,14 @@ constIndex:480|lP.x:134.06|lP.y:-3.68|lP.z:-49.92295|lS.x:.8|lS.y:.8|lS.z:.8
 constIndex:452|lP.x:146.862|lP.y:-3.559|lP.z:-47.3382|lR.x:-.70711|lR.w:.70711|health:-1|cyberHealth:100
 constIndex:454|lP.x:173.7206|lP.y:-.332|lP.z:-17.87451|lR.x:-.70711|lR.w:.70711|health:-1|cyberHealth:30
 constIndex:448|lP.x:157.036|lP.y:-.634|lP.z:-34.523|lR.x:-.70711|lR.w:.70711|health:-1|cyberHealth:100
-constIndex:451|lP.x:159.5445|lP.y:31.32281|lP.z:-3.86|lR.x:-.70711|lR.w:.70711|health:-1|cyberHealth:100
+constIndex:451|lP.x:159.5445|lP.y:31.32281|lP.z:-3.86|lR.x:-.70711|lR.w:.70711|health:-1|cyberHealth:100|version:3
 constIndex:456|lP.x:169.7732|lP.y:14.09|lP.z:-6.42|lR.x:-.70711|lR.w:.70711|health:-1|cyberHealth:260
 constIndex:450|lP.x:156.04|lP.y:19.01|lP.z:21.67215|lR.x:-.70711|lR.w:.70711|health:-1|cyberHealth:100
 constIndex:454|lP.x:146.7919|lP.y:26.99|lP.z:2.56|lR.x:-.70711|lR.w:.70711|health:-1|cyberHealth:100
 constIndex:555|lP.x:146.7509|lP.y:13.074|lP.z:2.693|lR.x:.48296|lR.y:-.22414|lR.z:-.12941|lR.w:.83652|textIndex:467|target:lev5flightbay23bulkhead|health:-1|cyberHealth:100|doorUnlock:1
 constIndex:456|lP.x:128.79|lP.y:38.22|lP.z:32.03|lR.x:-.70711|lR.w:.70711|health:-1|cyberHealth:100
 constIndex:456|lP.x:205.6261|lP.y:9.058|lP.z:42.14|lR.x:-.70711|lR.w:.70711|health:-1|cyberHealth:200
-constIndex:451|lP.x:218.4442|lP.y:7.369|lP.z:33.54937|lR.x:-.70711|lR.w:.70711|health:-1|cyberHealth:100
+constIndex:451|lP.x:218.4442|lP.y:7.369|lP.z:33.54937|lR.x:-.70711|lR.w:.70711|health:-1|cyberHealth:100|version:2
 constIndex:454|lP.x:208.5177|lP.y:6.997|lP.z:23.188|lR.x:-.70711|lR.w:.70711|health:-1|cyberHealth:80
 constIndex:454|lP.x:154.47|lP.y:25.02|lP.z:15.36|lR.x:-.70711|lR.w:.70711|health:-1|cyberHealth:100
 constIndex:456|lP.x:154.41|lP.y:49.33|lP.z:-6.37|lR.x:-.70711|lR.w:.70711|health:-1|cyberHealth:50
@@ -8348,7 +8348,7 @@ constIndex:452|lP.x:163.4192|lP.y:7.94|lP.z:79.4|lR.x:-.5|lR.y:-.5|lR.z:-.5|lR.w
 constIndex:480|go.activeSelf:0|lP.x:151.95|lP.y:15.83|lP.z:73.05|lS.x:.8|lS.y:.8|lS.z:.8
 constIndex:480|lP.x:151.95|lP.y:15.83|lP.z:78.17|lS.x:.8|lS.y:.8|lS.z:.8
 constIndex:480|lP.x:151.95|lP.y:13.27|lP.z:75.61081|lS.x:.8|lS.y:.8|lS.z:.8
-constIndex:451|lP.x:167.21|lP.y:6.67|lP.z:75.36815|lR.x:-.70711|lR.w:.70711|health:-1|cyberHealth:100
+constIndex:451|lP.x:167.21|lP.y:6.67|lP.z:75.36815|lR.x:-.70711|lR.w:.70711|health:-1|cyberHealth:100|version:4
 constIndex:452|lP.x:163.4192|lP.y:7.94|lP.z:71.71916|lR.x:-.5|lR.y:-.5|lR.z:-.5|lR.w:.5|health:-1|cyberHealth:100
 constIndex:455|lP.x:167.26|lP.y:20.33|lP.z:75.605|lR.x:-.70711|lR.w:.70711|health:-1|cyberHealth:100
 constIndex:449|lP.x:135.229|lP.y:8.933|lP.z:46.11056|lR.x:-.70711|lR.w:.70711|health:-1|cyberHealth:50
@@ -8356,7 +8356,7 @@ constIndex:454|lP.x:133.964|lP.y:22.15|lP.z:65.388|lR.x:-.70711|lR.w:.70711|heal
 constIndex:480|lP.x:133.9632|lP.y:20.85|lP.z:62.69|lS.x:.8|lS.y:.8|lS.z:.8
 constIndex:480|go.activeSelf:0|lP.x:137.833|lP.y:13.99|lP.z:46.15|lS.x:.8|lS.y:.8|lS.z:.8
 constIndex:448|lP.x:209.5|lP.y:33.44|lP.z:35.77995|lR.x:-.70711|lR.w:.70711|health:-1|cyberHealth:100
-constIndex:451|lP.x:238.9701|lP.y:51.496|lP.z:1.16504|lR.x:-.70711|lR.w:.70711|health:-1|cyberHealth:100
+constIndex:451|lP.x:238.9701|lP.y:51.496|lP.z:1.16504|lR.x:-.70711|lR.w:.70711|health:-1|cyberHealth:100|version:6
 constIndex:480|lP.x:245.48|lP.y:54.09|lP.z:7.64082|lR.z:-.38268|lR.w:.92388|lS.x:.8|lS.y:.8|lS.z:.8
 constIndex:480|go.activeSelf:0|lP.x:250.6|lP.y:54.09|lP.z:12.76|lR.z:.38268|lR.w:.92388|lS.x:.8|lS.y:.8|lS.z:.8
 constIndex:480|lP.x:245.35|lP.y:42.79|lP.z:17.45|lS.x:.8|lS.y:.8|lS.z:.8

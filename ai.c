@@ -61,12 +61,6 @@ void InitNPC(u16 i) {
 float Tranquilize(u16 i, float amount, bool energy) { const NPCTable* npc = &npcTable[World.instances[i].index - 419]; if(npc->type == NPCType_Robot && !energy){return 0.0f;} float tranqSecs = (amount < 3.0f) ? npc->timeForTranq : amount; World.instances[i].tranquilizeFinished = vmax(World.pauseRelativeTime + tranqSecs, World.instances[i].tranquilizeFinished + tranqSecs); return tranqSecs; }
 bool HasHealth(u16 i) { return npcTable[World.instances[i].index - 419].type == NPCType_Cyber ? (World.instances[i].cyberHealth > 0.0f) : (World.instances[i].health > 0.0f); }
 static void AISetEnemy(u16, u16);
-void CyberDecoySetTarget(u16 decoy) {
-    for (u16 i = INSTS_1ST_IDX; i < World.instCount; ++i) {
-        if (!IdxIsNPC(World.instances[i].index) || npcTable[World.instances[i].index - 419].type != NPCType_Cyber) { continue; } if (World.instances[i].currentState == AIState_Dead || World.instances[i].currentState == AIState_Dying) { continue; } u16 en = World.instances[i].enemy; if (!en) { continue; }
-        if (decoy != U16_MAX) { if (en == PLAYER1) { AISetEnemy(i, decoy); flag_set(&World.instances[i].entflags, EF_ENEM_IN_LOS, true); } } else if (!IdxIsNPC(World.instances[en].index) && en != PLAYER1) { World.instances[i].enemy = 0; World.instances[i].posCheckFinished = World.pauseRelativeTime; flag_set(&World.instances[i].entflags, EF_ENEM_IN_LOS, false); }
-    }
-}
 const V3 sightPointOffsets[NUM_AI_TYPES]={{0.0f,1.066f,0.654f}/*0 AUTOBOMB*/,{0.0f,1.824f,0.0f}/*1 CYBORG ASSASSIN*/,{0.0f,1.041f,0.0f}/*2 AVIAN MUTANT*/,{0.0f,1.89f,0.0f}/*3 EXEC-BOT*/,{0.0f,0.86f,0.0f}/*4 CYBORG DRONE*/,{0.0f,1.875f,0.0f}/*5 CORTEX REAVER*/,{0.0f,1.736f,0.0f}/*6 CYBORG WARRIOR*/,{0.0f,1.913f,0.144f}/*7 CYBORG ENFORCER*/,{0.0f,2.082f,0.174f}/*8 CYBORG ELITE GUARD*/,{0.0f,2.014f,0.105f}/*9 CYBORG OF ED DIEGO*/,{0.0f,1.338f,0.0f}/*10 SECURITY-1 ROBOT*/,{0.0f,1.797f,0.0f}/*11 SECURITY-2 ROBOT*/,{0.447f,0.965f,0.477f}/*12 MAINTENANCE ROBOT*/,{0.011f,2.185f,0.117f}/*13 MUTANT CYBORG*/,{0.0f,1.759f,0.215f}/*14 HOPPER*/,{0.0f,1.843f,0.0f}/*15 HUMANOID MUTANT*/,{0.0f,0.605f,0.0f}/*16 INVISIBLE MUTANT*/,{0.161f,1.651f,0.223f}/*17 VIRUS MUTANT*/,{0.0f,0.323f,0.0f}/*18 SERV-BOT*/,{0.0f,0.0f,0.0f}/*19 FLIER BOT*/,{0.0f,0.0f,0.0f}/*20 ZERO-G MUTANT*/,{0.0f,1.45f,1.222f}/*21 GORILLA TIGER MUTANT*/,{0.0f,0.618f,0.0f}/*22 REPAIR BOT*/,{0.0f,1.0f,0.0f}/*23 PLANT MUTANT*/,{0.0f,-0.14f,0.0f}/*24 CYBER DOG*/,{-0.465f,0.0f,0.212f}/*25 CYBER GUARD*/,{0.0f,-0.343f,0.151f}/*26 CYBER RAM*/,{0.0f,0.0f,0.0f}/*27 CYBER CORTEX REAVER*/,{0.0f,0.0f,-0.017f}/*28 SHODAN*/};
 INLINE V3 ai_sight_pos(Entity* e);
 typedef struct { V3 gunPoint, gunPoint2; } AIMuzzleOffsets;
@@ -120,7 +114,7 @@ void DoorActuate(u16);
 bool AICheckIfEnemyInSight(u16 idx) {
     u16 eidx=World.instances[idx].enemy; if (!eidx || !HasHealth(idx)) return false; u16 n = (u16)(World.instances[idx].index - 419); const NPCTable* npc=&npcTable[n]; bool cyber = npc->type == NPCType_Cyber; bool enIsNPC = (World.layer[eidx] & L_NPC) != 0; i32 diff = cyber ? World.diffCyb : World.diffCbt; if (!NPCInPlayerPVS(idx)) return false;/*Cell PVS gate, same as the player path below. Was skipped for NPC targets, so NPCs tracked enemies through the whole level.*/
     if (diff == 0 && n != 28) return false; if (Cheats.notarget && !enIsNPC) { World.instances[idx].enemy = 0; World.instances[idx].posCheckFinished = World.pauseRelativeTime + AI_POS_CHECK_DELAY; World.instances[idx].lastPosition = World.position[idx]; flag_set(&World.instances[idx].entflags, EF_ENEM_IN_LOS, false); return false; }
-    if (cyber && World.decoyActive && eidx == World.decoyInstance) { flag_set(&World.instances[idx].entflags, EF_ENEM_IN_LOS, true); return true; }
+    if (cyber && World.decoyActive) { flag_set(&World.instances[idx].entflags, EF_ENEM_IN_LOS, false); return false; }
     V3 spos = ai_sight_pos(&World.instances[idx]); float dist = V3_Dist(World.position[eidx], spos); if (dist > npc->sightRange) return false;
     if (cyber) { return true;/*Cyborgs see through geometry by design; every other target, NPC included, falls through to the raycast.*/ }
     V3 lineN = V3_Normalize(V3_AsubB(World.position[eidx], spos)); RaycastHit hit=Raycast(spos, lineN, npc->sightRange, enIsNPC ? (LMASK_NPC_SIGHT | L_NPC) : LMASK_NPC_SIGHT); /*L_NPC only when the target is an NPC: LMASK_NPC_SIGHT omits it, so the ray would otherwise pass straight through the target (on purpose though! player is important and this improves infighting chances).*/
@@ -135,17 +129,12 @@ bool AICheckIfEnemyInSight(u16 idx) {
 }
 static void AISetEnemy(u16 idx, u16 eidx) {
     if (!eidx) {return;}
-    if (eidx == PLAYER1) {
-        u16 d = U16_MAX;
-        if (!World.decoyActive) { World.decoyInstance = U16_MAX; } else { u16 check_d = World.decoyInstance; if (check_d >= INSTS_1ST_IDX && check_d < World.instCount && World.instances[check_d].index == 553u) { d = check_d; } else { for (u16 i = INSTS_1ST_IDX; i < World.instCount; ++i) { if(World.instances[i].index == 553u){World.decoyInstance = i; d = i; break;} } if (d == U16_MAX) { World.decoyInstance = U16_MAX; } } }
-        if (d != U16_MAX && (npcTable[World.instances[idx].index - 419].type == NPCType_Cyber)) eidx = d;
-    }
     World.instances[idx].enemy = eidx; World.instances[idx].posCheckFinished = World.pauseRelativeTime + AI_POS_CHECK_DELAY; flag_set(&World.instances[idx].entflags,EF_WANDERING,false); World.instances[idx].wanderFinished = World.pauseRelativeTime; 
     World.instances[idx].lastPosition = World.position[idx]; World.instances[idx].targettingPosition = V3Add(V3Add(World.position[eidx],World.colliderCenter[eidx]),(V3){0.0f,AI_TARGET_OFFSET_Y,0.0f}); AISetHuntFinished(idx);
 }
 static void AIPlaySightSound(u16 idx) { if ((!(World.instances[idx].entflags&EF_FIRST_SIGHTING)) || (!HasHealth(idx)) || (World.instances[idx].entflags&EF_ACT_AS_CORPSE_ONLY)){return;} flag_set(&World.instances[idx].entflags,EF_FIRST_SIGHTING,false); play_wav(aiSFX[1][World.instances[idx].index - 419],AppliedFXVol(1.0f),World.position[idx],true); }
 bool AICheckIfPlayerInSight(u16 idx) {
-    u16 n = (u16)(World.instances[idx].index - 419); const NPCTable* npc=&npcTable[n]; bool cyber = npc->type == NPCType_Cyber; i32 diff = cyber ? World.diffCyb : World.diffCbt; if (!NPCInPlayerPVS(idx) || (diff == 0 && n != 28)) return false; if (World.instances[idx].enemy) return AICheckIfEnemyInSight(idx);
+    u16 n = (u16)(World.instances[idx].index - 419); const NPCTable* npc=&npcTable[n]; bool cyber = npc->type == NPCType_Cyber; i32 diff = cyber ? World.diffCyb : World.diffCbt; if (!NPCInPlayerPVS(idx) || (diff == 0 && n != 28)) return false; if (World.instances[idx].enemy) return AICheckIfEnemyInSight(idx); if (cyber && World.decoyActive) return false;
     flag_set(&World.instances[idx].entflags,EF_ENEM_IN_LOS,false); if (Cheats.notarget || World.invP1.ressurectingFinished > World.pauseRelativeTime) { return false; } V3 playerPos=World.position[PLAYER1], spos=ai_sight_pos(&World.instances[idx]); float dist=V3_Dist(playerPos,spos); if (dist > npc->sightRange) return false;
     if (cyber) { AISetEnemy(idx,PLAYER1); AIPlaySightSound(idx); return true; } V3 checkN = V3_Normalize(V3_AsubB(playerPos,spos)); float cosA = vclamp(V3_dot(checkN,World.instances[idx].forward), -1.0f, 1.0f); float angle = vacosf(cosA) * (180.0f / PI); bool makingNoise = World.invP1.makingNoise;
     if (angle < npc->fov * 0.5f) { RaycastHit hit = Raycast(spos, checkN, dist + 0.1f, LMASK_NPC_SIGHT); if (hit.hit && hit.hitInstanceIndex == PLAYER1) { flag_set(&World.instances[idx].entflags, EF_ENEM_IN_LOS, true); AISetEnemy(idx,PLAYER1); AIPlaySightSound(idx); return true; } if (!hit.hit && makingNoise && dist < npc->hearingRange) { AISetEnemy(idx,PLAYER1); AIPlaySightSound(idx); return true; } }
@@ -242,13 +231,9 @@ static bool AICanAttack(u16 selfIdx, float dsq, u8 type, float dsqToEnemy) {
     if ((!(self->entflags & EF_ENEM_IN_FRONT)) || (type >= 2 && !(self->entflags & EF_ENEM_IN_FOV))){return false;} float wait = type == 3 ? self->randWaitAtt3Finished : (type == 2 ? self->randWaitAtt2Finished : self->randWaitAtt1Finished); return wait < World.pauseRelativeTime;
 }
 static void AIBrakingMovement(Entity* self) { u16 sidx=(u16)(self - World.instances); u8 ni=self->index-419; if (ni == 1 || (ni >= 3 && ni <= 9) || (ni >= 11 && ni <= 13) || ni == 17 || ni == 23) { World.velocity[sidx].x *= 0.15f; World.velocity[sidx].z *= 0.15f; } }
-static float ai_attack_clip_time(const Entity* self, i32 slot) {
-    if (self->animationNum >= MAXANIM || slot < 1 || slot > 3) return 0.0; u8 c = (u8)(A_ATTACK1 + (slot - 1)); if (c >= MAX_ANIMCLIPS) return 0.0; const AnimationClip* clip = &mdlAnimClips[self->animationNum][c]; if (clip->framerate <= 0 || clip->speed <= 0 || clip->frameEnd < clip->frameStart) return 0.0; return (float)(clip->frameEnd - clip->frameStart + 1) / ((float)clip->framerate * clip->speed);
-}
 static void AIStartAttack(Entity* self, i32 n) {
     AIBrakingMovement(self); const NPCTable* npc = &npcTable[self->index - 419]; float between,toActual; switch (n) { case 1: between = npc->attack[0].timeBetween; toActual = npc->attack[0].timeToActual; break; case 2: between = npc->attack[1].timeBetween; toActual = npc->attack[1].timeToActual; break; default: between = npc->attack[2].timeBetween; toActual = npc->attack[2].timeToActual; break; }
-    float clipTime = ai_attack_clip_time(self, n);
-    float dur = clipTime > 0.0f ? (clipTime > toActual ? clipTime : toActual) : between + toActual;
+    float dur = between + toActual;
     self->attackFinished = World.pauseRelativeTime + dur; self->gracePeriodFinished = World.pauseRelativeTime + toActual; self->currentState = (AIState)(AIState_Attack1 + (n - 1));
 }
 static void AIRun(u16 selfIdx) {
@@ -273,21 +258,22 @@ static float AIDeathAnimationDuration(const Entity* self) {
 static void SpawnNPCDeathBurst(Entity* self) {
     u16 npc=(u16)(self->index-419);
     u16 selfIdx=(u16)(self - World.instances);
-    const V3 npcDeathBurstOffset[NUM_AI_TYPES] = {[ 3]={0.0f,0.28f,0.159f}/*EXEC-BOT particle_deathburst*/, [ 5]={-0.085f,1.28f,-1.72f}/*CORTEX REAVER deathBurst*/, [ 7]={0.0f,0.5f,0.081f}/*CYBORG ENFORCER  deathBurst*/, [ 9]={0.0f,1.674f,0.164f}/*CYBORG DIEGO deathBurst*/, [10]={-6.965f,-0.86f,-0.453f}/*SEC-1 BOT deathBurst*/, [11]={-0.085f,1.28f,-1.72f}/*SEC-2 BOT deathBurst*/, [12]={-0.078f,0.07f,0.196f}/*MAINT BOT deathBurst*/,
+    const V3 npcDeathBurstOffset[NUM_AI_TYPES] = {[ 3]={0.0f,0.28f,0.159f}/*EXEC-BOT particle_deathburst*/, [ 5]={-0.085f,1.28f,-1.72f}/*CORTEX REAVER deathBurst*/, [ 6]={0.0f,0.13f,0.421f}, [ 7]={0.0f,0.5f,0.081f}/*CYBORG ENFORCER  deathBurst*/, [ 9]={0.0f,1.674f,0.164f}/*CYBORG DIEGO deathBurst*/, [10]={-6.965f,-0.86f,-0.453f}/*SEC-1 BOT deathBurst*/, [11]={-0.085f,1.28f,-1.72f}/*SEC-2 BOT deathBurst*/, [12]={-0.078f,0.07f,0.196f}/*MAINT BOT deathBurst*/,
                                                   [15]={-0.001f,0.85f,0.108f}/*HUMANOID MUTANT  deathBurst*/, [17]={0.186f,0.692f,-0.207f}/*VIRUS MUTANT bloodspurtsmallyellow child*/, [18]={-0.005f,-0.032f,-0.078f}/*SERVBOT deathBurst*/, [22]={0.0f,-0.563f,-0.029f}/*REPAIRBOT particle_deathburst*/, [23]={0.0f,-0.356f,0.0f}/*PLANT MUTANT particle_deathburst*/};
     V3 origin=V3Add(World.position[selfIdx],quat_rot_v3(World.rotation[selfIdx],npcDeathBurstOffset[npc]));
     const PSysDef* primary=PSysTypeGet(self->deathBurst);
     if (primary) { PSysDef def=*primary; def.pos=origin; PSysAddInternal(&def,U16_MAX,U16_MAX); }
     const AIPresetSet aiDeathBursts[NUM_AI_TYPES] = { [0]={{6,50,51,49},4}, [3]={{129,102,126,101},4}, [5]={{53,55,135},3}, [9]={{75},1}, [10]={{53,55,135},3}, [11]={{53,55,135},3}, [12]={{117,116,119,120,122},5}, [17]={{17},1}, [19]={{109,107},2}, [22]={{129,102,126,133},4}, [23]={{102,126,128,130,131},5} };
     ai_spawn_presets(&aiDeathBursts[npc],origin);
-    const u8 aiDeathBurstLightCount[NUM_AI_TYPES] = { [5]=5, [10]=2, [11]=3, [12]=6, [19]=1 };
+    if (npc == 6) { V3 b0=V3Add(origin,quat_rot_v3(World.rotation[selfIdx],(V3){0.389f,-0.842f,-0.274f})); V3 b1=V3Add(origin,quat_rot_v3(World.rotation[selfIdx],(V3){-0.3f,0.2f,-0.274f})); SpawnBeamTrail(167,b0,b1,(Color){0.8235294f,0.83748f,1.0f,1.0f}); }
+    const u8 aiDeathBurstLightCount[NUM_AI_TYPES] = { [5]=5, [6]=1, [10]=2, [11]=3, [12]=6, [19]=1 };
     u8 lightCount=aiDeathBurstLightCount[npc];
     const AIDeathBurstLight aiDeathBurstLights[] = {/* 5 CORTEX REAVER 5x deathSubBurst, green*/ {{0.185f,0.907f,0.471f},{0.7348f,1.0f,0.3632f},2.5f,4.5f,0.4f}, {{-0.127f,0.481f,0.471f},{0.7348f,1.0f,0.3632f},2.5f,4.5f,0.4f}, {{0.219f,0.334f,0.036f},{0.7348f,1.0f,0.3632f},2.5f,4.5f,0.4f}, {{-0.557f,0.998f,-0.361f},{0.7348f,1.0f,0.3632f},2.5f,4.5f,0.4f}, {{0.429f,0.867f,-0.356f},{0.7348f,1.0f,0.3632f},2.5f,4.5f,0.4f},
                                                     /*10 SEC-1 BOT     2x lightPoint, green*/    {{0.133f,-0.265f,0.66f},{0.0387f,0.7453f,0.0387f},2.0f,5.0f,0.4f}, {{-0.562f,0.064f,0.66f},{0.0387f,0.7453f,0.0387f},2.0f,5.0f,0.4f},
                                                     /*11 SEC-2 BOT     3x deathSubBurst, warm*/  {{0.185f,0.907f,0.471f},{1.0f,0.8280f,0.6078f},2.0f,0.8f,0.4f}, {{-0.127f,0.481f,0.471f},{1.0f,0.8280f,0.6078f},2.0f,0.8f,0.4f}, {{0.219f,0.334f,0.036f},{1.0f,0.8280f,0.6078f},2.0f,0.8f,0.4f},
                                                     /*12 MAINT BOT     6x deathFlames*/          {{-0.078f,0.37f,0.196f},{1.0f,0.9217f,0.7123f},2.0f,1.0f,1.0f}, {{-0.166f,0.183f,0.472f},{1.0f,0.9217f,0.7123f},2.0f,1.0f,1.0f}, {{0.011f,-0.054f,0.4f},{1.0f,0.9217f,0.7123f},2.0f,1.0f,1.0f}, {{-0.087f,0.185f,-0.396f},{1.0f,0.9217f,0.7123f},2.0f,1.0f,1.0f}, {{-0.078f,-0.107f,-0.258f},{1.0f,0.9217f,0.7123f},2.0f,1.0f,1.0f},
-                                                                                                 {{0.091f,-0.107f,0.182f},{1.0f,0.9217f,0.7123f},2.0f,1.0f,1.0f}, {{0.0f,0.0f,0.0f},{0.9117f,0.9811f,0.9534f},2.5f,1.0f,0.8f} };
-    const u8 aiDeathBurstLightStart[NUM_AI_TYPES] = { [10]=5, [11]=7, [12]=10, [19]=16 };
+                                                                                                 {{0.091f,-0.107f,0.182f},{1.0f,0.9217f,0.7123f},2.0f,1.0f,1.0f}, {{0.0f,0.0f,0.0f},{0.9117f,0.9811f,0.9534f},2.5f,1.0f,0.8f}, {{0.0f,0.13f,0.421f},{0.8235294f,0.83748f,1.0f},2.0f,3.0f,0.42f} };
+    const u8 aiDeathBurstLightStart[NUM_AI_TYPES] = { [6]=17, [10]=5, [11]=7, [12]=10, [19]=16 };
     for (u8 i=0;i<lightCount;i++) { const AIDeathBurstLight* dl=&aiDeathBurstLights[aiDeathBurstLightStart[npc]+i]; V3 lp=V3Add(World.position[selfIdx],quat_rot_v3(World.rotation[selfIdx],dl->offset)); ai_effect_flash(lp,dl->color,dl->range,dl->intensity,(double)dl->duration); }
 }
 static void AIDying(u16 i) {
@@ -368,6 +354,7 @@ static void ProjectileLaunched(Entity* self, i32 n) {
     V3 spos=n==1?ai_sight_pos(self):ai_gun_pos(self,n); u16 eidx=self->enemy; V3 targ=eidx ? self->targettingPosition : (V3){spos.x + self->forward.x*20.0f,spos.y,spos.z + self->forward.z*20.0f}; V3 dir=V3_Normalize(V3_AsubB(targ,spos)); u16 bb = SpawnDynamicObject(masterIdx>0?masterIdx:370);
     if (!EntIdxIsValid(bb)) bb=SpawnDynamicObject(370); if (!EntIdxIsValid(bb)) return; Entity* proj=&World.instances[bb]; World.layer[bb]=L_NPCBullet; World.position[bb]=spos; proj->forward=dir; World.rotation[bb]=(masterIdx==489 && vabs(dir.y)<0.999f)?quat_look_rotation(dir,(V3){0.0f,1.0f,0.0f}):QuatFromToRotation((V3){0.0f,0.0f,1.0f},dir);
     if (IsLiveGrenade(proj->index)) GrenadeInit(bb); else { proj->damage=dd.damage; proj->strength=dd.penetration; proj->speed=dd.offense; } proj->attackType=dd.attackType; proj->recentMostActivator=sidx; ProjectileEffectImpactInitAfterLoad(bb);
+    if (masterIdx == 490) { const PSysDef* r0=PSysTypeGet(154); if (r0) { PSysDef d=*r0; d.pos=World.position[bb]; PSysAddInternal(&d,U16_MAX,bb); } const PSysDef* r1=PSysTypeGet(155); if (r1) { PSysDef d=*r1; d.pos=World.position[bb]; PSysAddInternal(&d,U16_MAX,bb); } }
     V3 shove = V3_ScaleByF(dir, launchSpd); if (World.instances[sidx].hasGrav) { shove.x += World.velocity[sidx].x; shove.z += World.velocity[sidx].z; } World.velocity[bb] = (V3){0}; AddForce(bb,shove,true); flag_set(&proj->entflags,EF_ACTIVE | EF_RIGIDBODY,true);
 }
 static void AIExplodeAttack(Entity* self) { u16 selfIdx=(u16)(self - World.instances); float radius = npcTable[self->index - 419].attack3Radius; float force=npcTable[self->index - 419].attack3Force; V3 epos = ai_sight_pos(self); DamageData dd = SetNPCData(self, 3); dd.damage = GetDamageTakeAmount(&dd); ApplyImpactForceSphere(&dd, epos, radius, force); DamageData selfdd = SetNPCData(self, 3); TakeDamage(selfIdx, selfdd); }
@@ -380,7 +367,7 @@ static void AIAttack(Entity* self, i32 slot) {
 }
 static void AIFlierMoveToHoverHeight(Entity* self) {
     u16 sidx = (u16)(self - World.instances); const NPCTable* npc = &npcTable[self->index - 419]; if (npc->runSpeed <= 0.0f) return; u16 eidx = self->enemy;
-    if (eidx) { self->idealPos = World.position[sidx]; self->idealPos.y += AI_TARGET_OFFSET_Y; }
+    if (eidx) { self->idealPos = World.position[sidx]; self->idealPos.y = World.position[eidx].y + AI_TARGET_OFFSET_Y; }
     else { V3 sp = ai_sight_pos(self); RaycastHit dn=Raycast(sp,(V3){0,-1,0},npc->sightRange,LMASK_NPC_SIGHT); if (dn.hit) { float dUp=0.0f; if (npc->flightHtIsPerc) { RaycastHit up=Raycast(sp,(V3){0,1,0},npc->sightRange,LMASK_NPC_SIGHT); if (up.hit) dUp=up.distance; } float yH=npc->flightHt * (npc->flightHtIsPerc ? dn.distance + dUp : 1.0f); self->idealPos = dn.point; self->idealPos.y += yH; } else self->idealPos=World.position[sidx]; }
     float dy = self->idealPos.y - World.position[sidx].y, maxV = npc->runSpeed * World.timeScale, vDesired = vclamp(dy * 8.0f, -maxV, maxV);
     AddForce(sidx, (V3){0.0f, (vDesired - World.velocity[sidx].y) * EntMass(sidx), 0.0f}, true);
@@ -396,7 +383,7 @@ void AIControllerUpdate(u16 idx) {
         self->aiThinkFinished = World.pauseRelativeTime + 0.1f;
         flag_set(&self->entflags,EF_ENEM_IN_SIGHT,AICheckIfPlayerInSight(idx));
         if (eidx && HasHealth(idx)) {
-            bool enAlive = (cyber && eidx == World.decoyInstance) || (cyber ? World.instances[eidx].cyberHealth > 0.0f : World.instances[eidx].health > 0.0f);
+            bool enAlive = cyber ? World.instances[eidx].cyberHealth > 0.0f : World.instances[eidx].health > 0.0f;
             if (!enAlive || (eidx == PLAYER1 && World.invP1.ressurectingFinished > World.pauseRelativeTime)) { if (cyber) self->currentState = AIState_Idle; else { flag_set(&self->entflags, EF_WANDERING, true); self->wanderFinished = World.pauseRelativeTime + random_range(3.0f, 8.0f); self->currentState = AIState_Walk; } self->enemy = 0; self->posCheckFinished = World.pauseRelativeTime; self->lastPosition = World.position[idx]; }
             else AIEnemyInFrontChecks(self,eidx,cyber);
         }

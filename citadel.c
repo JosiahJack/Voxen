@@ -79,11 +79,10 @@ INLINE void   PatchCycle(int step){int cur=World.invP1.patchCur, next=cur; for(i
 void RemoveGrenade(int i) { if(World.invP1.grenAmmo[i] > 0){World.invP1.grenAmmo[i]--;} if(!World.invP1.grenAmmo[i]){GrenadeCycle(-1);} }
 static i8 GetExistingCyberItemIndex() { if (World.invP1.softVersions[SW_TURBO]  > 0) {return 0;} if (World.invP1.softVersions[SW_DECOY]  > 0) {return 1;} if (World.invP1.softVersions[SW_RECALL] > 0) {return 2;} return -1; }
 static void UseTurbo() { if (World.invP1.softVersions[SW_TURBO] <= 0) { World.invP1.hasSoft &= (u8)~(1u << SW_TURBO); return; } if (--World.invP1.softVersions[SW_TURBO] == 0) World.invP1.hasSoft &= (u8)~(1u << SW_TURBO); if (World.invP1.turboFinished > World.pauseRelativeTime) { World.invP1.turboFinished += World.invP1.turboCyberTime; } else { World.invP1.turboFinished = World.invP1.turboCyberTime + World.pauseRelativeTime; } }
-void CyberDecoySetTarget(u16);
 static void UseDecoy() {
     if (World.decoyActive) { CenterStatusPrint("%s",Sys_Text.stringTable[537]); return; } if (World.invP1.softVersions[SW_DECOY] <= 0) { World.invP1.hasSoft &= (u8)~(1u << SW_DECOY); return; }
     if (--World.invP1.softVersions[SW_DECOY] == 0) { World.invP1.hasSoft &= (u8)~(1u << SW_DECOY); }
-    u16 decoyIdx = SpawnDynamicObject(553u); Entity* e = &World.instances[decoyIdx]; World.position[decoyIdx] = World.position[PLAYER1]; World.velocity[decoyIdx]=(V3){0}; flag_set(&e->entflags,EF_RIGIDBODY,false); e->active = e->doSelfAfterList = e->despawnInstead = World.decoyActive = true; e->timerFinished = World.pauseRelativeTime + 15.0f; World.decoyInstance = decoyIdx; CyberDecoySetTarget(decoyIdx);
+    u16 decoyIdx = SpawnDynamicObject(553u); Entity* e = &World.instances[decoyIdx]; World.position[decoyIdx] = World.position[PLAYER1]; World.velocity[decoyIdx]=(V3){0}; flag_set(&e->entflags,EF_RIGIDBODY,false); e->active = e->doSelfAfterList = e->despawnInstead = World.decoyActive = true; e->timerFinished = World.pauseRelativeTime + 15.0f; World.decoyInstance = decoyIdx;
 }
 static void UseRecall() { if (World.invP1.softVersions[SW_RECALL] <= 0) {return;} if (--World.invP1.softVersions[SW_RECALL] == 0) {World.invP1.hasSoft &= (u8)~(1u << SW_RECALL);} World.position[PLAYER1] = World.cybRecallPnt; }
 void UseCyberspaceItem() {
@@ -876,7 +875,7 @@ void ModUpdate() {
         Entity* e = &World.instances[i]; u16 constdex = e->index;
         if(IsLiveGrenade(constdex) && (e->entflags & EF_ACTIVE)) { GrenadeUpdate(i); }
         DelayedSpawnUpdate(i);
-        if (constdex == 553u) { if (World.decoyActive && World.instances[World.decoyInstance].timerFinished < World.pauseRelativeTime) { World.decoyActive = false; World.decoyInstance = U16_MAX; CyberDecoySetTarget(U16_MAX); } } // Decoy expired.
+        if (constdex == 553u) { if (World.decoyActive && World.instances[World.decoyInstance].timerFinished < World.pauseRelativeTime) { World.decoyActive = false; World.decoyInstance = U16_MAX; } } // Decoy expired.
         if (constdex == 614) { RelayPanelUpdate(i); }
         if (IsPuzzleGridPanel(constdex)) { PuzzlePanelUpdate(i); }
         if (e->textureAnimating && e->tickFinished < World.pauseRelativeTime) { TextureSequenceUpdate(i); }
