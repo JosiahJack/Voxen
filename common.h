@@ -213,63 +213,36 @@ typedef /*FAT*/ struct  {
         forceFieldDirectionZ:1,heldObjectLoadedAlternate:1,lerping:1,onlyTargetOnce:1,autoPlayEmail:1,textureAnimating:1,texAnimStopsAtDie:1,texAnimInReverse:1,texAnimRandom:1,ajar:1,deathAnimationActive:1,puzzleFired:1,puzzleSolved:1,codeScreen:1,camRotatePositive:1,camRotateEnabled:1,camSweepInit:1,branchOnSecond:1,relayEnabled:1,relayOnceEver:1,relayAlreadyDone:1,useQuestKeycode1:1,useQuestKeycode2:1,hasGrav:1,massScaled:1,isImpactFX:1;
     }; };
     u32 entflags,ioflags,ioflagsHi; V3 forward; i32 cellIndex; V3 accumulatedForce;
-    float health,cyberHealth,currentFrameFinished,animFinished,animSwapFinished;
-    float delay,damage,delayFinished,tickFinished,timerFinished;
-    u16 modelIndex,index,texIndex,glowIndex,specIndex,normIndex,lodIndex,colMeshIndex,cellX,cellZ;
-    u16 messageIndex,recentMostActivator,countToTrigger,counter,messageLingdex,lockedMessageLingdex,frame;
-    u16 lookUpIndex,deathBurst,adjacencyIdx,targetIdx,currentTargetIdx,targetnameIdx,targetOnDeathIdx;
+    float health,cyberHealth,currentFrameFinished,animFinished,animSwapFinished,delay,damage,delayFinished,tickFinished,timerFinished;
+    u16 modelIndex,index,texIndex,glowIndex,specIndex,normIndex,lodIndex,colMeshIndex,cellX,cellZ,messageIndex,recentMostActivator,countToTrigger,counter,messageLingdex,lockedMessageLingdex,frame,lookUpIndex,deathBurst,adjacencyIdx,targetIdx,currentTargetIdx,targetnameIdx,targetOnDeathIdx;
     i16 contents[4],custIdx[4];
-    u8 clip,animationNum,camView,bloodType,maxRandomItems,questBitID,panelSlot;
-    u8 texAnimClip; u16 texFrame,texGlowFrame,texAnimLight,texAnimLight2;
+    u8 clip,animationNum,camView,bloodType,maxRandomItems,questBitID,panelSlot,texAnimClip;
+    u16 texFrame,texGlowFrame,texAnimLight,texAnimLight2;
     union {
-        struct { // NPCs
-            float gracePeriodFinished,idleTime,attack1SoundTime,attack2SoundTime,attack3SoundTime;
-            float timeTillEnemyChangeFinished,tTillDeadFinished,timeTillPainFinished,huntFinished;
-            float randWaitAtt1Finished,randWaitAtt2Finished,randWaitAtt3Finished;
-            float attackFinished,deathBurstFinished,tranquilizeFinished,wanderFinished,posCheckFinished;
-            float aiThinkFinished,deathAnimationStart;
-            V3 lastPosition,currentDestination,targettingPosition,idealTransformForward,idealPos;
-            u16 enemy,npcNumber; u8 currentState;
-        };
-        struct { // security cameras
-            float camStartYAngle,camEndYAngle,camWaitTime,camWaitingFinished,camYaw,camYaw0;
-            Quaternion camBaseRot;
-        };
-        struct { // doors/buttons/panels/IO/usable/spawner/teleport/music/quest/items
+        struct { float gracePeriodFinished,idleTime,attack1SoundTime,attack2SoundTime,attack3SoundTime,timeTillEnemyChangeFinished,tTillDeadFinished,timeTillPainFinished,huntFinished,randWaitAtt1Finished,randWaitAtt2Finished,randWaitAtt3Finished,attackFinished,deathBurstFinished,tranquilizeFinished,wanderFinished,posCheckFinished,aiThinkFinished,deathAnimationStart; V3 lastPosition,currentDestination,targettingPosition,idealTransformForward,idealPos; u16 enemy,npcNumber; u8 currentState; }; /*NPCs*/
+        struct { float camStartYAngle,camEndYAngle,camWaitTime,camWaitingFinished,camYaw,camYaw0; Quaternion camBaseRot; }; /*Security cameras*/
+        struct {
             u8 doorOpen,doorState,requiredAccessCard;
             float useFinished,waitBefClose;
             u16 lockedTargetIdx;
-            float switchAnimFinished;
-            float randomMin,randomMax,timeInterval;
+            float switchAnimFinished,randomMin,randomMax,timeInterval;
             u16 target2Idx,targetIfFalseIdx;
             u32 deferredIoflags,deferredIoflagsHi;
             u16 SFXClip;
             float amount,minSecurityLevel,rechargeFinished;
-            u16 rechargeMsgLingdex,usedMsgLingdex;
-            u16 spawnIndex,numberToSpawn,numberActive;
-            float minDelayBetweenSpawns,maxDelayBetweenSpawns,allSpawnedResetDelay;
-            float justUsed; u16 teleportID,targetDestinationID;
-            u8 trackType,musicType; float reverbMaxDist; u16 reverbPreset;
+            u16 rechargeMsgLingdex,usedMsgLingdex,spawnIndex,numberToSpawn,numberActive;
+            float minDelayBetweenSpawns,maxDelayBetweenSpawns,allSpawnedResetDelay,justUsed;
+            u16 teleportID,targetDestinationID;
+            u8 trackType,musicType;
+            float reverbMaxDist;
+            u16 reverbPreset;
             u8 questTestMode,secThreshold;
-            i16 textIndex,emailIndex,logIndex;
-            i16 customIndex,version,ammo,ammo2;
+            i16 textIndex,emailIndex,logIndex,customIndex,version,ammo,ammo2;
             u16 portalIndex,keycode;
-            float panelTimer;
-            float ajarPercentage,intervalFinished,radiationAmount;
-        };
-        struct { // func walls/projectiles/force bridge/gravity lift/cyberpush/screenshake
-            V3 startPosition,targetPosition,dir;
-            float speed,strength,offStrengthFactor,distancePaddingToTopPoint,initialBurstFinished;
-            float force;
-            V3 activatedScale;
-            u8 funcState,fieldColor,attackType;
-            float funcWallAjar;
-        };
-        struct { // player
-            V3 right;
-            float cyberTimer,radiation;
-            u8 bodyState;
-        };
+            float panelTimer,ajarPercentage,intervalFinished,radiationAmount;
+        }; /*doors/buttons/panels/IO/usable/spawner/teleport/music/quest/items*/
+        struct { V3 startPosition,targetPosition,dir; float speed,strength,offStrengthFactor,distancePaddingToTopPoint,initialBurstFinished,force; V3 activatedScale; u8 funcState,fieldColor,attackType; float funcWallAjar; }; /*func_walls/projectiles/forcebridges/grav lifts/cyberpush/screenshake*/
+        struct { V3 right; float cyberTimer,radiation; u8 bodyState; }; /*player*/
     };
 } Entity; // phew what a porker of a struct, it's been a eatin!
 typedef struct {
