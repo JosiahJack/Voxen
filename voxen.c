@@ -1908,6 +1908,7 @@ void InitalizeEnvironment() {
 }
 i32 main() {
     InitalizeEnvironment();
+    DualLog("Size of Entity:%u\n",sizeof(Entity)); // 696 bytes baseline, 520 bytes with the patch.
     while(1) {
         if (cuedLevToLoad != 255u) { LoadLevel(cuedLevToLoad,cuedLevPos); cuedLevToLoad = 255u; continue; }
         double curtime = get_timed(); float curtimef = get_time(); raycastCalls = 0; raycastMs = 0.0; World.dt = World.current_time < 0.001 ? 0.000 : vmax(curtime - World.current_time,0.0); World.absoluteTime += (double)World.dt; World.current_time = curtime;

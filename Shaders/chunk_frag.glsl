@@ -1,5 +1,4 @@
 // chunk_frag.glsl: Generic shader for all world objects
-#extension GL_EXT_gpu_shader5 : require
 in vec2 TexCoord; in vec3 Normal; in vec3 FragPos;
 layout(location=0) uniform uint instanceIndex; /*Used by vert shader*/
 layout(location=1) uniform uint normInstanceIndex;
