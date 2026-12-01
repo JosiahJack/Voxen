@@ -4572,10 +4572,10 @@ constIndex:697|lP.x:-17.96|lP.y:-31.67|lP.z:16.91|lR.y:.9749|lR.z:.22265|lR.w:0|
 constIndex:697|lP.x:-17.96|lP.y:-32|lP.z:19.47|lR.y:.9749|lR.z:.22265|lR.w:0|size.x:7.68|size.y:.32|size.z:.8
 constIndex:697|lP.x:-.02|lP.y:-30.024|lP.z:-47.659|lR.x:-.22265|lR.w:.9749|size.x:2.56|size.y:.32|size.z:.8
 constIndex:541|lP.x:9.50389|lP.y:-29.32095|lP.z:-41.0924|lR.x:-.5616|lR.y:.58772|lR.z:-.42966|lR.w:.39317
-constIndex:599|lP.x:19.1|lP.y:-26.72|lP.z:-44.72|trackType:12|musicType:4|size.x:36|size.y:4|size.z:8
+constIndex:599|lP.x:19.1|lP.y:-26.72|lP.z:-44.72|trackType:12|musicType:4|size.x:92.16|size.y:10.24|size.z:20.48
 constIndex:619|lP.x:46.2517|lP.y:-28.394|lP.z:-31.01015|lR.x:-.25437|lR.y:.65977|lR.z:.65977|lR.w:.25437|lS.x:.8|lS.y:.8|lS.z:.8
 constIndex:620|lP.x:35.51243|lP.y:-28.394|lP.z:-24.57814|lR.x:.01735|lR.y:.70689|lR.z:.70689|lR.w:-.01735|lS.x:.8|lS.y:.8|lS.z:.8
-constIndex:599|lP.x:-12.99|lP.y:-26.72|lP.z:-27.9|size.x:11|size.y:4|size.z:5
+constIndex:599|lP.x:-12.99|lP.y:-26.72|lP.z:-27.9|size.x:28.16|size.y:10.24|size.z:12.8
 constIndex:697|lP.x:-6.71411|lP.y:-29.77095|lP.z:-30.7394|lR.x:-.15743|lR.y:.68936|lR.z:.15743|lR.w:.68936|size.x:2.56|size.y:.32|size.z:.8
 constIndex:710|lP.x:-1.50611|lP.y:-31.22795|lP.z:9.0916|lR.x:-.70711|lR.w:.70711|ShieldActivated:1|targetname:lev2secrettest1
 constIndex:710|lP.x:-2.37611|lP.y:-31.22795|lP.z:9.0916|lR.x:-.70711|lR.w:.70711|LaserSafetyOverriden:1|targetname:lev2secrettest2
