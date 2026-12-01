@@ -151,7 +151,7 @@ void FireBeachball(i32 wep16, float shoveForce, u16 prefabID) { // Acts like a b
     V3 spawn = World.position[PLAYER1];
     World.position[ball] = spawn; World.velocity[ball] = (V3){0}; // clear any stale velocity before the impulse
     AddForce(ball, V3_ScaleByF(proj->forward, shoveForce), true); flag_set(&proj->entflags,EF_ACTIVE | EF_RIGIDBODY,true);
-    static const struct {u16 prefab,root,child;} ribbons[] = { {482,154,155}/*proj_magpulse_shot*/, {490,154,155}/*proj_magpulsenpc_shot*/, {485,156,U16_MAX}/*proj_plasmarifle_shot*/, {483,159,U16_MAX}/*proj_stungun_shot*/ };
+    static const struct {u16 prefab,root,child;} ribbons[] = { {482,154,155}/*proj_magpulse_shot*/, {490,154,155}/*proj_magpulsenpc_shot*/, {485,156,U16_MAX}/*proj_plasmarifle_shot*/, {483,159,U16_MAX}/*proj_stungun_shot*/, {484,158,157}/*proj_rail_shot*/, {491,158,157}/*proj_railnpc_shot*/ };
     for (u32 i=0;i<sizeof(ribbons)/sizeof(*ribbons);++i) { if (ribbons[i].prefab == prefabID) { const PSysDef* root = &particleTypeDefs[ribbons[i].root]; PSysDef d = *root; d.pos = World.position[ball]; PSysAddInternal(&d,U16_MAX,ball); if (ribbons[i].child != U16_MAX) { const PSysDef* ch = &particleTypeDefs[ribbons[i].child]; PSysDef dc = *ch; dc.pos = World.position[ball]; PSysAddInternal(&dc,U16_MAX,ball); } } }
 }
 void FireCyberBeachball(bool isPulser, float shoveForce, u16 prefabID) { // Same beachball/baseball split, but damage and attack type come from the held cyber software version

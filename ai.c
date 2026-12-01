@@ -349,13 +349,14 @@ static void ProjectileRaycast(Entity* self, i32 n) {
 }
 static void ProjectileLaunched(Entity* self, i32 n) {
     if (n < 1 || n > 3){n = 3;} ai_muzzle_particles(self,n);
-    u16 sidx=(u16)(self - World.instances); const NPCTable* npc = &npcTable[self->index - 419]; i32 masterIdx=npc->attack[n-1].projectilePrefab; float launchSpd=npc->attack[n-1].projectileSpeed;
+    u16 sidx=(u16)(self - World.instances); const NPCTable* npc = &npcTable[self->index - 419]; i32 masterIdx = npc->attack[n-1].projectilePrefab; float launchSpd=npc->attack[n-1].projectileSpeed;
     DamageData dd = SetNPCData(self,n); dd.attackType=Att_Ball;
     V3 spos=n==1?ai_sight_pos(self):ai_gun_pos(self,n); u16 eidx=self->enemy; V3 targ=eidx ? self->targettingPosition : (V3){spos.x + self->forward.x*20.0f,spos.y,spos.z + self->forward.z*20.0f}; V3 dir=V3_Normalize(V3_AsubB(targ,spos)); u16 bb = SpawnDynamicObject(masterIdx>0?masterIdx:370);
     if (!EntIdxIsValid(bb)) bb=SpawnDynamicObject(370); if (!EntIdxIsValid(bb)) return; Entity* proj=&World.instances[bb]; World.layer[bb]=L_NPCBullet; World.position[bb]=spos; proj->forward=dir; World.rotation[bb]=(masterIdx==489 && vabs(dir.y)<0.999f)?quat_look_rotation(dir,(V3){0.0f,1.0f,0.0f}):QuatFromToRotation((V3){0.0f,0.0f,1.0f},dir);
     if (IsLiveGrenade(proj->index)) GrenadeInit(bb); else { proj->damage=dd.damage; proj->strength=dd.penetration; proj->speed=dd.offense; } proj->attackType=dd.attackType; proj->recentMostActivator=sidx; ProjectileEffectImpactInitAfterLoad(bb);
     if (masterIdx == 490) { const PSysDef* r0=PSysTypeGet(154); if (r0) { PSysDef d=*r0; d.pos=World.position[bb]; PSysAddInternal(&d,U16_MAX,bb); } const PSysDef* r1=PSysTypeGet(155); if (r1) { PSysDef d=*r1; d.pos=World.position[bb]; PSysAddInternal(&d,U16_MAX,bb); } }
     V3 shove = V3_ScaleByF(dir, launchSpd); if (World.instances[sidx].hasGrav) { shove.x += World.velocity[sidx].x; shove.z += World.velocity[sidx].z; } World.velocity[bb] = (V3){0}; AddForce(bb,shove,true); flag_set(&proj->entflags,EF_ACTIVE | EF_RIGIDBODY,true);
+    if (proj->index == 491) { const PSysDef* root = &particleTypeDefs[158]; PSysDef d = *root; d.pos = World.position[bb]; PSysAddInternal(&d,U16_MAX,bb); const PSysDef* ch = &particleTypeDefs[157]; PSysDef dc = *ch; dc.pos = World.position[bb]; PSysAddInternal(&dc,U16_MAX,bb); }
 }
 static void AIExplodeAttack(Entity* self) { u16 selfIdx=(u16)(self - World.instances); float radius = npcTable[self->index - 419].attack3Radius; float force=npcTable[self->index - 419].attack3Force; V3 epos = ai_sight_pos(self); DamageData dd = SetNPCData(self, 3); dd.damage = GetDamageTakeAmount(&dd); ApplyImpactForceSphere(&dd, epos, radius, force); DamageData selfdd = SetNPCData(self, 3); TakeDamage(selfIdx, selfdd); }
 static void AIMakeAttack(Entity* self, AttType att, i32 ind) { if (ind < 1 || ind > 3){ind=1;/*Melee hitscan by default.*/} switch (att) { case Att_Melee:ProjectileRaycast(self,ind); break; case Att_HitS: case Att_PjBm:ProjectileRaycast(self,ind); World.fogFac += 1; break; case Att_Ball:ProjectileLaunched(self,ind); World.fogFac += 1; break; default: break; } }
