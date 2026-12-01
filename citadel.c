@@ -60,7 +60,7 @@ bool AddGeneralObjectToInventory(int index, int custIdx){
     for (i8 i=1;i<14;++i) { if (World.invP1.genInvIdxRef[i]==-1) { if (!World.invP1.accessCardOwned && World.invP1.genInvCur == 0 /*First slot is always access cards.*/) { World.invP1.genInvCur = i; } World.invP1.genInvIdxRef[i] = index; World.invP1.genInvCustIdx[i] = (i16)custIdx; World.Sys_UI.genClickSlot = -1; CenterStatusPrint("%s%s",Sys_Text.stringTable[ItemStringIdx(index)],Sys_Text.stringTable[31]); return true; } }
     return false;
 }
-void CheckForUnreadLogs() { int e=0,l=0; for (int i=0;i<LOGCNT;++i) if (World.invP1.hasLog[i] && !World.invP1.readLog[i]) *(Sys_Text.audioLogType[i] == AudioLogType_Email ? &e : &l)=1; World.invP1.hasNewEmail=e; World.invP1.hasNewLogs=l; }
+void CheckForUnreadLogs() { int e=0,l=0,n=0; for (int i=0;i<LOGCNT;++i) if (World.invP1.hasLog[i] && !World.invP1.readLog[i]) *(Sys_Text.audioLogType[i] == AudioLogType_Email ? &e : &l)=1; for (int i=0;i<18;++i) if (World.questNotesActive[i] && !World.questNotesChecked[i]) n=1; World.invP1.hasNewEmail=e; World.invP1.hasNewLogs=l; World.invP1.hasNewNotes=n; }
 static int FindNextUnreadLog() { for (int i = LOGCNT-1; i >= 0; i--) { if(World.invP1.hasLog[i] && !World.invP1.readLog[i]){return i;} } return -1; }
 static u8 VmailClipForLog(int logIndex) { switch(logIndex){case 119: return 0; case 116: return 1; case 117: return 2; case 110: return 3; case 114: return 4; case 120: return 5;} return 0xFF;} /*0 BetaJettison, 1 BridgeSeparation, 2 CitadelSelfDestruct, 3 GeneralStatus, 4 LaserDestroyed, 5 ShieldsUp*/
 void PlayVmail(u8 i) { if(i>=sizeof(vmailStartFrames)/sizeof(*vmailStartFrames)){DualLogError("PlayVmail: clip %u out of range\n",i);return;} World.Sys_UI.vmailActive=(u8)(i+1); World.Sys_UI.vmailFrame=vmailStartFrames[i]; World.Sys_UI.vmailFrameFinished = World.pauseRelativeTime + 0.1f; ForceInventoryMode(); }
@@ -252,7 +252,19 @@ static const struct { u8 level; float x,y,z; u8 layout; } elevPanelMap[] = { {0,
 bool FindElevatorKeypadPos(u8 level,V3* outPos) { for (u32 m=0;m<sizeof(elevPanelMap)/sizeof(elevPanelMap[0]);++m) { if (elevPanelMap[m].level == level) { outPos->x = elevPanelMap[m].x; outPos->y = elevPanelMap[m].y; outPos->z = elevPanelMap[m].z; return true; } } return false; }
 bool GetElevatorDestinationPos(u8 lev,u8 nth,V3* outPos) { if (lev>=MAX_LEVELS || nth>=elevatorDestCounts[lev]) { return false; } u16 idx = elevatorDestinations[lev][nth]; if (idx<INSTS_1ST_IDX || idx>=World.levelInstCount[lev]) return false; if (World.levInstances[lev][idx].index != 706) { return false; } *outPos = World.levelPosition[lev][idx]; return true; }
 bool ElevatorDefaultDestinationPos(u8 lev, V3* outPos) { V3 panel; if (FindElevatorKeypadPos(lev,&panel)) { V3 best=(V3){0}; float bd = 0.0f; bool found = false; for (u8 n=0;n<MAX_LEVELS;++n) { V3 p; if (!GetElevatorDestinationPos(lev,n,&p)) { break; } V3 d = V3_AsubB(p,panel); float sq = V3_dot(d,d); if (!found || sq < bd) { best = p; bd = sq;found = true; } } if (found) { *outPos = best; return true; } } return GetElevatorDestinationPos(lev,0,outPos); }
-void EmailTargetted(u16 self) { Entity* e=&World.instances[self]; u16 idx=e->emailIndex; if(idx>=LOGCNT){return;} if(World.invP1.hasLog[idx]){return;} World.invP1.hasLog[idx]=World.invP1.hasNewEmail=true; World.invP1.lastAddedIndex=idx; if(Sys_Text.audioLogType[idx] == AudioLogType_Email){World.invP1.beepDone=true;/*TODO actually play beep sound 3 times when new unread email received*/} if (e->autoPlayEmail) { PlayLog(idx); World.invP1.lastAddedIndex = -1; } }
+void EmailTargetted(u16 self) { Entity* e=&World.instances[self]; u16 idx=e->emailIndex; if(idx>=LOGCNT){return;} if(World.invP1.hasLog[idx]){return;} World.invP1.hasLog[idx]=World.invP1.hasNewEmail=true; World.invP1.lastAddedIndex=idx; if(Sys_Text.audioLogType[idx] == AudioLogType_Email){World.invP1.beepDone=true;} if (e->autoPlayEmail) { PlayLog(idx); World.invP1.lastAddedIndex = -1; } }
+static float emailBeepFinished;
+static u8 emailBeepCount;
+void EmailBeepUpdate() {
+    if (!World.invP1.beepDone) { emailBeepCount = 0; return; }
+    if (!World.invP1.hasNewEmail) { World.invP1.beepDone = false; emailBeepCount = 0; return; }
+    if (emailBeepFinished < World.pauseRelativeTime) {
+        emailBeepFinished = World.pauseRelativeTime + 3.0f;
+        emailBeepCount++;
+        if (emailBeepCount >= 3) { World.invP1.beepDone = false; emailBeepCount = 0; }
+        play_wav("hud/emailalert",AppliedFXVol(1.0f),(V3){0},false);
+    }
+}
 i16 targetIDText[INSTANCE_CNT]; float targetIDTextFinished[INSTANCE_CNT],targetIDAttachedFinished[INSTANCE_CNT]; bool targetIDAttached[INSTANCE_CNT];
 float TargetIDGetSensingRange(bool manual) { u8 ver = World.invP1.hwVers[HW_TID_IDX]; if (manual) return ver == 0 ? 12.0f : ver >= 4 ? 18.0f : 13.0f; return ver == 0 ? 12.0f : ver <= 2 ? 0.0f : ver == 3 ? 13.0f : 20.0f; }
 float TargetIDGetTetherRange() { return World.invP1.hwVers[HW_TID_IDX]>=4?22.0f:15.0f; }
@@ -855,7 +867,7 @@ void TriggerTrippedUpdate(u16 s) {
 }
 void ModUpdate() {
     bool resurrecting = World.invP1.ressurectingFinished > World.pauseRelativeTime;
-    UpdateSearchTether(); if (!resurrecting) { WeaponsUpdate(); InventoryUpdate(); PlayerEnergyUpdate(); PatchUpdate(); HardwareUpdate(); } MissionTimerUpdate();
+    UpdateSearchTether(); if (!resurrecting) { WeaponsUpdate(); InventoryUpdate(); PlayerEnergyUpdate(); PatchUpdate(); HardwareUpdate(); } MissionTimerUpdate(); EmailBeepUpdate();
     if (World.curLev == LEVEL_CYBERSPACE) CyberTimerUpdate(PLAYER1);
     if (!resurrecting && GetKeyPressed(24)/*Use/Frob*/) { Frob(World.position[PLAYER1],World.instances[PLAYER1].forward,World.instances[PLAYER1].right); }
     if (World.pauseRelativeTime < World.debugLineFinished && (World.lineVertCnt + 6) < MAX_LINEVRTS) { DrawLine(World.debugLine_start,World.debugLine_end,(Color){0.3f,0.1f,0.6f,0.5f}); }
