@@ -219,7 +219,7 @@ void UpdateLight(u16 i, V3 pos, Color3 col, float range, float intensity, float 
 }
 // Level Loading and Entity Management System
 void InitNPC(u16),CloseSearch(); bool IsLiveGrenade(u16); 
-void DeleteInstance(u16 i) { if (i <= PLAYER1 || i >= World.instCount) return; if (World.Sys_UI.tetheredSearchable==i) { CloseSearch(); } for (u16 j=INSTS_1ST_IDX;j<World.instCount;++j) { if(World.instances[j].enemy==i)World.instances[j].enemy=WORLD; } flag_set(&World.instances[i].entflags,EF_ACTIVE,false); }
+void DeleteInstance(u16 i) { if (i <= PLAYER1 || i >= World.instCount) return; if (World.Sys_UI.tetheredSearchable==i) { CloseSearch(); } for (u16 j=INSTS_1ST_IDX;j<World.instCount;++j) { if (World.instances[j].enemy == i && IdxIsNPC(World.instances[j].index)) World.instances[j].enemy = WORLD; } flag_set(&World.instances[i].entflags,EF_ACTIVE,false); }
 typedef struct { V3 scale; float health; BloodType blood; } PrefabConst;
 static const PrefabConst prefabConsts[] = {
     {/*279*/{0.00f,0.00f,0.00f},  5.0f, BloodType_Robot},         /*chunk_screen*/          {/*424*/{0.8f,0.80f,0.80f},     0.0f, BloodType_Robot},        /*npc_cortex_reaver*/         {/*430*/{0.9f,0.9f,0.90f},   0.0f, BloodType_Robot},        /*npc_sec2_bot*/
@@ -240,7 +240,7 @@ u16 AddInstance(u16 entIdx, V3 pos) {
     u16 i = World.instCount; mset(&World.instances[i],0,sizeof(Entity)); World.instances[i].entflags = EF_ACTIVE; World.layer[i] = L_Default; World.instances[i].camView = 255; World.instances[i].modelIndex = World.instances[i].lodIndex = World.instances[i].colMeshIndex = MAX_MDLS; World.velocity[i] = (V3){0}; World.angularVelocity[i] = (V3){0}; World.physSleep[i] = 0; World.invTnsrValid[i] = false; World.rotation[i] = (Quaternion){.w=1.0f};
     World.scale[i].x = World.scale[i].y = World.scale[i].z = 1.0f;
     for (u8 slot=0;slot<4;++slot) { World.instances[i].contents[slot] = World.instances[i].custIdx[slot] = -1; }
-    for (u8 slot=0;slot<7;++slot) { World.instances[i].randomItem[slot] = World.instances[i].randomItemCustIdx[slot] = -1; }
+    World.instances[i].panelSlot = 0xFF;
     World.instances[i].index = entIdx;
     World.position[i] = pos;
     const PrefabConst* pc = PrefabConstFor(entIdx);
@@ -268,11 +268,26 @@ bool EntIsLodCardConst(u16 entIdx) { return entIdx < 307 && cardChunk[entIdx]; }
 static const char* mm_ptr; static const char* mm_end;
 static char* MmapGetLine(char* buf, int sz){if(mm_ptr>=mm_end){return NULL;} const char* start=mm_ptr; const char* p=start; while(p<mm_end&&*p!='\n'){++p;} int lineLen=(int)(p-start); if(p<mm_end&&*p =='\n'){mm_ptr=p+1;}else{mm_ptr=mm_end;}if(lineLen >= sz){lineLen=sz-1;} mcpy(buf,(void*)start,lineLen); while(lineLen>0&&(buf[lineLen-1]=='\r' || buf[lineLen - 1]=='\n')){--lineLen;} buf[lineLen]='\0'; return buf;}
 static u16 fwParentSnap[MAX_LEVELS][INSTANCE_CNT]; static bool fwSnapValid[MAX_LEVELS];/*per-level fwParentOf snapshot: fwParentOf is rewritten by every level load; SetLevelPointers restores the current level's*/
+static u8 panelSlotFromFile[INSTANCE_CNT]; static u16 panelSlotCountFromFile;
+typedef struct { i16 item[7],custIdx[7]; float chance[7]; } LootRoll;
+static LootRoll lootFromFile[INSTANCE_CNT]; static u8 texAnimFolderFromFile[INSTANCE_CNT]; static u16 fileEntryOfWorld[INSTANCE_CNT];
+static u16 PanelFileSlot(u16 ent) {
+    if (panelSlotFromFile[ent] == 0xFF) {
+        if (panelSlotCountFromFile >= PANEL_STATE_CNT) { DualLogError("Panel state pool exhausted on entity %u!\n",ent); return 0; }
+        panelSlotFromFile[ent] = (u8)panelSlotCountFromFile++;
+        mset(&World.panelStates[panelSlotFromFile[ent]],0,sizeof(PanelState));
+    }
+    return panelSlotFromFile[ent];
+}
+static bool EntUsesMoveArm(u16 c) {
+    return c == 363 || c == 370 || c == 372 || c == 387 || c == 389 || c == 402 || c == 403 || c == 404 ||
+           (c >= 481 && c <= 495) || c == 515 || c == 517 || c == 595 || c == 596 || c == 714;
+}
 void SetLevelPointers(u8 lev) {
     if (lev >= MAX_LEVELS) return;
     if (lev != World.curLev && World.curLev < MAX_LEVELS) { World.levelInstCount[World.curLev] = World.instCount; World.levelLAnimCount[World.curLev] = World.lanimCount; World.levelLoadedLights[World.curLev] = World.loadedLights; }/*preserve dynamically summoned instances across temporary pointer switches (UseTargets/TargetIO level iteration)*/
     if (teleportDestinationsInitialized) mcpy(World.TeleportTouch_allTeleportTouches, teleportDestinations[lev], sizeof(World.TeleportTouch_allTeleportTouches));
-    World.curLev=lev;                                World.instances=World.levInstances[lev];   World.position=World.levelPosition[lev]; World.scale=World.levelScale[lev];            World.velocity=World.levelVelocity[lev]; World.angularVelocity=World.levelAngularVelocity[lev];     World.colliderCenter=World.levColCenter[lev];
+    World.curLev=lev;                                World.instances=World.levInstances[lev];   World.panelStates=World.levPanelStates[lev]; World.position=World.levelPosition[lev]; World.scale=World.levelScale[lev];            World.velocity=World.levelVelocity[lev]; World.angularVelocity=World.levelAngularVelocity[lev];     World.colliderCenter=World.levColCenter[lev];
     World.colliderSize=World.levColSize[lev]; World.col=World.levCol[lev];          World.rotation=World.levRot[lev]; World.layer=World.levelLayer[lev];            World.radius=World.levelRadius[lev];     World.invInertiaTensor = World.levelInvInertiaTensor[lev]; World.invTnsrValid     = World.levelInvTnsrValid[lev];
     World.colliding = World.levelColliding[lev];     World.instCount = World.levelInstCount[lev]; World.lights = World.levLights[lev];   World.particles = &World.levParticles[lev]; if (fwSnapValid[lev]) { mcpy(fwParentOf, fwParentSnap[lev], sizeof(fwParentOf));/*func_wall child links are per-level*/ }
     World.lanims = World.levLAnims[lev]; World.lanimLightIdx = World.levelLAnimLightIdx[lev]; World.lanimCount = World.levelLAnimCount[lev]; World.lightTargetnames = World.levelLightTargetnames[lev]; World.lightsNewPosition = World.levLightsNewPosition[lev]; World.loadedLights = World.levelLoadedLights[lev]; World.weaponVModelIndex = World.levelWepVModel[lev];
@@ -299,16 +314,16 @@ void LoadLevelMod(u8 lev) {
     typedef struct { const char* key; u16 offset; u8 bytes,len,kind,count; u32 mask; } LevelField;
     static const LevelField fields[]={
         {"health",__builtin_offsetof(Entity,health),sizeof(((Entity*)0)->health),6,0,0,0},{"cyberHealth",__builtin_offsetof(Entity,cyberHealth),sizeof(((Entity*)0)->cyberHealth),11,0,0,0},{"startYAngle",__builtin_offsetof(Entity,camStartYAngle),sizeof(((Entity*)0)->camStartYAngle),11,0,0,0},{"endYAngle",__builtin_offsetof(Entity,camEndYAngle),sizeof(((Entity*)0)->camEndYAngle),9,0,0,0},
-        {"waitTime",__builtin_offsetof(Entity,camWaitTime),sizeof(((Entity*)0)->camWaitTime),8,0,0,0},{"keycode",__builtin_offsetof(Entity,keycode),sizeof(((Entity*)0)->keycode),7,2,0,0},{"radiationAmount",__builtin_offsetof(Entity,radiation),sizeof(((Entity*)0)->radiation),15,0,0,0},{"ammo",__builtin_offsetof(Entity,ammo),sizeof(((Entity*)0)->ammo),4,1,0,0},
+        {"waitTime",__builtin_offsetof(Entity,camWaitTime),sizeof(((Entity*)0)->camWaitTime),8,0,0,0},{"keycode",__builtin_offsetof(Entity,keycode),sizeof(((Entity*)0)->keycode),7,2,0,0},{"radiationAmount",__builtin_offsetof(Entity,radiationAmount),sizeof(((Entity*)0)->radiationAmount),15,0,0,0},{"ammo",__builtin_offsetof(Entity,ammo),sizeof(((Entity*)0)->ammo),4,1,0,0},
         {"useableItemIndex",__builtin_offsetof(Entity,lookUpIndex),sizeof(((Entity*)0)->lookUpIndex),16,1,0,0},{"idleTime",__builtin_offsetof(Entity,idleTime),sizeof(((Entity*)0)->idleTime),8,0,0,0},{"lookUpIndex",__builtin_offsetof(Entity,lookUpIndex),sizeof(((Entity*)0)->lookUpIndex),11,1,0,0},
         {"currentDestination.x",__builtin_offsetof(Entity,currentDestination.x),sizeof(((Entity*)0)->currentDestination.x),20,0,0,0},{"currentDestination.y",__builtin_offsetof(Entity,currentDestination.y),sizeof(((Entity*)0)->currentDestination.y),20,0,0,0},{"currentDestination.z",__builtin_offsetof(Entity,currentDestination.z),sizeof(((Entity*)0)->currentDestination.z),20,0,0,0},
         {"idealTransformForward.x",__builtin_offsetof(Entity,idealTransformForward.x),sizeof(((Entity*)0)->idealTransformForward.x),23,0,0,0},{"idealTransformForward.y",__builtin_offsetof(Entity,idealTransformForward.y),sizeof(((Entity*)0)->idealTransformForward.y),23,0,0,0},
         {"idealTransformForward.z",__builtin_offsetof(Entity,idealTransformForward.z),sizeof(((Entity*)0)->idealTransformForward.z),23,0,0,0},{"idealPos.x",__builtin_offsetof(Entity,idealPos.x),sizeof(((Entity*)0)->idealPos.x),10,0,0,0},{"idealPos.y",__builtin_offsetof(Entity,idealPos.y),sizeof(((Entity*)0)->idealPos.y),10,0,0,0},{"idealPos.z",__builtin_offsetof(Entity,idealPos.z),sizeof(((Entity*)0)->idealPos.z),10,0,0,0},
         {"targettingPosition.x",__builtin_offsetof(Entity,targettingPosition.x),sizeof(((Entity*)0)->targettingPosition.x),20,0,0,0},{"targettingPosition.y",__builtin_offsetof(Entity,targettingPosition.y),sizeof(((Entity*)0)->targettingPosition.y),20,0,0,0},
         {"targettingPosition.z",__builtin_offsetof(Entity,targettingPosition.z),sizeof(((Entity*)0)->targettingPosition.z),20,0,0,0},{"maxRandomItems",__builtin_offsetof(Entity,maxRandomItems),sizeof(((Entity*)0)->maxRandomItems),14,1,0,0},{"contents",__builtin_offsetof(Entity,contents[0]),sizeof(((Entity*)0)->contents[0]),8,1,4,0},{"customIndex",__builtin_offsetof(Entity,custIdx[0]),sizeof(((Entity*)0)->custIdx[0]),11,1,4,0},
-        {"randomItem",__builtin_offsetof(Entity,randomItem[0]),sizeof(((Entity*)0)->randomItem[0]),10,1,7,0},{"randomItemDropChance",__builtin_offsetof(Entity,randomItemDropChance[0]),sizeof(((Entity*)0)->randomItemDropChance[0]),20,0,7,0},{"customIndex",__builtin_offsetof(Entity,customIndex),sizeof(((Entity*)0)->customIndex),11,1,0,0},
-        {"amount",__builtin_offsetof(Entity,amount),sizeof(((Entity*)0)->amount),6,0,0,0},{"resetTime",__builtin_offsetof(Entity,resetTime),sizeof(((Entity*)0)->resetTime),9,0,0,0},{"minSecurityLevel",__builtin_offsetof(Entity,minSecurityLevel),sizeof(((Entity*)0)->minSecurityLevel),16,0,0,0},{"rechargeMsgLingdex",__builtin_offsetof(Entity,rechargeMsgLingdex),sizeof(((Entity*)0)->rechargeMsgLingdex),18,1,0,0},
-        {"damageOnUse",__builtin_offsetof(Entity,damage),sizeof(((Entity*)0)->damage),11,0,0,0},{"randomItemCustomIndex",__builtin_offsetof(Entity,randomItemCustIdx[0]),sizeof(((Entity*)0)->randomItemCustIdx[0]),21,1,7,0},{"musicType",__builtin_offsetof(Entity,musicType),sizeof(((Entity*)0)->musicType),9,3,0,0},
+        {"customIndex",__builtin_offsetof(Entity,customIndex),sizeof(((Entity*)0)->customIndex),11,1,0,0},
+        {"amount",__builtin_offsetof(Entity,amount),sizeof(((Entity*)0)->amount),6,0,0,0},{"minSecurityLevel",__builtin_offsetof(Entity,minSecurityLevel),sizeof(((Entity*)0)->minSecurityLevel),16,0,0,0},{"rechargeMsgLingdex",__builtin_offsetof(Entity,rechargeMsgLingdex),sizeof(((Entity*)0)->rechargeMsgLingdex),18,1,0,0},
+        {"damageOnUse",__builtin_offsetof(Entity,damage),sizeof(((Entity*)0)->damage),11,0,0,0},{"musicType",__builtin_offsetof(Entity,musicType),sizeof(((Entity*)0)->musicType),9,3,0,0},
         {"securityThreshhold",__builtin_offsetof(Entity,secThreshold),sizeof(((Entity*)0)->secThreshold),18,3,0,0},{"messageIndex",__builtin_offsetof(Entity,messageIndex),sizeof(((Entity*)0)->messageIndex),12,1,0,0},{"delay",__builtin_offsetof(Entity,delay),sizeof(((Entity*)0)->delay),5,0,0,0},
         {"countToTrigger",__builtin_offsetof(Entity,countToTrigger),sizeof(((Entity*)0)->countToTrigger),14,2,0,0},{"timeInterval",__builtin_offsetof(Entity,timeInterval),sizeof(((Entity*)0)->timeInterval),12,0,0,0},{"randomMin",__builtin_offsetof(Entity,randomMin),sizeof(((Entity*)0)->randomMin),9,0,0,0},
         {"randomMax",__builtin_offsetof(Entity,randomMax),sizeof(((Entity*)0)->randomMax),9,0,0,0},{"ajarPercentage",__builtin_offsetof(Entity,ajarPercentage),sizeof(((Entity*)0)->ajarPercentage),14,0,0,0},{"numberActive",__builtin_offsetof(Entity,numberActive),sizeof(((Entity*)0)->numberActive),12,2,0,0},
@@ -321,7 +336,7 @@ void LoadLevelMod(u8 lev) {
         {"direction.x",__builtin_offsetof(Entity,dir.x),sizeof(((Entity*)0)->dir.x),11,0,0,0},{"direction.y",__builtin_offsetof(Entity,dir.y),sizeof(((Entity*)0)->dir.y),11,0,0,0},{"direction.z",__builtin_offsetof(Entity,dir.z),sizeof(((Entity*)0)->dir.z),11,0,0,0},{"force",__builtin_offsetof(Entity,force),sizeof(((Entity*)0)->force),5,0,0,0},
         {"emailIndex",__builtin_offsetof(Entity,emailIndex),sizeof(((Entity*)0)->emailIndex),10,1,0,0},{"teleportID",__builtin_offsetof(Entity,teleportID),sizeof(((Entity*)0)->teleportID),10,2,0,0},{"targetDestinationID",__builtin_offsetof(Entity,targetDestinationID),sizeof(((Entity*)0)->targetDestinationID),19,2,0,0},{"doorOpenState",__builtin_offsetof(Entity,doorOpen),sizeof(((Entity*)0)->doorOpen),13,3,0,0},
         {"FuncWall.currentState",__builtin_offsetof(Entity,funcState),sizeof(((Entity*)0)->funcState),21,3,0,0},{"startPosition.x",__builtin_offsetof(Entity,startPosition.x),sizeof(((Entity*)0)->startPosition.x),15,0,0,0},{"startPosition.y",__builtin_offsetof(Entity,startPosition.y),sizeof(((Entity*)0)->startPosition.y),15,0,0,0},{"startPosition.z",__builtin_offsetof(Entity,startPosition.z),sizeof(((Entity*)0)->startPosition.z),15,0,0,0},
-        {"speed",__builtin_offsetof(Entity,speed),sizeof(((Entity*)0)->speed),5,0,0,0},{"percentAjar",__builtin_offsetof(Entity,ajarPercentage),sizeof(((Entity*)0)->ajarPercentage),11,0,0,0},{"wandering",__builtin_offsetof(Entity,entflags),sizeof(((Entity*)0)->entflags),9,7,0,EF_WANDERING},
+        {"speed",__builtin_offsetof(Entity,speed),sizeof(((Entity*)0)->speed),5,0,0,0},{"percentAjar",__builtin_offsetof(Entity,funcWallAjar),sizeof(((Entity*)0)->funcWallAjar),11,0,0,0},{"wandering",__builtin_offsetof(Entity,entflags),sizeof(((Entity*)0)->entflags),9,7,0,EF_WANDERING},
         {"asleep",__builtin_offsetof(Entity,entflags),sizeof(((Entity*)0)->entflags),6,7,0,EF_ASLEEP},{"actAsTurret",__builtin_offsetof(Entity,entflags),sizeof(((Entity*)0)->entflags),11,7,0,EF_ACT_AS_TURRET},{"actAsCorpseOnly",__builtin_offsetof(Entity,entflags),sizeof(((Entity*)0)->entflags),15,7,0,EF_ACT_AS_CORPSE_ONLY},{"teleportOnDeath",__builtin_offsetof(Entity,entflags),sizeof(((Entity*)0)->entflags),15,7,0,EF_TELEPORT_ON_DEATH},
         {"firstSighting",__builtin_offsetof(Entity,entflags),sizeof(((Entity*)0)->entflags),13,7,0,EF_FIRST_SIGHTING},{"dyingSetup",__builtin_offsetof(Entity,entflags),sizeof(((Entity*)0)->entflags),10,7,0,EF_DYING_SETUP},
         {"ai_dying",__builtin_offsetof(Entity,entflags),sizeof(((Entity*)0)->entflags),8,7,0,EF_DYING},{"ai_dead",__builtin_offsetof(Entity,entflags),sizeof(((Entity*)0)->entflags),7,7,0,EF_DEAD},{"deathBurstDone",__builtin_offsetof(Entity,entflags),sizeof(((Entity*)0)->entflags),14,7,0,EF_DEATH_BURST_DONE},
@@ -356,6 +371,7 @@ void LoadLevelMod(u8 lev) {
         for (u32 f=0;f<sizeof(fields)/sizeof(fields[0]);++f) fieldOrder[cursor[((&fields[f])->count ? (u8)((&fields[f])->len+3u) : (&fields[f])->len)]++]=(u8)f; fieldBucketsBuilt = true;
     }
     u8 curlevel = vclamp(lev, 0, 13); World.levelCurrentlyLoading = true;
+    mset(World.panelStates,0,PANEL_STATE_CNT*sizeof(PanelState)); panelSlotCountFromFile=0; mset(panelSlotFromFile,0xFF,sizeof(panelSlotFromFile)); mset(lootFromFile,0,sizeof(lootFromFile)); mset(texAnimFolderFromFile,0,sizeof(texAnimFolderFromFile)); mset(fileEntryOfWorld,0xFF,sizeof(fileEntryOfWorld));
     static const struct { u8 level; V3 pos; Quaternion rot; u8 fov; float near,far; } cameras[] = {{0,{-14.16170f,-54.72389f,20.71170f},{0.03959f,0.41918f,-0.01830f,0.90686f},85,0.84f,16.223f},{0,{36.38030f,-57.61589f,-0.30230f},{0.12279f,0.69636f,-0.12279f,0.69636f},50,2.0f,17.05f},{0,{-0.64170f,-54.17389f,-5.37830f},{0.17111f,0.16779f,-0.02959f,0.97041f},65,0.513f,26.13f},
                      {1,{-19.2301f,-42.6604f,-49.7453f},{0.2375f,0.0008f,-0.0002f,0.9713f},75,2.21f,11.5f},{1,{7.664583f,-44.88017f,-14.26742f},{0.0f,0.9999f,0.0129f,0.0f},60,2.192f,20.6f},    {2,{36.73389f,-24.66895f,9.47060f},{0.11769f,-0.23125f,0.02819f,0.96534f},75,0.695f,13.73f},    {3,{-12.01620f,-28.52930f,33.53500f},{0.54295f,0.45300f,0.54295f,-0.45300f},68,0.868f,14.145f},
                      {4,{-26.93000f,46.56557f,-31.18625f},{0.00000f,0.00000f,0.00000f,1.00000f},68,0.82f,17.56f},    {5,{-30.72000f,8.96000f,-53.76000f},{0.00000f,0.70711f,0.70711f,0.00000f},68,2.7f,24.8f},    {6,{9.08000f,48.71000f,-47.32400f},{0.00000f,0.99054f,0.00000f,-0.13719f},90,1.2f,11.52f},{6,{-3.90720f,13.90800f,2.47230f},{-0.50000f,0.50000f,0.50000f,0.50000f},90,0.06f,11.87f},
@@ -373,7 +389,7 @@ void LoadLevelMod(u8 lev) {
         if (isLight) { lightsIdx++; if (lightsIdx >= LIGHT_CNT) { DualLogError("Too many lights %u in level%d.txt!\n", lightsIdx, curlevel); continue; } lit=&lightsFromFile[lightsIdx]; lanim=&lanimsFromFile[lightsIdx]; lit->lflags = LIGHT_AND_SHADOW_ON; }
         else {
             entCount++; if (entCount >= INSTANCE_CNT) { DualLogError("Too many instances %u in level%d.txt!\n", entCount, curlevel); continue; } inst = &entsFromFile[entCount]; mset(inst,0,sizeof(Entity)); mset(&posFromFile[entCount],0,sizeof(V3)); scaleFromFile[entCount] = (V3){1.0f, 1.0f, 1.0f}; rotationFromFile[entCount] = QUAT_IDENTITY; colCtrFromFile[entCount] = (V3){0}; colSzFromFile[entCount] = (V3){-1.0f,-1.0f,-1.0f};
-            for (u8 slot=0;slot<4;++slot) inst->contents[slot]=inst->custIdx[slot]=-1; for (u8 slot=0;slot<7;++slot) inst->randomItem[slot]=inst->randomItemCustIdx[slot]=-1;
+            inst->panelSlot=0xFF; for (u8 slot=0;slot<4;++slot) inst->contents[slot]=inst->custIdx[slot]=-1; mset(&lootFromFile[entCount],0,sizeof(LootRoll)); for (u8 slot=0;slot<7;++slot) lootFromFile[entCount].item[slot]=lootFromFile[entCount].custIdx[slot]=-1;
             inst->relayEnabled = true; fwLine = false; fwStage = 0; fwCollecting = false; fwCurChild = fwLastChunkSlot = 0; fwCurP = NULL; fwCurR = NULL; fwCurS = NULL; ipLine = false; ipBlock = 0; ipSubRotSet = false; ipCurP = NULL; ipCurR = NULL; ipCurS = NULL; npcLine = false; npcBlock = 0; fwContainerPos = (V3){0}; fwContainerRot = QUAT_IDENTITY; fwContainerScale = (V3){1.0f,1.0f,1.0f}; fwInfoLocalTmp = (V3){0};
         }
         bool constIndexRead = false; bool activeStateRead = false; u8 scaleReadMask = 0;
@@ -395,7 +411,10 @@ void LoadLevelMod(u8 lev) {
                     }
                 }
                 if (fieldRead) { continue; }
-                     if (KEY_EQ("constIndex")){if(!constIndexRead){ constIndexRead=true; inst->index=parse_numberu16(value,lineSpace,lineNum); fwLine=(inst->index == 517); ipLine=(inst->index == 614 || inst->index == 615 || inst->index == 602); npcLine=IdxIsNPC(inst->index);}}
+                     if (keyLen == 13 && sCompUpToLen(key,"randomItem[",11)==0 && key[11]>='0' && key[11]<='6' && key[12]==']') lootFromFile[entCount].item[key[11]-'0']=(i16)parse_numberi16(value,lineSpace,lineNum);
+                else if (keyLen == 23 && sCompUpToLen(key,"randomItemDropChance[",21)==0 && key[21]>='0' && key[21]<='6' && key[22]==']') lootFromFile[entCount].chance[key[21]-'0']=parse_float(value,lineSpace,lineNum);
+                else if (keyLen == 24 && sCompUpToLen(key,"randomItemCustomIndex[",22)==0 && key[22]>='0' && key[22]<='6' && key[23]==']') lootFromFile[entCount].custIdx[key[22]-'0']=(i16)parse_numberi16(value,lineSpace,lineNum);
+                else if (KEY_EQ("constIndex")){if(!constIndexRead){ constIndexRead=true; u16 ci=parse_numberu16(value,lineSpace,lineNum); inst->index=ci; fwLine=(ci == 517); ipLine=(ci == 614 || ci == 615 || ci == 602); npcLine=IdxIsNPC(ci); if (ci==602 || (ci>=604 && ci<=615) || (ci>=741 && ci<=745)) PanelFileSlot((u16)entCount);}}
                 else if (keyLen == 4 && key[0] == 'l' && (key[1] == 'P' || key[1] == 'R' || key[1] == 'S') && key[2] == '.' && key[3] >= 'w' && key[3] <= 'z') {
                     float v = parse_float(value,lineSpace,lineNum); u32 gk = (((u32)key[1]) << 8) | ((u32)key[3]);/*'P'/'R'/'S' in the high byte, 'x'/'y'/'z'/'w' in the low byte*/
                     #define TR_KEY(g,a) ((((u32)(g))<<8)|((u32)(a)))
@@ -431,14 +450,14 @@ void LoadLevelMod(u8 lev) {
                 else if(KEY_EQ("doorToggle")) flag_set(&inst->ioflags,TARG_IOFLAGS_DOOROPENIFUNLOCKED,parse_bool(value,lineSpace,lineNum));                else if(KEY_EQ("doorLock") || KEY_EQ("lockElevatorPad")) flag_set(&inst->ioflags,TARG_IOFLAGS_LOCK,parse_bool(value,lineSpace,lineNum));
                 else if(KEY_EQ("doorUnlock") || KEY_EQ("unlockSwitch") || KEY_EQ("unlockElevatorPad") || KEY_EQ("unlockKeycodePad") || KEY_EQ("unlockPuzzlePad")) flag_set(&inst->ioflags,TARG_IOFLAGS_UNLOCK,parse_bool(value,lineSpace,lineNum));                                    else if(KEY_EQ("SpawnManager.active")) inst->active = parse_bool(value, lineSpace, lineNum);
                 else if(KEY_EQ("countOnlySameIndex"))  inst->countOnlySameIndex = parse_bool(value, lineSpace, lineNum);                                   else if(KEY_EQ("index") && inst->index == 702) inst->spawnIndex = parse_numberu16(value, lineSpace, lineNum);               else if(KEY_EQ("playEverywhere")) inst->playEverywhere = parse_bool(value, lineSpace, lineNum);
-                else if(KEY_EQ("resourceFolder") && *value) inst->texAnimResourceFolderIdx = TexAnimFolderIntern(value);                                   else if(KEY_EQ("codeScreen"))       inst->codeScreen = (u8)parse_bool(value, lineSpace, lineNum);                           else if(KEY_EQ("touchEnabled")) inst->touchEnabled = parse_bool(value,lineSpace,lineNum);
+                else if(KEY_EQ("resourceFolder") && *value) texAnimFolderFromFile[entCount] = (u8)TexAnimFolderIntern(value);                                   else if(KEY_EQ("codeScreen"))       inst->codeScreen = (u8)parse_bool(value, lineSpace, lineNum);                           else if(KEY_EQ("touchEnabled")) inst->touchEnabled = parse_bool(value,lineSpace,lineNum);
                 else if(KEY_EQ("text")) { if (inst && (inst->index == 592 || inst->index == 593)) { DecalPend* pd=PendDecal((u16)entCount); if (pd) { u16 k=0; while(value[k] && k<DECAL_INLINE_TEXT_LEN-1) { pd->text[k]=(value[k]=='#')?'\n':value[k]; ++k; } pd->text[k]='\0'; } } }
                 else if(KEY_EQ("tA")) { if (inst && (inst->index == 592 || inst->index == 593)) { DecalPend* pd=PendDecal((u16)entCount); if (pd){ i16 v=parse_numberi16(value,lineSpace,lineNum); pd->anchor=(u8)(v<0?0:(v>8?8:v)); } } }
                 else if(KEY_EQ("tAl")) { if (inst && (inst->index == 592 || inst->index == 593)) { DecalPend* pd=PendDecal((u16)entCount); if (pd){ i16 v=parse_numberi16(value,lineSpace,lineNum); pd->align=(u8)(v<0?0:(v>2?2:v)); } } }
                 else if(KEY_EQ("tLs")) { if (inst && (inst->index == 592 || inst->index == 593)) { DecalPend* pd=PendDecal((u16)entCount); if (pd) pd->lineSp=parse_float(value,lineSpace,lineNum); } }
-                else if(keyLen==23 && sCompUpToLen(key,"currentPositionsLeft[",21)==0 && key[21]>='0' && key[21]<='6' && key[22]==']') inst->wireCurL[key[21]-'0']=(i8)parse_numberi16(value, lineSpace, lineNum);
-                else if(keyLen==24 && sCompUpToLen(key,"currentPositionsRight[",22)==0 && key[22]>='0' && key[22]<='6' && key[23]==']') inst->wireCurR[key[22]-'0']=(i8)parse_numberi16(value, lineSpace, lineNum);
-                else if(sCompUpToLen(key,"grid[",5)==0 && keyLen>=7 && key[keyLen-1]==']') { int gi=0; bool gok=true; for (int k=5;k<keyLen-1;++k) { if (key[k]<'0'||key[k]>'9') { gok=false; break; } gi=gi*10+(key[k]-'0'); } if (gok && gi<35) Entity_SetGridCell(inst,gi,parse_bool(value,lineSpace,lineNum)); }
+                else if(keyLen==23 && sCompUpToLen(key,"currentPositionsLeft[",21)==0 && key[21]>='0' && key[21]<='6' && key[22]==']') World.panelStates[PanelFileSlot((u16)entCount)].wireCurL[key[21]-'0']=(i8)parse_numberi16(value, lineSpace, lineNum);
+                else if(keyLen==24 && sCompUpToLen(key,"currentPositionsRight[",22)==0 && key[22]>='0' && key[22]<='6' && key[23]==']') World.panelStates[PanelFileSlot((u16)entCount)].wireCurR[key[22]-'0']=(i8)parse_numberi16(value, lineSpace, lineNum);
+                else if(sCompUpToLen(key,"grid[",5)==0 && keyLen>=7 && key[keyLen-1]==']') { int gi=0; bool gok=true; for (int k=5;k<keyLen-1;++k) { if (key[k]<'0'||key[k]>'9') { gok=false; break; } gi=gi*10+(key[k]-'0'); } if (gok && gi<35) { u64* gb=&World.panelStates[PanelFileSlot((u16)entCount)].gridCellsBits; if (parse_bool(value,lineSpace,lineNum)) *gb |= (1ull<<gi); else *gb &= ~(1ull<<gi); } }
                 else if(KEY_EQ("onceEver"))         inst->relayOnceEver = parse_bool(value, lineSpace, lineNum);                                           else if(KEY_EQ("testQuestBitIsOn"))    inst->questTestMode = parse_bool(value,lineSpace,lineNum) ? 1 : inst->questTestMode; else if(KEY_EQ("fieldColor")) { u8 fc = parse_numberu8(value,lineSpace,lineNum); inst->fieldColor = (fc >= 1 && fc <= 5) ? (ForceFieldColor)(fc-1) : ForceFieldColor_Red; }
                 else if(KEY_EQ("ForceBridge.activated")) inst->active = parse_bool(value,lineSpace,lineNum);                                               else if(KEY_EQ("x")) inst->forceFieldDirectionX = parse_bool(value, lineSpace, lineNum); else if(KEY_EQ("y")) inst->forceFieldDirectionY = parse_bool(value, lineSpace, lineNum); else if(KEY_EQ("z")) inst->forceFieldDirectionZ = parse_bool(value, lineSpace, lineNum);
                 else if(KEY_EQ("center.x")) colCtrFromFile[entCount].x = parse_float(value,lineSpace,lineNum);                                             else if(KEY_EQ("center.y")) colCtrFromFile[entCount].y = parse_float(value,lineSpace,lineNum);                              else if(KEY_EQ("center.z")) colCtrFromFile[entCount].z = parse_float(value,lineSpace,lineNum);
@@ -448,7 +467,7 @@ void LoadLevelMod(u8 lev) {
                 else if(keyLen > 9 && sCompUpToLen(key,"chunkIDs[",9) == 0) { u16 idx=parse_numberu16(value,lineSpace,lineNum); if(fwCurChild<FW_MAX_CHILDREN){lwPrefab[fwCurChild]=idx; fwLastChunkSlot=fwCurChild; fwCurChild++;} }
             }
         }
-        if (ipLine && ipBlock>=2) { entsFromFile[entCount].panelItemPos=ipSubPos; entsFromFile[entCount].panelItemRot=ipSubRotSet?ipSubRot:rotationFromFile[entCount]; }
+        if (ipLine && ipBlock>=2) { PanelState* ps=&World.panelStates[PanelFileSlot((u16)entCount)]; ps->itemPos=ipSubPos; ps->itemRot=ipSubRotSet?ipSubRot:rotationFromFile[entCount]; }
         if (!isLight && !activeStateRead) flag_set(&entsFromFile[entCount].entflags,EF_ACTIVE,true);
         if (!isLight && entsFromFile[entCount].index >= 595 && entsFromFile[entCount].index <= 601) { if (!(scaleReadMask&1u)) scaleFromFile[entCount].x = 1.0f; if (!(scaleReadMask&2u)) scaleFromFile[entCount].y = 1.0f; if (!(scaleReadMask&4u)) scaleFromFile[entCount].z = 1.0f; }
         if (!isLight && entsFromFile[entCount].index == 517) { // func_wall
@@ -458,19 +477,21 @@ void LoadLevelMod(u8 lev) {
     }
     i32 totalEnts = entCount + 1;
     for (i32 e=0;e<totalEnts;++e) {
-        Entity* src = &entsFromFile[e]; u16 entIdx = src->index; u16 parent = AddInstance(entIdx,posFromFile[e]); Entity* par = &World.instances[parent]; par->lastPosition = posFromFile[e]; World.rotation[parent] = rotationFromFile[e]; if (!IdxIsDynamicObject(entIdx)) {World.scale[parent] = scaleFromFile[e];}
+        Entity* src = &entsFromFile[e]; u16 entIdx = src->index; u16 parent = AddInstance(entIdx,posFromFile[e]); if (parent == WORLD) continue; fileEntryOfWorld[parent]=(u16)e; Entity* par = &World.instances[parent];
+        World.rotation[parent] = rotationFromFile[e]; if (!IdxIsDynamicObject(entIdx)) {World.scale[parent] = scaleFromFile[e];}
         if (IdxIsNPC(entIdx) && npcTable[entIdx-419].type != NPCType_Cyber) { par->forward = V3_Normalize(quat_rot_v3(World.rotation[parent], (V3){0.0f,0.0f,1.0f})); }
         bool srcActive=(src->entflags & EF_ACTIVE)!=0; par->entflags|= src->entflags; flag_set(&par->entflags,EF_ACTIVE,srcActive);
-        if (IdxIsNPC(entIdx)) { par->currentState=src->currentState; par->currentDestination=src->currentDestination; par->idealPos=src->idealPos; par->idealTransformForward=src->idealTransformForward; par->targettingPosition=src->targettingPosition; par->attack1SoundTime=src->attack1SoundTime; par->attack2SoundTime=src->attack2SoundTime; par->attack3SoundTime=src->attack3SoundTime; } par->ioflags=src->ioflags; par->ammo=src->ammo; par->ammo2=src->ammo2;
-        par->lookUpIndex=src->lookUpIndex; par->customIndex=src->customIndex;
-        for (u8 slot=0;slot<4;++slot) { par->contents[slot]=src->contents[slot]; par->custIdx[slot]=src->custIdx[slot]; } for (u8 slot=0;slot<7;++slot) { par->randomItem[slot]=src->randomItem[slot]; par->randomItemCustIdx[slot]=src->randomItemCustIdx[slot]; par->randomItemDropChance[slot]=src->randomItemDropChance[slot]; }
+        par->ioflags=src->ioflags; par->ioflagsHi=src->ioflagsHi; par->lookUpIndex=src->lookUpIndex;
+        for (u8 slot=0;slot<4;++slot) { par->contents[slot]=src->contents[slot]; par->custIdx[slot]=src->custIdx[slot]; }
         par->generateContents=src->generateContents; par->generationDone=src->generationDone; par->maxRandomItems=src->maxRandomItems; par->srchInUse=src->srchInUse;
-        par->amount=src->amount; par->resetTime=src->resetTime; par->minSecurityLevel=src->minSecurityLevel; par->keycode=src->keycode; par->damage=src->damage; par->delay=src->delay; par->active=src->active; par->activatedScale=src->activatedScale;
-        par->forceFieldDirectionX=src->forceFieldDirectionX; par->forceFieldDirectionY=src->forceFieldDirectionY; par->forceFieldDirectionZ=src->forceFieldDirectionZ; par->fieldColor=src->fieldColor; par->timeInterval=src->timeInterval;
-        par->randomMin=src->randomMin; par->randomMax=src->randomMax; par->useRandomTimes=src->useRandomTimes; if(src->health>=0.0f)par->health=src->health; if(src->cyberHealth>=0.0f)par->cyberHealth=src->cyberHealth; par->radiation=src->radiation; par->idleTime=src->idleTime;
-        par->waitBefClose=src->waitBefClose; par->onlyOnce=src->onlyOnce; par->stayOpen=src->stayOpen; par->startOpen=src->startOpen; par->ajar=src->ajar; par->ajarPercentage=src->ajarPercentage;
-        par->secThreshold=src->secThreshold; par->messageLingdex=src->messageLingdex; par->targetIdx=src->targetIdx; par->targetOnDeathIdx=src->targetOnDeathIdx; par->target2Idx=src->target2Idx; par->camStartYAngle=src->camStartYAngle; par->camEndYAngle=src->camEndYAngle; par->camWaitTime=src->camWaitTime; par->camRotatePositive=src->camRotatePositive;
-        par->camRotateEnabled=src->camRotateEnabled;
+        par->damage=src->damage; par->delay=src->delay; par->active=src->active; par->messageIndex=src->messageIndex; par->counter=src->counter; par->countToTrigger=src->countToTrigger;
+        par->messageLingdex=src->messageLingdex; par->lockedMessageLingdex=src->lockedMessageLingdex; par->targetIdx=src->targetIdx; par->targetOnDeathIdx=src->targetOnDeathIdx; par->targetnameIdx=src->targetnameIdx; par->questBitID=src->questBitID;
+        par->dontReset=src->dontReset; par->onlyOnce=src->onlyOnce; par->stayOpen=src->stayOpen; par->startOpen=src->startOpen; par->ajar=src->ajar; par->useRandomTimes=src->useRandomTimes; par->playEverywhere=src->playEverywhere; par->touchEnabled=src->touchEnabled;
+        par->countOnlySameIndex=src->countOnlySameIndex; par->alertEnemiesOnAwake=src->alertEnemiesOnAwake; par->allDone=src->allDone; par->iceActive=src->iceActive; par->broken=src->broken; par->despawnInstead=src->despawnInstead;
+        par->panelOpen=src->panelOpen; par->panelInstalled=src->panelInstalled; par->requireRecharge=src->requireRecharge; par->puzzleFired=src->puzzleFired; par->puzzleSolved=src->puzzleSolved; par->autoPlayEmail=src->autoPlayEmail;
+        par->branchOnSecond=src->branchOnSecond; par->relayEnabled=src->relayEnabled; par->relayOnceEver=src->relayOnceEver; par->relayAlreadyDone=src->relayAlreadyDone; par->useQuestKeycode1=src->useQuestKeycode1; par->useQuestKeycode2=src->useQuestKeycode2;
+        par->codeScreen=src->codeScreen; par->camRotatePositive=src->camRotatePositive; par->camRotateEnabled=src->camRotateEnabled; par->panelSlot=panelSlotFromFile[e];
+        if(src->health>=0.0f)par->health=src->health; if(src->cyberHealth>=0.0f)par->cyberHealth=src->cyberHealth;
         if (entIdx == 279) par->glowIndex = src->glowIndex;
         if (entIdx == 592 || entIdx == 593 || entIdx == 279) par->texIndex = src->texIndex;
         else if (entIdx == 112 && src->texIndex > 0 && src->texIndex < MAXTEX) par->texIndex = src->texIndex;
@@ -479,17 +500,33 @@ void LoadLevelMod(u8 lev) {
         if (entIdx == 592 || entIdx == 593) { DecalPend* pd=NULL; for (u16 k=0;k<pendDecalCount;++k) { if (pendDecals[k].ent == (u16)e) { pd=&pendDecals[k]; break; } } if (pd) { i16 li = (i16)src->messageLingdex;
             if (li <= 0 || li >= T_LOGSTR_CNT) { if (decTxtCount < DECAL_INLINE_TEXT_MAX) { mcpy(decTxt[decTxtCount],pd->text,DECAL_INLINE_TEXT_LEN); decTxtLevel[decTxtCount]=curlevel; decTxtInst[decTxtCount]=parent; ++decTxtCount; } else DualLogError("Too many inline text decals\n"); }
             if (pd->anchor != 0 || pd->align != 0 || pd->lineSp != 1.0f) { if (decStyleCnt < DECAL_STYLE_MAX) { decalStyles[decStyleCnt]=(DecalStyle){curlevel,parent,pd->anchor,pd->align,pd->lineSp}; ++decStyleCnt; } else DualLogError("Too many decal styles\n"); } } }
-        par->panelItemPos=src->panelItemPos; par->panelItemRot=src->panelItemRot; par->targetnameIdx=src->targetnameIdx; par->targetIfFalseIdx=src->targetIfFalseIdx; par->questBitID=src->questBitID; par->lockedTargetIdx=src->lockedTargetIdx; par->deferredIoflags=src->deferredIoflags; par->deferredIoflagsHi=src->deferredIoflagsHi; par->useQuestKeycode1=src->useQuestKeycode1; par->useQuestKeycode2=src->useQuestKeycode2;
-        par->questTestMode=src->questTestMode; par->branchOnSecond=src->branchOnSecond; par->relayEnabled=src->relayEnabled; par->relayOnceEver=src->relayOnceEver; par->relayAlreadyDone=src->relayAlreadyDone; par->startPosition=src->startPosition; par->targetPosition=src->targetPosition; par->funcState=src->funcState; par->speed=src->speed; par->codeScreen=src->codeScreen; par->gridCellsBits=src->gridCellsBits;
-        mcpy(par->wireCurL,src->wireCurL,sizeof(par->wireCurL)); mcpy(par->wireCurR,src->wireCurR,sizeof(par->wireCurR)); par->puzzleFired=src->puzzleFired; par->emailIndex=src->emailIndex; par->autoPlayEmail=src->autoPlayEmail; par->logIndex=src->logIndex; par->textIndex=src->textIndex; par->trackType=src->trackType; par->rechargeMsgLingdex=src->rechargeMsgLingdex; par->teleportID=src->teleportID; par->targetDestinationID=src->targetDestinationID;
-        par->allDone=src->allDone; par->iceActive=src->iceActive; par->broken=src->broken; par->despawnInstead=src->despawnInstead; par->panelOpen=src->panelOpen; par->panelInstalled=src->panelInstalled; par->requireRecharge=src->requireRecharge; par->rechargeFinished=src->rechargeFinished; par->usedMsgLingdex=src->usedMsgLingdex; par->dir.x=src->dir.x; par->dir.y=src->dir.y; par->dir.z=src->dir.z; par->force=src->force;
-        par->reverbMaxDist=src->reverbMaxDist; par->reverbPreset=src->reverbPreset; par->requiredAccessCard=src->requiredAccessCard; par->musicType=src->musicType; par->messageIndex=src->messageIndex; par->counter=src->counter; par->countToTrigger=src->countToTrigger; par->dontReset=src->dontReset; par->ioflagsHi=src->ioflagsHi; par->spawnIndex=src->spawnIndex; par->numberToSpawn=src->numberToSpawn; par->numberActive=src->numberActive;
-        par->countOnlySameIndex=src->countOnlySameIndex; par->alertEnemiesOnAwake=src->alertEnemiesOnAwake; par->minDelayBetweenSpawns=src->minDelayBetweenSpawns; par->maxDelayBetweenSpawns=src->maxDelayBetweenSpawns; par->allSpawnedResetDelay=src->allSpawnedResetDelay; par->lockedMessageLingdex=src->lockedMessageLingdex; par->SFXClip=src->SFXClip; par->playEverywhere=src->playEverywhere; par->touchEnabled=src->touchEnabled; par->doorOpen=src->doorOpen;
-        par->texAnimResourceFolderIdx = src->texAnimResourceFolderIdx;
+        if (IdxIsNPC(entIdx)) {
+            par->lastPosition=posFromFile[e]; par->currentState=src->currentState; par->currentDestination=src->currentDestination; par->idealPos=src->idealPos; par->idealTransformForward=src->idealTransformForward; par->targettingPosition=src->targettingPosition;
+            par->attack1SoundTime=src->attack1SoundTime; par->attack2SoundTime=src->attack2SoundTime; par->attack3SoundTime=src->attack3SoundTime; par->idleTime=src->idleTime;
+        } else if (entIdx == 477) {
+            par->camStartYAngle=src->camStartYAngle; par->camEndYAngle=src->camEndYAngle; par->camWaitTime=src->camWaitTime;
+        } else if (EntUsesMoveArm(entIdx)) {
+            par->startPosition=src->startPosition; par->targetPosition=src->targetPosition; par->dir=src->dir;
+            par->speed=src->speed; par->strength=src->strength; par->offStrengthFactor=src->offStrengthFactor; par->distancePaddingToTopPoint=src->distancePaddingToTopPoint; par->initialBurstFinished=src->initialBurstFinished;
+            par->force=src->force; par->activatedScale=src->activatedScale; par->funcState=src->funcState; par->fieldColor=src->fieldColor; par->attackType=src->attackType; par->funcWallAjar=src->funcWallAjar;
+            par->customIndex=src->customIndex; par->ammo=src->ammo; par->ammo2=src->ammo2;
+        } else {
+            par->customIndex=src->customIndex; par->version=src->version; par->ammo=src->ammo; par->ammo2=src->ammo2;
+            par->amount=src->amount; par->minSecurityLevel=src->minSecurityLevel; par->keycode=src->keycode; par->timeInterval=src->timeInterval; par->randomMin=src->randomMin; par->randomMax=src->randomMax;
+            par->radiationAmount=src->radiationAmount; par->waitBefClose=src->waitBefClose; par->ajarPercentage=src->ajarPercentage; par->secThreshold=src->secThreshold; par->target2Idx=src->target2Idx; par->targetIfFalseIdx=src->targetIfFalseIdx;
+            par->lockedTargetIdx=src->lockedTargetIdx; par->deferredIoflags=src->deferredIoflags; par->deferredIoflagsHi=src->deferredIoflagsHi; par->questTestMode=src->questTestMode;
+            par->emailIndex=src->emailIndex; par->logIndex=src->logIndex; par->textIndex=src->textIndex; par->trackType=src->trackType; par->musicType=src->musicType; par->reverbMaxDist=src->reverbMaxDist; par->reverbPreset=src->reverbPreset;
+            par->rechargeMsgLingdex=src->rechargeMsgLingdex; par->usedMsgLingdex=src->usedMsgLingdex; par->rechargeFinished=src->rechargeFinished; par->teleportID=src->teleportID; par->targetDestinationID=src->targetDestinationID;
+            par->spawnIndex=src->spawnIndex; par->numberToSpawn=src->numberToSpawn; par->numberActive=src->numberActive; par->minDelayBetweenSpawns=src->minDelayBetweenSpawns; par->maxDelayBetweenSpawns=src->maxDelayBetweenSpawns; par->allSpawnedResetDelay=src->allSpawnedResetDelay;
+            par->justUsed=src->justUsed; par->switchAnimFinished=src->switchAnimFinished; par->useFinished=src->useFinished; par->SFXClip=src->SFXClip; par->doorOpen=src->doorOpen; par->doorState=src->doorState; par->requiredAccessCard=src->requiredAccessCard;
+            par->portalIndex=src->portalIndex; par->panelTimer=src->panelTimer; par->intervalFinished=src->intervalFinished;
+            par->texAnimClip=src->texAnimClip; par->texFrame=src->texFrame; par->texGlowFrame=src->texGlowFrame; par->texAnimLight=src->texAnimLight; par->texAnimLight2=src->texAnimLight2;
+            par->textureAnimating=src->textureAnimating; par->texAnimStopsAtDie=src->texAnimStopsAtDie; par->texAnimInReverse=src->texAnimInReverse; par->texAnimRandom=src->texAnimRandom;
+        }
         if (entIdx == 517) { /*func_wall*/
             V3 sp = par->startPosition;
             if (sp.x == 0.0f && sp.y == 0.0f && sp.z == 0.0f) { sp = V3Add(fwBasePos[e],posFromFile[e]); par->startPosition = sp; } /*fallback for entries lacking startPosition*/
-            World.position[parent] = par->lastPosition = sp;
+            World.position[parent] = sp;
             World.rotation[parent] = quat_multiply(fwBaseRot[e],rotationFromFile[e]);
             World.scale[parent] = (V3){fwBaseScale[e].x * scaleFromFile[e].x, fwBaseScale[e].y * scaleFromFile[e].y, fwBaseScale[e].z * scaleFromFile[e].z}; par->targetPosition = V3Add(sp,fwInfoLocal[e]);/*info_target offset denotes full travel*/ if (par->speed <= 0.0f) par->speed = 0.64f;
             for(u16 k=0;k<fwSlotCount[e];++k){u16 pi=fwPoolPrefab[fwSlotStart[e]+k]; if(pi>=307)continue; u16 c=AddInstance(pi,V3Add(sp,quat_rot_v3(fwBaseRot[e],fwPoolPos[fwSlotStart[e]+k]))); if(c == 0)continue; World.rotation[c]=quat_multiply(fwBaseRot[e],fwPoolRot[fwSlotStart[e]+k]); V3 cs=fwPoolScale[fwSlotStart[e]+k]; World.scale[c]=(V3){World.scale[parent].x*cs.x,World.scale[parent].y*cs.y,World.scale[parent].z*cs.z}; fwParentOf[c]=parent;}
@@ -505,10 +542,10 @@ void LoadLevelMod(u8 lev) {
         else if (entIdx == 279) { par->texAnimLight = AddOffsetLight(par,(V3){0.0f,-0.08f,0.0f},(Color3){0.909803922f,0.929411765f,1.0f},3.2f,1.575f); } // chunk_screen
         else if (par->index == 574) { // prop_healingbed
             Color3 green = {0.0f, 0.925490196f, 0.082352941f}; par->texAnimLight=AddOffsetLight(par,(V3){0.5292511f,0.065f,0.915f},green,3.0f,0.72f); par->texAnimLight2=AddOffsetLight(par,(V3){-0.5317497f,0.065f,1.039f},green,3.0f,0.72f); par->textureAnimating=true; par->texAnimClip=12; par->texFrame=0;
-            par->texAnimResourceFolderIdx = TexAnimFolderIntern("MedicalBed");
+            texAnimFolderFromFile[e] = (u8)TexAnimFolderIntern("MedicalBed");
         } else if (par->index == 746) { par->textureAnimating = true; par->texAnimClip = 2; par->texFrame = 0; } // weapon_grenadeenergmine_live
         else if (entIdx == 579 || entIdx == 580 || entIdx == 581) { World.instances[parent].entflags |= EF_NO_SHADOWS; } /*prop_puddle, prop_puddle_grease, prop_puddle_oil*/
-        TextureSequenceInit(parent,texAnimFolders[par->texAnimResourceFolderIdx < texAnimFolderCount ? par->texAnimResourceFolderIdx : 0]);
+        TextureSequenceInit(parent,texAnimFolders[texAnimFolderFromFile[e] < texAnimFolderCount ? texAnimFolderFromFile[e] : 0]);
         if (entIdx == 551 && par->codeScreen) { par->texAnimRandom = true; par->texAnimStopsAtDie = false; }
     }
     for (u16 i=INSTS_1ST_IDX;i<World.instCount;++i) {
@@ -516,7 +553,7 @@ void LoadLevelMod(u8 lev) {
         V3 tp=V3Add(World.position[i],quat_rot_v3(World.rotation[i],(V3){0.0f,0.96f,0.0f})); bool dup=false;
         for (u16 j=INSTS_1ST_IDX;j<World.instCount;++j) { if (World.instances[j].index != 601) continue; V3 d=V3_AsubB(World.position[j],tp); if (vabs(d.x) < 0.01f && vabs(d.y) < 0.01f && vabs(d.z) < 0.01f) { dup=true; break; } }
         if (dup) continue; u16 g=AddInstance(601,tp); if (g == 0) continue;
-        World.instances[g].radiation=11.0f; World.colliderSize[g]=(V3){2.24f,0.64f,2.24f}; World.colliderCenter[g]=(V3){0};
+        World.instances[g].radiationAmount=11.0f; World.colliderSize[g]=(V3){2.24f,0.64f,2.24f}; World.colliderCenter[g]=(V3){0};
     }
     for (int i=0;i<=lightsIdx;++i) { if (lanimsFromFile[i].numIntervalSteps >= 1) { lanimsFromFile[i].currentStep = 0; lanimsFromFile[i].lerpUp = true; if (lightsFromFile[i].minIntensity < 0.01f) lightsFromFile[i].minIntensity = 0.01f; }/*Unity LightAnimation.Start() init parity: animations always begin at step 0, lerping up, with a nonzero floor*/ i32 wi=AddLight(&lightsFromFile[i],&lanimsFromFile[i]); if(wi>=0&&wi<LIGHT_CNT){World.levelLightTargetnames[World.curLev][wi]=lightTargetnameFile[i];} }
     if(curlevel == 1 || curlevel == 2 || curlevel == 5 || curlevel == 6 || curlevel == 7){/*Shield generators*/
@@ -543,7 +580,7 @@ void func_forcebridge(u16 i) {
     if (!World.instances[i].active) { World.instances[i].modelIndex = MAX_MDLS; World.col[i] = CT_NONE; } static const u16 textures[]={38,40,39,41,198}; u32 color=World.instances[i].fieldColor; if (color<sizeof(textures)/sizeof(textures[0])) World.instances[i].texIndex=textures[color];
 }
 void FuncWallInitAfterLoad(u16 i) {
-    Entity* e = &World.instances[i]; V3 prev = World.position[i]; float dd = V3_Dist(e->startPosition,e->targetPosition), f = 0; if (e->funcState >= FStat_AjarMovingTarget) { f = e->ajarPercentage; } else if (e->funcState == FStat_AjarMovingStart ) { f = 1.0f - e->ajarPercentage; }
+    Entity* e = &World.instances[i]; V3 prev = World.position[i]; float dd = V3_Dist(e->startPosition,e->targetPosition), f = 0; if (e->funcState >= FStat_AjarMovingTarget) { f = e->funcWallAjar; } else if (e->funcState == FStat_AjarMovingStart ) { f = 1.0f - e->funcWallAjar; }
     f = vclamp(f,0.0f,1.0f); V3 np = (dd > 0.0001f) ? V3Add(e->startPosition,V3_ScaleByF(V3_AsubB(e->targetPosition,e->startPosition),f)) : e->startPosition; World.position[i]=np; if ((u8)e->funcState <= FStat_MovingTarget) { e->funcState = FStat_Start; } FuncWallShiftChildren(i,V3_AsubB(np,prev));
 }
 void LogicTimerInitBeforeLoad(u16 i) { Entity* e = &World.instances[i]; if (e->timeInterval <= 0.0f) { e->timeInterval = 0.35f; } if (e->randomMin <= 0.0f) { e->randomMin = 5.0f; } if (e->randomMax <= 0.0f) { e->randomMax = 10.0f; } e->intervalFinished = World.pauseRelativeTime + (e->useRandomTimes ? random_range(e->randomMin,e->randomMax) : e->timeInterval); }
@@ -578,7 +615,7 @@ void LoadAllLevels() {
         OS_Free(fbuf,(size_t)fsize);
         for (int i = 0; i < World.loadedLights; ++i) World.lightsNewPosition[i] = World.lights[i].pos;
         for (int i = PLAYER1; i < World.instCount; ++i) {
-            Entity* e = &World.instances[i]; i32 ci=PosGetCellCoords(World.position[i].x,World.position[i].z); e->cellIndex=ci; e->cellX = PosGetCellCoordX(World.position[i].x); e->cellZ = PosGetCellCoordZ(World.position[i].z); u16 mi=e->modelIndex; World.radius[i] = (mi < mdlsCnt && modelBounds[mi] > 0.0f ? modelBounds[mi] : 2.56f) * vmax(vmax(World.scale[i].x,World.scale[i].y),World.scale[i].z); e->shadRadius=World.radius[i] * 2.0f; e->massScaled=true;
+            Entity* e = &World.instances[i]; i32 ci=PosGetCellCoords(World.position[i].x,World.position[i].z); e->cellIndex=ci; e->cellX = PosGetCellCoordX(World.position[i].x); e->cellZ = PosGetCellCoordZ(World.position[i].z); u16 mi=e->modelIndex; World.radius[i] = (mi < mdlsCnt && modelBounds[mi] > 0.0f ? modelBounds[mi] : 2.56f) * vmax(vmax(World.scale[i].x,World.scale[i].y),World.scale[i].z); e->massScaled=true;
         }
         for (int i=PLAYER1;i<World.instCount;++i) {
             Entity* e = &World.instances[i]; u16 constIndex = e->index; e->hasGrav = (i == PLAYER1 || IdxIsDynamicObject(constIndex) || (IdxIsNPC(constIndex) && constIndex < 443));
@@ -598,8 +635,8 @@ void LoadAllLevels() {
                 if (IdxIsPortalBlockingDoor(e->index) && e->doorState != DoorState_Closed) ForceDoorPortalOpen(e->portalIndex); // Open/ajar doors start with their portal open. Bounds-checked in culling.c; guard keeps non-portal doors from touching portal 0.
             } else if (IdxIsSearchable(constIndex) || IdxIsNPC(constIndex)) {
                 if (e->generateContents && !e->generationDone) {
-                    int numRandomGeneratedItems = 0;
-                    for(int j=0;j<7;j++) { if (numRandomGeneratedItems >= e->maxRandomItems) { break; } if (e->randomItemDropChance[j] <= 0.0f) { continue; } u8 tempInt = random_range_u8(0,100); if ((float)tempInt <= e->randomItemDropChance[j]) { e->contents[numRandomGeneratedItems] = e->randomItem[j]; e->custIdx[numRandomGeneratedItems] = e->randomItemCustIdx[j]; numRandomGeneratedItems++; } }
+                    int numRandomGeneratedItems = 0; u16 fe=fileEntryOfWorld[i]; LootRoll* lr=(fe < INSTANCE_CNT) ? &lootFromFile[fe] : NULL;
+                    if (lr) for(int j=0;j<7;j++) { if (numRandomGeneratedItems >= e->maxRandomItems) { break; } if (lr->chance[j] <= 0.0f) { continue; } u8 tempInt = random_range_u8(0,100); if ((float)tempInt <= lr->chance[j]) { e->contents[numRandomGeneratedItems] = lr->item[j]; e->custIdx[numRandomGeneratedItems] = lr->custIdx[j]; numRandomGeneratedItems++; } }
                     e->generationDone = true;
                 }
             } else switch (constIndex) {

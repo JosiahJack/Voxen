@@ -111,7 +111,7 @@ typedef struct { float speed; u16 frameStart, frameEnd, frameStartModelIndex; u8
 typedef struct { float lerpValue,lerpStepTime,lerpStartTime,lerpTime,intervalSteps[32]; bool stepIsLerping[32],lerpUp; u8 currentStep,numIntervalSteps,numLerpSteps; } LightAnimation;
 enum {/*Initialization*/ SCRATCH_ARENA_SIZE = 96468992 /*92mb*/,
       /*Culling*/WORLDX = 64, WORLDZ = 64,/*64x64x18*/ VOXELS_PER_CELLSIDE = 8, ARRSIZE = (WORLDX * WORLDZ), VOXELS_X = (WORLDX * VOXELS_PER_CELLSIDE), VOXELS_Z = (WORLDZ * VOXELS_PER_CELLSIDE), VOXEL_COUNT = (VOXELS_X * VOXELS_Z), MAX_PORTALS = 50/*max 49 on lev 7*/, CELL_VISIBLE = 1, CELL_OPEN = 2, CELL_CLOSEDNORTH = 4, CELL_CLOSEDEAST = 8, CELL_CLOSEDSOUTH = 16, CELL_CLOSEDWEST = 32, CELL_SEES_SUN = 64, CELL_SEES_SKYBOX = 128,
-      /*Entity Management*/ MAX_LEVELS = 14, LEVEL_CYBERSPACE = 13, MAX_ENTS = 863, INSTANCE_CNT = 8704, MAX_LEVEL_PARTICLES = 128, WORLD = 0, PLAYER1 = 1, INSTS_1ST_IDX = 2, NUM_AI_TYPES = 29, MAX_IO_NAMES = 416, FW_MAX_CHILDREN = 42 /*max is 41 chunks (lev 9 func_wall)*/, FW_POOL_MAX = 512, MAX_ELEV_DESTS_PER_LEVEL = 8, SAVE_VERSION = 26,
+      /*Entity Management*/ MAX_LEVELS = 14, LEVEL_CYBERSPACE = 13, MAX_ENTS = 863, INSTANCE_CNT = 8704, MAX_LEVEL_PARTICLES = 128, WORLD = 0, PLAYER1 = 1, INSTS_1ST_IDX = 2, NUM_AI_TYPES = 29, MAX_IO_NAMES = 416, FW_MAX_CHILDREN = 42 /*max is 41 chunks (lev 9 func_wall)*/, FW_POOL_MAX = 512, PANEL_STATE_CNT = 56, MAX_ELEV_DESTS_PER_LEVEL = 8, SAVE_VERSION = 26,
       /*Lights*/ LIGHT_CNT = 2048, LANIM_MAX = 72/*max 71 (level 5)*/, MAX_LIGHTS_PER_VOXEL = 96, SHADOW_MAP_SIZE = 128, MAX_SHADOWMAPS = 128, SUN_SHADOW_SIZE = 4096, LIGHTON = 1, SHADON = 2, LIGHT_AND_SHADOW_ON = 3, LSPOT = 4, LDIR = 8, LDIRTY = 16, LERPON = 32, SHADOW_NEARMESH_MAX = 1024,
       /*Models*/ MAX_MDLS = 7490, WELD_HASH_SIZE = 32768, MAX_VERT_ELEMENT_SIZE = 6964, MAX_OUTPUT_VERTS = 22960, VRT_ATT_SZ = 16, CPU_VRT_SZ = 32, MAX_GLB_JOINTS = 96, MAX_GLB_BLOCKS = 60, SUB_MAIN = 32,
       /*Textures*/ MAXTEX = 4096, MAX_TOTAL_PIXELS = 48000000u, MAX_UNIQUE_COLORS = 86000u, TEXHASH_SZ = 1024, NUM_TEXTURE_CLIPS = 49, VIDEO_MAXFRAME = (1280u*720u), VIDEO_RING = 8, PNGFMT_NONE = 0, PNGFMT_SUB = 1, PNGFMT_UP = 2, PNGFMT_AVG = 3, PNGFMT_PAETH = 4, PNGFMT_AVG_1ST = 5,
@@ -206,24 +206,72 @@ typedef struct GpuPartInst { float x,y,z,size; u32 color,data0,data1,pad; } GpuP
 typedef struct PSysDef { V3 pos; const u16* textures; u8 textureCount; float emitRate,duration,sizeMin,sizeMax,speedMin,speedMax,lifetimeMin,lifetimeMax,gravity,animWindow,softness,shapeRadius,shapeAngle; u8 shapeType; Color colStart,colEnd; const Color* rampColors; const float* rampTimes; u8 rampCount; const float *scaleKeys,*scaleTimes; u8 scaleCount; const float *velKeys,*velTimes; u8 velCount; const float *rotKeys,*rotTimes;
                          u8 rotCount; const float *emissKeys,*emissTimes; u8 emissCount; u8 trail; u32 trailTexture; Color trailColorStart,trailColorEnd; float trailLifetime,trailWidthStart,trailWidthEnd,trailVertDist; bool looping; u8 blendMode; bool blendModeOverride; u8 rotationMode,colorMode; u16 burstCount; Quaternion rotation; bool useMesh; } PSysDef;
 typedef struct { float combatImpulseFinished; bool inZone,distortion,cyberTube,elevator,levelEntry; TrackType zoneTrack; MusicType zoneMusic; } MusicSystem;    typedef struct {bool down, pressed;} KeyState;    typedef struct {const char* name; i32 value;} InputElement;    typedef struct {double scrollDelta; KeyState keyStates[MAX_KEYS],mouseButtons[MAX_MOUSE_BUTTONS]; bool isCapsLockOn;} InputSystem;
+typedef struct { V3 itemPos; Quaternion itemRot; i8 wireCurL[7],wireCurR[7]; u64 gridCellsBits; } PanelState;
 typedef /*FAT*/ struct  {
-    u32 entflags,ioflags,ioflagsHi; u16 modelIndex,index,portalIndex,texIndex,glowIndex,specIndex,normIndex,lodIndex,colMeshIndex,cellX,cellZ; u32 deferredIoflags,deferredIoflagsHi; V3 forward,right,lastPosition,targetPosition,startPosition,activatedScale,dir; i32 cellIndex;
-    float shadRadius,health,cyberHealth,radiation,speed,ajarPercentage,gracePeriodFinished,idleTime,attack1SoundTime,attack2SoundTime,attack3SoundTime,timeTillEnemyChangeFinished,tTillDeadFinished,timeTillPainFinished,huntFinished,randWaitAtt1Finished,randWaitAtt2Finished,randWaitAtt3Finished,attackFinished,deathBurstFinished,tranquilizeFinished,wanderFinished,posCheckFinished,currentFrameFinished,animFinished,
-          animSwapFinished,switchAnimFinished,delay,panelTimer,damage,itemLifeTime,randomMin,randomMax,timeInterval,cyberTimer,intervalFinished,delayFinished,tickFinished,aiThinkFinished,useFinished,waitBefClose,amount,resetTime,minSecurityLevel,rechargeFinished,camStartYAngle,camEndYAngle,camWaitTime,camWaitingFinished,camYaw,camYaw0,force,strength,offStrengthFactor,distancePaddingToTopPoint,initialBurstFinished,justUsed,timerFinished,
-          randomItemDropChance[7],reverbMaxDist,deathAnimationStart,minDelayBetweenSpawns,maxDelayBetweenSpawns,allSpawnedResetDelay;
-    Quaternion camBaseRot;
-    V3 accumulatedForce,currentDestination,targettingPosition,idealTransformForward,idealPos;
-    u16 enemy,messageIndex,teleportID,targetDestinationID,keycode,recentMostActivator,countToTrigger,counter,messageLingdex,lockedMessageLingdex,rechargeMsgLingdex,usedMsgLingdex,SFXClip,frame,texFrame,texGlowFrame,texAnimLight,texAnimLight2,lookUpIndex,deathBurst,adjacencyIdx,targetIdx,target2Idx,targetIfFalseIdx,currentTargetIdx,targetnameIdx,reverbPreset,npcNumber,targetOnDeathIdx,lockedTargetIdx,spawnIndex,numberToSpawn,numberActive,texAnimResourceFolderIdx;
-    i16 customIndex,version,textIndex,emailIndex,logIndex,ammo,ammo2,contents[4],custIdx[4],randomItem[7],randomItemCustIdx[7];
-    u64 gridCellsBits;
-    u64 countOnlySameIndex:1,alertEnemiesOnAwake:1,playEverywhere:1,srchInUse:1,generateContents:1,generationDone:1,dontReset:1,onlyOnce:1,allDone:1,curTex:1,useRandomTimes:1,active:1,panelOpen:1,panelInstalled:1,panelArmed:1,touchEnabled:1,broken:1,requireRecharge:1,stayOpen:1,startOpen:1,targetAlreadyDone:1,despawnInstead:1,doSelfAfterList:1,iceActive:1,forceFieldDirectionX:1,forceFieldDirectionY:1,
-        forceFieldDirectionZ:1,heldObjectLoadedAlternate:1,lerping:1,onlyTargetOnce:1,autoPlayEmail:1,textureAnimating:1,texAnimStopsAtDie:1,texAnimInReverse:1,texAnimRandom:1,ajar:1,deathAnimationActive:1,puzzleFired:1,puzzleSolved:1,codeScreen:1,camRotatePositive:1,camRotateEnabled:1,camSweepInit:1,branchOnSecond:1,relayEnabled:1,relayOnceEver:1,relayAlreadyDone:1,useQuestKeycode1:1,useQuestKeycode2:1,hasGrav:1,massScaled:1;
-    V3 panelItemPos; Quaternion panelItemRot;
-    u8 clip,animationNum,texAnimClip,camView,secThreshold,maxRandomItems,questBitID,questTestMode,attackType,requiredAccessCard,bloodType,doorOpen,fieldColor,trackType,musicType,doorState,currentState,funcState,bodyState;
-    i8 wireCurL[7],wireCurR[7];
+    union { u64 bits; struct {
+        u64 countOnlySameIndex:1,alertEnemiesOnAwake:1,playEverywhere:1,srchInUse:1,generateContents:1,generationDone:1,dontReset:1,onlyOnce:1,allDone:1,curTex:1,useRandomTimes:1,active:1,panelOpen:1,panelInstalled:1,panelArmed:1,touchEnabled:1,broken:1,requireRecharge:1,stayOpen:1,startOpen:1,targetAlreadyDone:1,despawnInstead:1,doSelfAfterList:1,iceActive:1,forceFieldDirectionX:1,forceFieldDirectionY:1,
+        forceFieldDirectionZ:1,heldObjectLoadedAlternate:1,lerping:1,onlyTargetOnce:1,autoPlayEmail:1,textureAnimating:1,texAnimStopsAtDie:1,texAnimInReverse:1,texAnimRandom:1,ajar:1,deathAnimationActive:1,puzzleFired:1,puzzleSolved:1,codeScreen:1,camRotatePositive:1,camRotateEnabled:1,camSweepInit:1,branchOnSecond:1,relayEnabled:1,relayOnceEver:1,relayAlreadyDone:1,useQuestKeycode1:1,useQuestKeycode2:1,hasGrav:1,massScaled:1,isImpactFX:1;
+    }; };
+    u32 entflags,ioflags,ioflagsHi; V3 forward; i32 cellIndex; V3 accumulatedForce;
+    float health,cyberHealth,currentFrameFinished,animFinished,animSwapFinished;
+    float delay,damage,delayFinished,tickFinished,timerFinished;
+    u16 modelIndex,index,texIndex,glowIndex,specIndex,normIndex,lodIndex,colMeshIndex,cellX,cellZ;
+    u16 messageIndex,recentMostActivator,countToTrigger,counter,messageLingdex,lockedMessageLingdex,frame;
+    u16 lookUpIndex,deathBurst,adjacencyIdx,targetIdx,currentTargetIdx,targetnameIdx,targetOnDeathIdx;
+    i16 contents[4],custIdx[4];
+    u8 clip,animationNum,camView,bloodType,maxRandomItems,questBitID,panelSlot;
+    u8 texAnimClip; u16 texFrame,texGlowFrame,texAnimLight,texAnimLight2;
+    union {
+        struct { // NPCs
+            float gracePeriodFinished,idleTime,attack1SoundTime,attack2SoundTime,attack3SoundTime;
+            float timeTillEnemyChangeFinished,tTillDeadFinished,timeTillPainFinished,huntFinished;
+            float randWaitAtt1Finished,randWaitAtt2Finished,randWaitAtt3Finished;
+            float attackFinished,deathBurstFinished,tranquilizeFinished,wanderFinished,posCheckFinished;
+            float aiThinkFinished,deathAnimationStart;
+            V3 lastPosition,currentDestination,targettingPosition,idealTransformForward,idealPos;
+            u16 enemy,npcNumber; u8 currentState;
+        };
+        struct { // security cameras
+            float camStartYAngle,camEndYAngle,camWaitTime,camWaitingFinished,camYaw,camYaw0;
+            Quaternion camBaseRot;
+        };
+        struct { // doors/buttons/panels/IO/usable/spawner/teleport/music/quest/items
+            u8 doorOpen,doorState,requiredAccessCard;
+            float useFinished,waitBefClose;
+            u16 lockedTargetIdx;
+            float switchAnimFinished;
+            float randomMin,randomMax,timeInterval;
+            u16 target2Idx,targetIfFalseIdx;
+            u32 deferredIoflags,deferredIoflagsHi;
+            u16 SFXClip;
+            float amount,minSecurityLevel,rechargeFinished;
+            u16 rechargeMsgLingdex,usedMsgLingdex;
+            u16 spawnIndex,numberToSpawn,numberActive;
+            float minDelayBetweenSpawns,maxDelayBetweenSpawns,allSpawnedResetDelay;
+            float justUsed; u16 teleportID,targetDestinationID;
+            u8 trackType,musicType; float reverbMaxDist; u16 reverbPreset;
+            u8 questTestMode,secThreshold;
+            i16 textIndex,emailIndex,logIndex;
+            i16 customIndex,version,ammo,ammo2;
+            u16 portalIndex,keycode;
+            float panelTimer;
+            float ajarPercentage,intervalFinished,radiationAmount;
+        };
+        struct { // func walls/projectiles/force bridge/gravity lift/cyberpush/screenshake
+            V3 startPosition,targetPosition,dir;
+            float speed,strength,offStrengthFactor,distancePaddingToTopPoint,initialBurstFinished;
+            float force;
+            V3 activatedScale;
+            u8 funcState,fieldColor,attackType;
+            float funcWallAjar;
+        };
+        struct { // player
+            V3 right;
+            float cyberTimer,radiation;
+            u8 bodyState;
+        };
+    };
 } Entity; // phew what a porker of a struct, it's been a eatin!
-INLINE bool Entity_GetGridCell(const Entity* e, i32 i) { return (bool)((e->gridCellsBits >> i) & 1u); }
-INLINE void Entity_SetGridCell(Entity* e, i32 i, bool v) { if (v) e->gridCellsBits |= (1ull << i); else e->gridCellsBits &= ~(1ull << i); }
 typedef struct {
     double cpuTime,thisFrameTime,cpuFrameTime,lastFrameSecCountTime,last_time,current_time,absoluteTime,gpuFrameMs,gpuShadowMs,gpuPreMs,gpuMainMs,gpuSsrMs,gpuCompMs,statusTextDecayFinished,screenshotTimeout;
     float pauseRelativeTime,last_physics_time,dt,farPlane[MAX_LEVELS],damageDealt,damageReceived,timeScale,shakeFinished,worldMin_x[MAX_LEVELS],worldMin_z[MAX_LEVELS],voxMinCtrX[MAX_LEVELS],voxMinCtrZ[MAX_LEVELS],misTimerFinished,misTimerT,painStaticAlpha,empStaticAlpha,levelRadius[MAX_LEVELS][INSTANCE_CNT],levelInvInertiaTensor[MAX_LEVELS][INSTANCE_CNT][6],*radius,(*invInertiaTensor)[6],cam_pitch,cam_yaw,cam_roll,
@@ -237,10 +285,12 @@ typedef struct {
     i8 lev1SecCode,lev2SecCode,lev3SecCode,lev4SecCode,lev5SecCode,lev6SecCode,cyberReturnLevel;
     bool *invTnsrValid,*colliding,questNotesActive[18],questNotesChecked[18],levelInvTnsrValid[MAX_LEVELS][INSTANCE_CNT],levelColliding[MAX_LEVELS][INSTANCE_CNT];
     V3 debugLine_start,debugLine_end,cybRecallPnt,cybRetPos,levelPosition[MAX_LEVELS][INSTANCE_CNT],levelScale[MAX_LEVELS][INSTANCE_CNT],levelVelocity[MAX_LEVELS][INSTANCE_CNT],levelAngularVelocity[MAX_LEVELS][INSTANCE_CNT],levColCenter[MAX_LEVELS][INSTANCE_CNT],levColSize[MAX_LEVELS][INSTANCE_CNT],levLightsNewPosition[MAX_LEVELS][LIGHT_CNT],*position,*scale,*velocity,*angularVelocity,*colliderCenter,*colliderSize,*lightsNewPosition;
-    InventorySystem invP1; SystemUI Sys_UI; MusicSystem Sys_Music; Entity levInstances[MAX_LEVELS][INSTANCE_CNT],*instances; UIComponent uiComponents[MAX_UI_ELEMENTS]; ColliderType levCol[MAX_LEVELS][INSTANCE_CNT],*col; Quaternion levRot[MAX_LEVELS][INSTANCE_CNT],*rotation; Light levLights[MAX_LEVELS][LIGHT_CNT],*lights; LightAnimation levLAnims[MAX_LEVELS][LANIM_MAX],*lanims; Color fogColor[MAX_LEVELS]; LevelParticles levParticles[MAX_LEVELS],*particles;
+    InventorySystem invP1; SystemUI Sys_UI; MusicSystem Sys_Music; Entity levInstances[MAX_LEVELS][INSTANCE_CNT],*instances; PanelState levPanelStates[MAX_LEVELS][PANEL_STATE_CNT],*panelStates; UIComponent uiComponents[MAX_UI_ELEMENTS]; ColliderType levCol[MAX_LEVELS][INSTANCE_CNT],*col; Quaternion levRot[MAX_LEVELS][INSTANCE_CNT],*rotation; Light levLights[MAX_LEVELS][LIGHT_CNT],*lights; LightAnimation levLAnims[MAX_LEVELS][LANIM_MAX],*lanims; Color fogColor[MAX_LEVELS]; LevelParticles levParticles[MAX_LEVELS],*particles;
     char playerName[27]; const char *audiologNames[LOGCNT],*audiologSubjects[LOGCNT],*audiologSenders[LOGCNT],*audioLogSpeech2Text[LOGCNT];
 } GlobalContext; // Savable complete game state data
 extern GlobalContext World;    extern InputSystem Sys_Input;    extern DecalStyle decalStyles[DECAL_STYLE_MAX];    extern AnimationClip mdlAnimClips[MAXANIM][MAX_ANIMCLIPS];    extern BvhNode** modelBVHNodes;    extern FHandle console_log_file;    extern EPerms EDefs[MAX_ENTS];    extern FrustumPlane playerFrustumPlanes[6];    extern const PSysDef particleTypeDefs[192];    extern WeaponFireCtx wfx;
+INLINE bool Entity_GetGridCell(const Entity* e, i32 i) { return e->panelSlot < PANEL_STATE_CNT && (bool)((World.panelStates[e->panelSlot].gridCellsBits >> i) & 1u); }
+INLINE void Entity_SetGridCell(Entity* e, i32 i, bool v) { if (e->panelSlot >= PANEL_STATE_CNT) return; if (v) World.panelStates[e->panelSlot].gridCellsBits |= (1ull << i); else World.panelStates[e->panelSlot].gridCellsBits &= ~(1ull << i); }
 extern float healFlashFinished,chargeFlashFinished,modelMatrices[INSTANCE_CNT*16],**physPos,*world_from_mdl,modelBounds[MAX_MDLS],berserkSeedTime,cyberStaticAlpha;
 extern u32 modelVertexCounts[MAX_MDLS],uniqueCvxMeshCount,globalframe,*physVertCounts,modelVBO,modelIBO,drawCalls,vertsRendered,voxelUpdateSP,lightsID,cellVisibleDataID,colorBufferID,texPalID,textureOffsetsID,textureSizesID,texPalOfsID,threadCnt,shadowmapIndirectionList[LIGHT_CNT],*cvxAdjOffsets[MAX_UNIQUE_CVX_MESHES],*rtSrcVertCounts,mdlVboOfs[MAX_MDLS],mdlIboOfs[MAX_MDLS],rtCapNodeWords,rtCapTriWords,rtCapOrderU16,rtPersistNodeWords,rtPersistTriWords,
            rtPersistOrderU16,modelBVHTriOrderCounts[MAX_MDLS],textDecalVBO[MAX_LEVELS][INSTANCE_CNT],textDecalVertexCount[MAX_LEVELS][INSTANCE_CNT],gridCellStates[ARRSIZE],random_range_rng,camViewTextures[64],uiFBO;

@@ -169,7 +169,7 @@ void SearchFXEnable(int side) { side = side == 1; World.Sys_UI.searchFXActive[si
 void SearchFXResetUpdate(u16 self) { Entity* e = &World.instances[self]; if (e->delayFinished >= World.pauseRelativeTime) { return; } flag_set(&e->entflags,EF_ACTIVE,false); }
 void DelayedSpawnUpdate(u16 s)     { Entity* e = &World.instances[s]; if (!e->active || e->timerFinished <= 0.0f || e->timerFinished>World.pauseRelativeTime) { return; } e->active=false; if (!e->doSelfAfterList){ return; } if (e->despawnInstead) { DeleteInstance(s);/*despawn means gone, not deactivated*/ } else flag_set(&e->entflags,EF_ACTIVE,true); }
 void FuncWallShiftChildren(u16 self, V3 delta) { if (vabs(delta.x)+vabs(delta.y)+vabs(delta.z) < 0.00001f) {return;} for (u16 i=PLAYER1;i<World.instCount;++i) { if (fwParentOf[i]==self) { World.position[i]=V3Add(World.position[i],delta); } } }
-void FuncWallTargetted(u16 self) { Entity* e = &World.instances[self]; u8 st = (u8)e->funcState; if (st == FStat_Start || st == FStat_MovingStart || st == FStat_AjarMovingTarget || (st > FStat_AjarMovingTarget && e->ajarPercentage > 0.0f)) { World.instances[self].funcState = FStat_MovingTarget; World.instances[self].tickFinished = World.pauseRelativeTime + 10.0f; } else { World.instances[self].funcState = FStat_MovingStart; World.instances[self].tickFinished = World.pauseRelativeTime + 10.0f; } play_wav("doors/doorwall_stop", AppliedFXVol(1.0f), World.position[self], true); }
+void FuncWallTargetted(u16 self) { Entity* e = &World.instances[self]; u8 st = (u8)e->funcState; if (st == FStat_Start || st == FStat_MovingStart || st == FStat_AjarMovingTarget || (st > FStat_AjarMovingTarget && e->funcWallAjar > 0.0f)) { World.instances[self].funcState = FStat_MovingTarget; World.instances[self].tickFinished = World.pauseRelativeTime + 10.0f; } else { World.instances[self].funcState = FStat_MovingStart; World.instances[self].tickFinished = World.pauseRelativeTime + 10.0f; } play_wav("doors/doorwall_stop", AppliedFXVol(1.0f), World.position[self], true); }
 void FuncWallUpdateInner(u16 self) {
     Entity* e = &World.instances[self]; if (e->funcState != FStat_MovingStart && e->funcState != FStat_MovingTarget) return; V3 goal = e->funcState == FStat_MovingStart ? e->startPosition : e->targetPosition; FuncStates doneState = e->funcState == FStat_MovingStart ? FStat_Start : FStat_Target; V3 delta = V3_AsubB(goal,World.position[self]);
     float distanceLeft = V3_Mag(delta), dist = e->speed * World.dt * World.timeScale; if (distanceLeft <= dist || e->tickFinished < World.pauseRelativeTime) { World.position[self]=goal; e->funcState=doneState; return; }
@@ -292,7 +292,7 @@ void ChargeStationUse(u16 self, u16 owner) {
     if (e->rechargeFinished < World.pauseRelativeTime) {
         if (World.invP1.energy >= 255.0f) { CenterStatusPrint("%s",Sys_Text.stringTable[303]); return; }
         GiveEnergy(UsableOrDef(e->amount,170.0f),EnerTyp_ChargeStation); chargeFlashFinished = World.pauseRelativeTime + 0.10f;
-        if (e->damage > 0.0f) { DamageData dd={0}; dd.damage = vmin(e->damage,World.instances[PLAYER1].health - 1.0f); /*zap, never lethal*/ if (dd.damage > 0.0f) TakeDamage(PLAYER1,dd); } if (e->usedMsgLingdex < T_LOGSTR_CNT) { CenterStatusPrint("%s",Sys_Text.stringTable[e->usedMsgLingdex]); } if (e->requireRecharge) { e->rechargeFinished = World.pauseRelativeTime + UsableOrDef(e->resetTime,150.0f); } UseTargets(owner,e->targetIdx);
+        if (e->damage > 0.0f) { DamageData dd={0}; dd.damage = vmin(e->damage,World.instances[PLAYER1].health - 1.0f); /*zap, never lethal*/ if (dd.damage > 0.0f) TakeDamage(PLAYER1,dd); } if (e->usedMsgLingdex < T_LOGSTR_CNT) { CenterStatusPrint("%s",Sys_Text.stringTable[e->usedMsgLingdex]); } if (e->requireRecharge) { e->rechargeFinished = World.pauseRelativeTime + UsableOrDef(150.0f,150.0f); } UseTargets(owner,e->targetIdx);
     } else if (e->rechargeMsgLingdex < T_LOGSTR_CNT) CenterStatusPrint("%s",Sys_Text.stringTable[e->rechargeMsgLingdex]);
 }
 static bool GrenadeIsNPCMine(u16 self) { return World.layer[self] != L_PlayerBullets; }
@@ -340,7 +340,7 @@ void GrenadeUpdate(u16 self) {
 }
 void GrenadeOnCollision(u16 self) { i16 idx=GrenadeTypeFromConst(World.instances[self].index); if ((idx >= 7 && idx <= 9) || idx == 13) GrenadeExplode(self); }
 float GetDamageTakeAmount(DamageData* dd) { if (!dd) { return 0.0f; } float take = dd->damage; if (take <= 0.0f) { return 0.0f; } if (dd->isOtherNPC) { float crit = dd->offense - dd->defense; if (crit > 0.0f && random_range(0.0f, 1.0f) < (crit / 6.0f) && random_range(0.0f, 1.0f) < 0.2f) { take *= (1.0f + crit); } } take *= random_range(0.9f, 1.1f); if (dd->berserkActive) { take *= 4.0f/*Quad Damage!*/; } if (take < 0.0f) { take = 0.0f; } return take; }
-void SpawnImpactEffect(u16 impactType, V3 pos) { if (impactType == 0 || impactType == U16_MAX) return; u16 fx = SpawnDynamicObject(impactType); if (!EntIdxIsValid(fx)) return; World.position[fx] = pos; Entity* e = &World.instances[fx]; flag_set(&e->entflags, EF_ACTIVE, true); if (e->itemLifeTime <= 0.0f) e->itemLifeTime = 1.0f; e->delayFinished = World.pauseRelativeTime + e->itemLifeTime; }
+void SpawnImpactEffect(u16 impactType, V3 pos) { if (impactType == 0 || impactType == U16_MAX) return; u16 fx = SpawnDynamicObject(impactType); if (!EntIdxIsValid(fx)) return; World.position[fx] = pos; Entity* e = &World.instances[fx]; flag_set(&e->entflags, EF_ACTIVE, true); e->isImpactFX = true; e->delayFinished = World.pauseRelativeTime + 1.0f; }
 void ReduceCurrentLevelSecurity(SecurityType stype) {
     static const u32 score[3]={4u,10u,27u}; u8 lev = World.curLev; if (lev >= MAX_LEVELS || stype == SecurityType_None) return;
     u8* tot[3] = { &World.levelCameraCount[lev],   &World.levelSmallNodeCount[lev],   &World.levelLargeNodeCount[lev]};
@@ -590,7 +590,7 @@ void UseTargets(u16 activator, u16 targetIdx) {
     if (targetIdx==IO_NONE) { return; }
     static bool tioTargetInFlight[MAX_IO_NAMES]; static u32 tioNestDepth = 0; if (targetIdx < (u16)MAX_IO_NAMES && tioTargetInFlight[targetIdx]) { return; }
     if (tioNestDepth >= 64) { DualLogWarn("Target IO cascade nested %u deep (target %s): suppressed\n",tioNestDepth,(targetIdx<ioNameCount)?ioNames[targetIdx]:"?"); return; }
-    bool wasActive=World.targetIOActive,succeeded=false; u8 entryLevel=World.curLev; if(!wasActive){World.targetIOActive=true; mset(tioTargetInFlight,0,sizeof(tioTargetInFlight)); World.targetIOQuestTestMode=World.instances[activator].questTestMode; World.targetIOActivatorIoflagsHi=World.instances[activator].ioflagsHi; World.targetIOActivatorIoflags=World.instances[activator].ioflags;} const char* targetname=(targetIdx<ioNameCount) ? ioNames[targetIdx] : "";
+    bool wasActive=World.targetIOActive,succeeded=false; u8 entryLevel=World.curLev; if(!wasActive){World.targetIOActive=true; mset(tioTargetInFlight,0,sizeof(tioTargetInFlight)); World.targetIOQuestTestMode=IdxIsNPC(World.instances[activator].index)?0:World.instances[activator].questTestMode; World.targetIOActivatorIoflagsHi=World.instances[activator].ioflagsHi; World.targetIOActivatorIoflags=World.instances[activator].ioflags;} const char* targetname=(targetIdx<ioNameCount) ? ioNames[targetIdx] : "";
     tioNestDepth++; if (targetIdx < (u16)MAX_IO_NAMES) tioTargetInFlight[targetIdx] = true;
     for (u8 lev=0;lev<MAX_LEVELS;++lev) { if (World.curLev != lev) SetLevelPointers(lev); for (u16 i = INSTS_1ST_IDX; i < World.instCount; ++i) { if (World.instances[i].targetnameIdx != targetIdx) {continue;} Targetted(activator,i); succeeded=true; } if (World.lightTargetnames) { for (u16 l = 0; l < World.loadedLights; ++l) { if (World.lightTargetnames[l] != targetIdx) {continue;} TargetLight(activator,l); succeeded=true; } } }
     if (World.curLev != entryLevel) {SetLevelPointers(entryLevel);} if (!succeeded) {DualLogWarn("No target found: %s\n",targetname);} if (targetIdx < (u16)MAX_IO_NAMES) tioTargetInFlight[targetIdx]=false; tioNestDepth--; if (!wasActive) {World.targetIOActive=false;}
@@ -609,7 +609,8 @@ static const WirePuzzleDef* WirePuzzleDefFor(u16 constIndex) { for (u32 i=0;i<si
 static void WireLoadInstance(u16 self, const WirePuzzleDef* def) {
     Entity* e=&World.instances[self];
     for (u8 c=0;c<7;++c) { World.Sys_UI.pw_curL[c]=-1; World.Sys_UI.pw_curR[c]=-1; }
-    for (u8 w=0;w<7;++w) { int l=(int)e->wireCurL[w], r=(int)e->wireCurR[w]; if (l>=0 && l<7) World.Sys_UI.pw_curL[l]=(i8)w; if (r>=0 && r<7) World.Sys_UI.pw_curR[r]=(i8)w; }
+    PanelState* ps = e->panelSlot < PANEL_STATE_CNT ? &World.panelStates[e->panelSlot] : NULL;
+    for (u8 w=0;w<7;++w) { int l=ps?(int)ps->wireCurL[w]:-1, r=ps?(int)ps->wireCurR[w]:-1; if (l>=0 && l<7) World.Sys_UI.pw_curL[l]=(i8)w; if (r>=0 && r<7) World.Sys_UI.pw_curR[r]=(i8)w; }
     for (u8 w=0;w<7;++w) { World.Sys_UI.pw_tgtL[w]=def->tgtL[w]; World.Sys_UI.pw_tgtR[w]=def->tgtR[w]; World.Sys_UI.pw_wireOn[w]=def->wireOn[w]; World.Sys_UI.pw_rowActive[w]=def->rowsActive[w]!=0; World.Sys_UI.pw_wireColor[w]=def->wireColor[w];/*raw HUDColor, as PuzzleWire.wireColors holds it*/ }
 }
 typedef struct { V3 pos; u8 gridType, theme, security; const char* target; u8 cellType[35]; } GridPuzzleDef;
@@ -665,7 +666,7 @@ static void RelayPanelUse(u16 self) {
     if (sc && held==(i16)sc->item) {
         if (e->panelInstalled) { play_wav(sc->sfxAlready,AppliedFXVol(1.0f),World.position[self],true); return; }
         e->panelInstalled=true;
-        if (sc->kind==PanelInstallFrame) { ChangeAnim(e,A_INSTALLED); } else if (sc->kind==PanelInstallAnim) { ChangeAnim(e,A_INSTALL); } else if (sc->itemConst) { u16 it=AddInstance(sc->itemConst,e->panelItemPos); if (it) World.rotation[it]=e->panelItemRot; }
+        if (sc->kind==PanelInstallFrame) { ChangeAnim(e,A_INSTALLED); } else if (sc->kind==PanelInstallAnim) { ChangeAnim(e,A_INSTALL); } else if (sc->itemConst) { PanelState* ps = e->panelSlot < PANEL_STATE_CNT ? &World.panelStates[e->panelSlot] : NULL; u16 it=AddInstance(sc->itemConst,ps?ps->itemPos:(V3){0}); if (it) World.rotation[it]=ps?ps->itemRot:QUAT_IDENTITY; }
         play_wav((sc->sfxInst && *sc->sfxInst) ? sc->sfxInst : "buttons/button_clickclocktuck",AppliedFXVol(1.0f),World.position[self],true); RelayPanelMsg(sc?sc->msgInst:0); ResetHeldItem(); if (sc->target && *sc->target) { UseTargets(self,IOInternName(sc->target)); }
         if (sc->blowUp) { e->panelArmed=true; e->panelTimer = World.pauseRelativeTime + (e->delay > 0.0f ? (float)e->delay : 15.0f); }
         return;
@@ -869,8 +870,8 @@ void ModUpdate() {
         if (e->textureAnimating && e->tickFinished < World.pauseRelativeTime) { TextureSequenceUpdate(i); }
         if (IdxIsButtonSwitch(constdex)){ ButtonSwitchUpdate(i); }
         if (IdxIsDoor(constdex)) { DoorUpdate(i); }                                                           switch (constdex) { case 701: LogicTimerUpdate(i); break; case 594: TriggerCounterUpdate(i); break; case 699: LogicRelayUpdate(i); break; case 598: case 600: TriggerTrippedUpdate(i); break; case 702: SpawnManagerUpdate(i); break; case 477: SecurityCameraRotateUpdate(i); break; }
-        if (e->itemLifeTime > 0.0f) { SearchFXResetUpdate(i); }
-        if (e->cyberTimer > 0.0f) { CyberTimerUpdate(i); }                                                    switch (constdex) { case 515: ForceBridgeUpdate(i); break; case 517: FuncWallUpdate(i); break; case 21: case 22: CyberWallUpdate(i); break; }
+        if (e->isImpactFX) { SearchFXResetUpdate(i); }
+        if (i == PLAYER1 && e->cyberTimer > 0.0f) { CyberTimerUpdate(i); }                                                    switch (constdex) { case 515: ForceBridgeUpdate(i); break; case 517: FuncWallUpdate(i); break; case 21: case 22: CyberWallUpdate(i); break; }
         if (IdxIsNPC(constdex)) { DrawAIDebug(i); AIControllerUpdate(i); AIAnimationControllerUpdate(i); }    switch (constdex) { case 552: CyberDataFragUpdate(i); break; case 554: CyberExitUpdate(i); break; case 555: CyberSwitchUpdate(i); break; case 448 ... 457: CyberItemUpdate(i); break; case 480: CyberMineUpdate(i); break; }
     }
     if (World.invP1.painSoundFinished < World.pauseRelativeTime && World.instances[PLAYER1].radiation > 1.0f && !(World.invP1.radSoundFinished < World.pauseRelativeTime)) { World.invP1.painSoundFinished = World.pauseRelativeTime + random_range(2.5f,4.0f); play_wav("player/playerpain1",AppliedFXVol(0.2f),(V3){0},false); }
