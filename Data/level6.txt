@@ -5484,7 +5484,7 @@ constIndex:342|lP.x:37.32596|lP.y:32.699979|lP.z:-28.90199|useableItemIndex:35|c
 constIndex:311|lP.x:59.91911|lP.y:29.76182|lP.z:7.12355|lR.x:.48462|lR.y:.48625|lR.z:.48926|lR.w:-.5379|useableItemIndex:4|customIndex:-1
 constIndex:311|lP.x:56.88504|lP.y:30.33898|lP.z:7.12335|lR.x:.07666|lR.y:-.70561|lR.z:-.70294|lR.w:-.04589|useableItemIndex:4|customIndex:-1
 constIndex:311|lP.x:28.45103|lP.y:33.21898|lP.z:-5.32257|lR.x:-.09078|lR.y:-.69661|lR.z:-.70128|lR.w:.12126|useableItemIndex:4|customIndex:-1
-constIndex:313|lP.x:64.15157|lP.y:32.6298|lP.z:-56.8434|lR.x:-.70067|lR.y:-.09521|lR.z:-.09521|lR.w:.70067|useableItemIndex:6|customIndex:114
+constIndex:313|lP.x:64.15157|lP.y:32.6298|lP.z:-56.8434|lR.x:-.70067|lR.y:-.09521|lR.z:-.09521|lR.w:.70067|useableItemIndex:6|customIndex:115|version:1
 constIndex:313|lP.x:62.269|lP.y:29.3798|lP.z:-48.4053|lR.x:.35914|lR.y:-.60911|lR.z:-.60911|lR.w:-.35914|useableItemIndex:6|customIndex:62
 constIndex:311|lP.x:57.54122|lP.y:30.339|lP.z:7.90357|lR.x:-.54064|lR.y:-.43247|lR.z:-.45582|lR.w:.55937|useableItemIndex:4|customIndex:-1
 constIndex:462|lP.x:8.94361|lP.y:34.91914|lP.z:44.26498|lR.x:-.41575|lR.y:-.62421|lR.z:.08588|lR.w:.65585
