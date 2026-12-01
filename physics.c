@@ -576,6 +576,7 @@ void Physics(float dt) {
         }
         if (!gravityLiftTouched[PLAYER1]) GravityLiftApplyTopSupport(PLAYER1);
         ladderWalkOff = ladderTouched && (World.position[PLAYER1].y > ladderTopY + 0.48f); if (!ladderTouched) World.invP1.ladderState=0; mcpy(gravityLiftWasInside,gravityLiftTouched,sizeof(gravityLiftWasInside)); teleportWasTouching=teleportTouched;
+        if (World.curLev == LEVEL_CYBERSPACE && !Cheats.noclip && World.Sys_Music.cyberTube) { float tubeSpeed=V3_Mag(World.velocity[PLAYER1]); if (tubeSpeed > 5.0f) World.velocity[PLAYER1]=V3_ScaleByF(World.velocity[PLAYER1],5.0f / tubeSpeed); }
     }
     activeReverbPreset = 0; reverbZoneActive = false;
     for (u16 i = PLAYER1; i < World.instCount; ++i) {
