@@ -497,11 +497,10 @@ void UI_LogBack() { World.Sys_UI.mouseClickHeldOverGUI=true; if (World.Sys_UI.MF
 void UI_HardwareRowClick(i32 idx) { World.Sys_UI.mouseClickHeldOverGUI=true; if (idx<0||idx>=HW_COUNT) return; World.invP1.hardwareInvCurrent=idx; play_wav("hud/tab",AppliedFXVol(1.0f),(V3){0},false); bool rh=World.Sys_UI.lastItemSideRH; World.Sys_UI.mfdHardwareItem=true; World.Sys_UI.mfdGeneralItem=false; softwareInvCurrent=-1; World.Sys_UI.mfdConsumable=0; World.Sys_UI.mfdItemReader[0]=World.Sys_UI.mfdItemReader[1]=false; if (idx==HW_SYS_IDX) { MFD_OpenData(World.Sys_UI.lastDataSideRH,7); return; } World.Sys_UI.mfdTab[1+!!rh]=2; }
 void UI_SoftwareRowClick(i32 idx,bool dbl) {
     World.Sys_UI.mouseClickHeldOverGUI=true; if (idx<0||idx>6) return; bool cyber = World.curLev == LEVEL_CYBERSPACE;/*row 0 ICE Drill, 1 Pulser, 2 Cyber Shield, 3 Turbo, 4 Decoy, 5 Recall, 6 Games*/
-    softwareInvCurrent=(i8)idx; play_wav("hud/tab",AppliedFXVol(1.0f),(V3){0},false); bool rh=World.Sys_UI.lastItemSideRH; World.Sys_UI.mfdHardwareItem=false; World.Sys_UI.mfdGeneralItem=false; World.Sys_UI.mfdConsumable=0; World.Sys_UI.mfdItemReader[0]=World.Sys_UI.mfdItemReader[1]=false; World.Sys_UI.mfdTab[1+!!rh]=2; if (!dbl) return;
+    softwareInvCurrent=(i8)idx; play_wav("hud/tab",AppliedFXVol(1.0f),(V3){0},false); bool rh=World.Sys_UI.lastItemSideRH; World.Sys_UI.mfdHardwareItem=false; World.Sys_UI.mfdGeneralItem=false; World.Sys_UI.mfdConsumable=0; World.Sys_UI.mfdItemReader[0]=World.Sys_UI.mfdItemReader[1]=false; World.Sys_UI.mfdTab[1+!!rh]=2; if (idx==SW_GAMES) { if (World.invP1.hasMinigame) { if (!cyber) { World.Sys_UI.mg_current=-1; MFD_OpenData(World.Sys_UI.lastMinigameSideRH,9);/*games are a data-tab view, so they open on the last-used games side (left by default)*/ } CenterStatusPrint("%s",Sys_Text.stringTable[cyber ? 443 : 309]); play_wav("hud/tab",AppliedFXVol(1.0f),(V3){0},false); } return; } if (!dbl) return;
     if (idx==SW_DRILL)  { World.invP1.isPulserNotDrill = false; play_wav("hud/changeweapon",AppliedFXVol(1.0f),(V3){0},false);/*changeweapon*/ return; }
     if (idx==SW_PULSER) { World.invP1.isPulserNotDrill = true;  play_wav("hud/changeweapon",AppliedFXVol(1.0f),(V3){0},false);/*changeweapon*/ return; }
     if (idx==SW_SHIELD) { CenterStatusPrint("%s",Sys_Text.stringTable[cyber ? 461 : 460]); return; }
-    if (idx==SW_GAMES)  { if (World.invP1.hasMinigame) { if (!cyber) { World.Sys_UI.mg_current=-1; MFD_OpenData(World.Sys_UI.lastMinigameSideRH,9);/*games are a data-tab view, so they open on the last-used games side (left by default)*/ } CenterStatusPrint("%s",Sys_Text.stringTable[cyber ? 443 : 309]); play_wav("hud/tab",AppliedFXVol(1.0f),(V3){0},false); } return; }
     if (!cyber) { CenterStatusPrint("%s",Sys_Text.stringTable[460]); return; }
     UseCyberspaceItemByIndex(idx - SW_TURBO);
 }
@@ -586,8 +585,8 @@ void RenderConsumableItem(bool isRH) {
     }
 }
 static void RenderSoftwareItem(bool isRH) {
-    i32 idx=softwareInvCurrent; if (idx<0||idx>6) return; bool owned=idx<SW_GAMES ? ((World.invP1.hasSoft&(1u<<idx))!=0 || World.invP1.softVersions[idx]>0) : World.invP1.hasMinigame!=0; if (!owned) return; i16 dx=isRH?1059:0; UIRText(MID(isRH,ITEM_NAME),dx+28,540,T_YELLOW,FONT_NORMAL,0.8f,260,swLabels[idx]);
-    if (idx<SW_GAMES) RenderTextL(dx+112,650,T_GREEN_MENU,FONT_NORMAL,0.8f,(idx<=SW_SHIELD)?"v%d":"x%d",World.invP1.softVersions[idx]); else { char mgBuf[64]; OwnedMinigameNames(mgBuf,sizeof(mgBuf)); float mw=MeasureLineAdvance(mgBuf,FONT_NORMAL),msc=mw>0?vmin(0.8f,200.0f/mw):0.8f; RenderTextL(dx+112,650,T_GREEN_MENU,FONT_NORMAL,msc,"%s",mgBuf); }
+    i32 idx=softwareInvCurrent; if (idx<0||idx>=SW_GAMES) return; bool owned=((World.invP1.hasSoft&(1u<<idx))!=0 || World.invP1.softVersions[idx]>0); if (!owned) return; i16 dx=isRH?1059:0; UIRText(MID(isRH,ITEM_NAME),dx+28,540,T_YELLOW,FONT_NORMAL,0.8f,260,swLabels[idx]);
+    RenderTextL(dx+112,650,T_GREEN_MENU,FONT_NORMAL,0.8f,(idx<=SW_SHIELD)?"v%d":"x%d",World.invP1.softVersions[idx]);
 }
 static void RenderHardwareItem(bool isRH) {
     i32 slot = World.invP1.hardwareInvCurrent; i16 dx=isRH?1059:0; i32 ref=World.invP1.hardwareInvReferenceIndex[slot]; UIRText(MID(isRH,ITEM_NAME),dx+28,540,T_YELLOW,FONT_NORMAL,0.8f,260,ref<0?"":Sys_Text.stringTable[ref+326]);
@@ -869,7 +868,7 @@ void SideMFD(bool isRH) { // 320x240
                     UIR(MID(isRH,MINIGAME_VIEW), (i16)mgx, (i16)mgy, (i16)mgw, (i16)mgh);
                     MgBlitToUI(isRH);
                 } else {
-                    for (u8 g=0;g<9;++g) { UIRImg(MID(isRH,MINIGAME_0)+g,(i16)(mgX[g]+dx),mgY[g],115,24,0); RenderTextL((i16)(mgX[g]+5+dx),(i16)(mgY[g]+1),T_GREEN,FONT_NORMAL,0.8,"%s",mgName[g]); }
+                    for (u8 g=0;g<9;++g) { if (!(World.invP1.hasMinigame&(1u<<g))) continue; UIRImg(MID(isRH,MINIGAME_0)+g,(i16)(mgX[g]+dx),mgY[g],115,24,0); RenderTextL((i16)(mgX[g]+5+dx),(i16)(mgY[g]+1),T_GREEN,FONT_NORMAL,0.8,"%s",mgName[g]); }
                     UIR(MID(isRH,MINIGAMES_FOOTER),97+dx,726,(i16)(MeasureLineAdvance("Don't Play on",FONT_NORMAL)*0.8f),(i16)(3*22.0f*0.8f)); RenderTextL(97+dx,726,T_RED,FONT_NORMAL,0.8,"Don't Play on\n\nCompany Time");
                 }
                 if (World.Sys_UI.mg_current<0) { UIRImg(MID(isRH,MINIGAME_CLOSE),closeButtonX+dx,closeButtonY,22,22,899); RenderTextL(closeButtonTextX+dx,closeButtonTextY,T_STOPD_RED,FONT_NORMAL,0.8,"X"); }
@@ -898,6 +897,17 @@ static void NoteWrap2Lines(const char* s, char* out, i32 outSz, float maxU) {
     }
     if (ln > 0 && lines < 2 && op + ln < outSz) { mcpy(out + op, line, (size_t)ln); op += ln; }
     out[op] = 0;
+    i32 nl = -1;
+    for (i32 k = 0; k < op; ++k) if (out[k] == '\n') { nl = k; break; }
+    if (nl > 0) {
+        bool single = true;
+        for (i32 k = nl + 1; k < op; ++k) if (out[k] == ' ') { single = false; break; }
+        if (single) {
+            i32 sp = -1;
+            for (i32 k = nl - 1; k >= 0; --k) if (out[k] == ' ') { sp = k; break; }
+            if (sp > 0) { out[sp] = '\n'; out[nl] = ' '; }
+        }
+    }
 }
 static const char* noteText[12]={"Escape neurosurgery suite.  Keycode is 451.","Disengage laser safety override.","Activate the station energy shield.","Destroy the mining laser.","Enable master jettison.","Diagnose and repair broken relay: 428.","Jettison Beta Grove.","Destroy the four relay antennae.","Engage reactor self-destruct.","Escape on escape pod.","Access the bridge.","Destroy SHODAN."};
 void CenterMFD() { //640x240
@@ -968,7 +978,7 @@ void CenterMFD() { //640x240
         if (World.Sys_UI.MFD_MediaTab==MM_DATA_TABLE) { for (u8 i=0;i<13;++i) { i16 x=mediaColX[i/8],y=mediaRowY[i%8]; int li=UIDataRefAt(i); if(li<0){continue;} UIR(UI_ID_CMFD_DATA_ENTRY_0+i,x,y,223,21); RenderTextL(x,y,World.invP1.readLog[li]?T_GREEN_MENU_GLOW:T_GREEN,FONT_NORMAL,0.8,"%s",World.audiologNames[li]); } }
         if (World.Sys_UI.MFD_MediaTab==MM_NOTES) {
             const i32 secCode[6]={World.lev1SecCode,World.lev2SecCode,World.lev3SecCode,World.lev4SecCode,World.lev5SecCode,World.lev6SecCode};
-            for(u8 i=0;i<18;++i){ if (!World.questNotesActive[i]) continue; i16 x=(i16)(372+(i/6)*213),y=(i16)(hdrH+22+(i%6)*26); UIR(UI_ID_CMFD_NOTE_TOGGLE_0+i,x,y,212,26); RenderUIImage(x,(i16)(y+2),19,18,910); if (World.questNotesChecked[i]) RenderUIImage((i16)(x+3),(i16)(y+5),12,12,912); char nb[48]; if (i<6){ if(secCode[i]>=0) sFormat(nb,sizeof(nb),"%s%d%s%s%u.",Sys_Text.stringTable[556],i+1,Sys_Text.stringTable[557],Sys_Text.stringTable[558],secCode[i]); else sFormat(nb,sizeof(nb),"%s%d%s",Sys_Text.stringTable[556],i+1,Sys_Text.stringTable[557]); } else sFormat(nb,sizeof(nb),"%s",noteText[i-6]); char wb[64]; NoteWrap2Lines(nb,wb,sizeof(wb),191.0f/0.55f); RenderTextL((i16)(x+21),(i16)(y+3),T_GREEN,FONT_NORMAL,0.55f,"%s",wb); }
+            for(u8 i=0;i<18;++i){ if (!World.questNotesActive[i]) continue; i16 x=(i16)(372+(i/6)*213),y=(i16)(hdrH+22+(i%6)*26); UIR(UI_ID_CMFD_NOTE_TOGGLE_0+i,x,y,212,26); RenderUIImage(x,(i16)(y+2),19,18,910); if (World.questNotesChecked[i]) RenderUIImage((i16)(x+3),(i16)(y+5),12,12,912); char nb[48]; if (i<6){ if(secCode[i]>=0) sFormat(nb,sizeof(nb),"%s%d%s%s%u.",Sys_Text.stringTable[556],i+1,Sys_Text.stringTable[557],Sys_Text.stringTable[558],secCode[i]); else sFormat(nb,sizeof(nb),"%s%d%s",Sys_Text.stringTable[556],i+1,Sys_Text.stringTable[557]); } else sFormat(nb,sizeof(nb),"%s",noteText[i-6]); char wb[64]; NoteWrap2Lines(nb,wb,sizeof(wb),191.0f/0.55f); RenderTextL((i16)(x+21),(i16)(y+3),T_GREEN,FONT_NORMAL,0.55f,"%s",wb); if (i==15 && World.invP1.readLog[97]) { float tr,tg,tb; hudColorToRGB(HUDC_GREEN,&tr,&tg,&tb); float sw = MeasureLineAdvance(wb,FONT_NORMAL)*0.55f; RenderUIImageExtended((i16)(x+21),(i16)(y+4),(i16)(sw+0.5f),2,3328,0.0f,0.5f,0.5f,tr,tg,tb); } }
         }
     }
 }

@@ -5618,3 +5618,15 @@ constIndex:517|go.activeSelf:1|lP.x:0000.00000|lP.y:0000.00000|lP.z:0000.00000|l
 constIndex:279|lP.x:9.866|lP.y:87.103|lP.z:28.19200|lS.x:.44922|lS.z:.37891|lR.x:0.95196|lR.y:0.00017|lR.z:-0.00006|lR.w:-0.30624|health:5|resourceFolder:MedScreen24
 constIndex:710|lP.x:11.2611|lP.y:96.939|lP.z:-36.4372|BridgeSeparated:1|targetname:lev8bridgeseparated
 constIndex:710|lP.x:9.99428|lP.y:58.057|lP.z:17.51146|lR.x:-.70711|lR.w:.70711|SelfDestructActivated:1|target:lev8firstdoor|targetname:lev8testifcanunlockdoor1|doorOpen:1|doorUnlock:1
+constIndex:746|lP.x:25.541|lP.y:69.00301|lP.z:-.618
+constIndex:746|lP.x:25.541|lP.y:69.00301|lP.z:-5.277
+constIndex:746|lP.x:25.541|lP.y:70.465|lP.z:-3.01
+constIndex:746|lP.x:25.541|lP.y:66.825|lP.z:-3.01
+constIndex:746|lP.x:27.97|lP.y:66.825|lP.z:-3.01
+constIndex:746|lP.x:27.97|lP.y:70.465|lP.z:-3.01
+constIndex:746|lP.x:27.97|lP.y:69.00301|lP.z:-5.277
+constIndex:746|lP.x:27.97|lP.y:69.00301|lP.z:-.618
+constIndex:746|lP.x:30.38|lP.y:69.00301|lP.z:-.618
+constIndex:746|lP.x:30.38|lP.y:69.00301|lP.z:-5.277
+constIndex:746|lP.x:30.38|lP.y:70.465|lP.z:-3.01
+constIndex:746|lP.x:30.38|lP.y:66.825|lP.z:-3.01

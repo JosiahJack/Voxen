@@ -556,7 +556,7 @@ void Physics(float dt) {
         }
         bool ladderTouched = false; World.invP1.radiationArea=World.Sys_Music.inZone=World.Sys_Music.elevator=World.Sys_Music.cyberTube=World.Sys_Music.distortion=false; World.instances[PLAYER1].hasGrav = World.curLev != LEVEL_CYBERSPACE;
         for (u16 i=0;i<numTriggers;++i) {
-            u16 self = triggerVolumes[i]; u16 trigdx=World.instances[self].index; if (Cheats.showPhys) {if(trigdx==703)DrawCapsuleCollider(self);else DrawBoxColliderColored(self,(Color){1.0f,0.642f,0.0f,0.5f});} ShapeBox trigBox = Entity_GetBox(self); ShapeCapsule teleportCap=trigdx==703?Entity_GetCap(self):(ShapeCapsule){0};
+            u16 self = triggerVolumes[i]; u16 trigdx=World.instances[self].index; if (Cheats.showPhys) {if(trigdx==703)DrawCapsuleCollider(self);else DrawBoxColliderColored(self,(Color){1.0f,0.642f,0.0f,0.5f});} ShapeBox trigBox = Entity_GetBox(self); if (trigdx == 746) trigBox.hExt = (V3){0.32f,0.32f,0.32f}; ShapeCapsule teleportCap=trigdx==703?Entity_GetCap(self):(ShapeCapsule){0};
             for (u16 o=0;o<dynamicEntityCount;++o) { // 4. Triggers
                 u16 other = dynamicEntities[o]; if (World.col[other] == CT_NONE || !(World.instances[other].entflags & EF_ACTIVE)) continue;
                 bool touches = false; 
