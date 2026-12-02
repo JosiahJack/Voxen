@@ -504,11 +504,6 @@ void PatchUpdate() {
 }
 // Quest Bits / Mission I/O — side effects on quest notes checklist when bits change
 static void QuestNoteMarkNew() { World.invP1.hasNewNotes = true; for (int i=0;i<18;++i) if (World.questNotesActive[i] && !World.questNotesChecked[i]) World.Sys_UI.highlightStatus[MM_NOTES] = true; }
-void QuestLogNoteLockedDoorAttempt(u16 self) {
-    if (World.instances[self].targetnameIdx != IOInternName("lev6elevatortolev7")) return;
-    World.questNotesActive[12] = true;
-    QuestNoteMarkNew();
-}
 void QuestLogNoteLevelChanged(u8 lev) {
     if (lev < 1 || lev > 9 || lev == 1) return;
     World.questNotesActive[6] = true; World.questNotesChecked[6] = true;
@@ -714,7 +709,7 @@ static void PuzzlePanelUse(u16 i) {
 }
 static bool PanelUseAllowed(u16 i) {
     Entity* e = &World.instances[i]; if (GetCurrentLevelSecurity() > UsableOrDef((float)e->secThreshold,100.0f)) { UIBlockedBySecurity(World.position[i]); return false; } 
-    if(e->entflags & EF_LOCKED) { u16 msg = (u16)e->lockedMessageLingdex; if (msg < T_LOGSTR_CNT&&msg!=0)CenterStatusPrint("%s",Sys_Text.stringTable[msg]);else CenterStatusPrint("%s",Sys_Text.stringTable[302]); if(e->lockedTargetIdx!=IO_NONE)UseTargets(i,e->lockedTargetIdx); QuestLogNoteLockedDoorAttempt(i); return false; }
+    if(e->entflags & EF_LOCKED) { u16 msg = (u16)e->lockedMessageLingdex; if (msg < T_LOGSTR_CNT&&msg!=0)CenterStatusPrint("%s",Sys_Text.stringTable[msg]);else CenterStatusPrint("%s",Sys_Text.stringTable[302]); if(e->lockedTargetIdx!=IO_NONE)UseTargets(i,e->lockedTargetIdx); return false; }
     return true;
 }
 typedef enum { PanelInstallFrame, PanelInstallEntity, PanelInstallAnim } PanelInstallKind;

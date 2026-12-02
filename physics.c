@@ -1,6 +1,6 @@
 // physics.c - The Jack Physics Engine, By W. Josiah Jack MIT-0 -- full rigidbody 3D with torque for sphere, box, capsule, convex mesh dynamic objects and same set plus arbitrary trisoup mesh colliders for statics.
 #include "common.h"
-u16 cellLists[WORLDX*WORLDX][128],cellCounts[WORLDX*WORLDX]; static u16 triggerVolumes[128],numTriggers; static bool ladderWalkOff = false; static float ladderTopY = 0.0f;
+u16 cellLists[WORLDX*WORLDX][128],cellCounts[WORLDX*WORLDX]; static u16 triggerVolumes[128],numTriggers; static bool ladderWalkOff; static float ladderTopY;
 static const float PHY_EPSILON=0.0001f,PHY_NEARNUFF=0.001f,MAX_SPEED=17.0f/*m/s fastest is railgun given 5.0 impulse w/ 0.3 mass=5.0/0.3 */,MAX_STEP_SIZE=(0.12f / MAX_SPEED),MAX_ANGULAR_SPEED=8.0f/*arbitrary*/,MANIFOLD_TIE_MARGIN=0.008f,MANIFOLD_ALIGN_THRESHOLD=0.8f,MAX_BIAS_SPEED=2.0f,WALK_SPEED=5.7f,PLAYER_MAX_CYBER_SPEED=10.0f,CROUCH_SPEED=2.5f,PLAYER_MAX_PRONE_SPEED=1.6f,PLAYER_BOOSTER_SPEED_BOOST=1.2f,PLAYER_CROUCH_RATIO=0.63f,
                    PLAYER_PRONE_RATIO=0.32f,WALK_SPEED_ACCEL=3.0f,BOOST_ACCEL=1.0f;
 void DrawSphereContact(V3,float),BiomonitorEnergyPulse(float),DrawBoxColliderColored(u16,Color),DrawCapsuleCollider(u16);
@@ -33,7 +33,7 @@ void AddForce(u16 i, V3 f, bool imp) { if(imp){World.velocity[i]=V3Add(World.vel
 void AddAccessCardToInventory(int index); void UseTargets(u16 activator, u16 targetIdx); void GrenadeOnCollision(u16 self);
 static bool IsImpactGrenade(u16 idx) { return idx == 370 || idx == 372 || idx == 387 || idx == 404; }
 static bool IsImpactProjectile(u16 idx) { return idx >= 481 && idx <= 495; }
-static void QueueProjectileImpact(u16 prj, u16 o, V3 p, V3 n) { if (prj < World.instCount && o < World.instCount && o != World.instances[prj].recentMostActivator) { projectileContactThisFrame[prj] = 1; if (World.instances[prj].currentTargetIdx != (u16)(o + 1)) { if (!projImpQueued[prj]) { projImpQueued[prj] = 1; projImpTarg[prj] = o; projImpPt[prj] = p; projImpNor[prj] = n; } } } }
+static void QueueProjectileImpact(u16 prj, u16 o, V3 p, V3 n) { if (o != World.instances[prj].recentMostActivator) { projectileContactThisFrame[prj] = 1; if (World.instances[prj].currentTargetIdx != (u16)(o + 1)) { if (!projImpQueued[prj]) { projImpQueued[prj] = 1; projImpTarg[prj] = o; projImpPt[prj] = p; projImpNor[prj] = n; } } } }
 void CyberItemOnTriggerEnter(u16 self, u16 other) {
     if (other!=PLAYER1) { return; }
     bool success = false;
@@ -99,15 +99,15 @@ void trigger_gravitylift_touch(u16 self, u16 other, bool entering) {
 // Physics System
 INLINE void SetPosition(u16 i, V3 newpos) { float d=V3_Dist(World.position[i],newpos); if(d < PHY_NEARNUFF){return;} float allowed=vmin(d,posBudget[i]); if(allowed < PHY_NEARNUFF){return;} World.position[i]=V3Add(World.position[i],V3_ScaleByF(V3_AsubB(newpos,World.position[i]),allowed/d)); flag_set(&World.instances[i].entflags,EF_MOVING,true); posBudget[i] -= allowed; }
 INLINE Manifold OverlapToManifold(Overlap r) { Manifold m={0}; if (r.hit && r.pen > PHY_EPSILON) { m.normal = r.normal; m.n = 1; m.p[0] = (ManifoldPt){r.point, r.pen}; m.maxPen = r.pen; } return m; }
-INLINE Overlap SphSph(V3 a, float ar, V3 b, float br) { V3 dt=V3_AsubB(a,b); float d2=V3_dot(dt,dt),rs=ar+br; float h=(d2<rs*rs); float d=vsqrtf(vmax(d2,0.0f)); float m=(d<PHY_EPSILON); V3 n=V3Add(V3_ScaleByF(dt,(1.0f/vmax(d,PHY_EPSILON))*(1.0f-m)),V3_ScaleByF((V3){0,1,0},m)); V3 point=V3Add(b,V3_ScaleByF(n,br)); return (Overlap){(bool)h,point,n,(rs-d)*h}; }
+INLINE Overlap SphSph(V3 a, float ar, V3 b, float br) { V3 dt=V3_AsubB(a,b); float d2=V3_dot(dt,dt),rs=ar+br; float h=(d2<rs*rs); float d=vsqrtf(d2); float m=(d<PHY_EPSILON); V3 n=V3Add(V3_ScaleByF(dt,(1.0f/vmax(d,PHY_EPSILON))*(1.0f-m)),V3_ScaleByF((V3){0,1,0},m)); V3 point=V3Add(b,V3_ScaleByF(n,br)); return (Overlap){(bool)h,point,n,(rs-d)*h}; }
 INLINE Overlap SphCap(ShapeSphere s, ShapeCapsule c) { V3 seg=V3_AsubB(c.tip,c.base); float l=V3_dot(seg,seg); float m=(l < PHY_EPSILON); V3 b=V3Add(c.base, V3_ScaleByF(seg,vclamp(V3_dot(V3_AsubB(s.ctr, c.base),seg) / vmax(l, PHY_EPSILON), 0.0f, 1.0f) * (1.0f - m))); b = V3Add(V3_ScaleByF(b,1.0f - m),V3_ScaleByF(c.base,m)); return SphSph(s.ctr,s.rad,b,c.rad); }
 INLINE Overlap CapCap(ShapeCapsule a, ShapeCapsule b) {
     Overlap r={0}; float sc,tc,distSq, radSum=a.rad + b.rad; V3 d1 = V3_AsubB(a.tip,a.base), d2=V3_AsubB(b.tip,b.base), vr=V3_AsubB(a.base,b.base); float qa=V3_dot(d1,d1), e=V3_dot(d2,d2), f=V3_dot(d2,vr); 
     if(qa<PHY_EPSILON && e < PHY_EPSILON){sc=tc=0.0f;} else if(qa < PHY_EPSILON){sc=0.0f; tc=vclamp(f/e,0.0f,1.0f);}else{float c=V3_dot(d1,vr); if(e<PHY_EPSILON){tc=0.0f; sc=vclamp(-c/qa,0.0f,1.0f);}else{float qb=V3_dot(d1,d2),denom=qa*e-qb*qb; sc=(denom > PHY_EPSILON) ? vclamp((qb*f - c*e)/denom,0.0f,1.0f) : 0.0f; tc=(qb*sc + f)/e; if(tc < 0.0f){tc=0.0f; sc=vclamp(-c/qa,0.0f,1.0f);}else if(tc > 1.0f){tc=1.0f; sc=vclamp((qb-c)/qa,0.0f,1.0f);}}}
-    V3 ptA=V3Add(a.base,V3_ScaleByF(d1,sc)), ptB=V3Add(b.base,V3_ScaleByF(d2,tc)), diff=V3_AsubB(ptA,ptB); distSq=V3_dot(diff,diff); if(distSq >= radSum * radSum) return r; float dist=vsqrtf(vmax(distSq,0.0f)); r.pen=radSum - dist; r.hit=true; r.normal=(dist < PHY_EPSILON) ? (V3){0,1,0} : V3_ScaleByF(diff,1.0f/dist); r.point = V3Add(ptB,V3_ScaleByF(r.normal,b.rad)); return r;
+    V3 ptA=V3Add(a.base,V3_ScaleByF(d1,sc)), ptB=V3Add(b.base,V3_ScaleByF(d2,tc)), diff=V3_AsubB(ptA,ptB); distSq=V3_dot(diff,diff); if(distSq >= radSum * radSum) return r; float dist=vsqrtf(distSq); r.pen=radSum - dist; r.hit=true; r.normal=(dist < PHY_EPSILON) ? (V3){0,1,0} : V3_ScaleByF(diff,1.0f/dist); r.point = V3Add(ptB,V3_ScaleByF(r.normal,b.rad)); return r;
 }
 INLINE Overlap SphBoxAxes(V3 ctr, float rad, V3 boxCtr, V3 ax, V3 ay, V3 az, V3 hExt) {
-    Overlap r={0}; V3 d=V3_AsubB(ctr,boxCtr); float lx=V3_dot(d,ax), ly=V3_dot(d,ay), lz=V3_dot(d,az); V3 localClosest=V3Add(V3Add(V3_ScaleByF(ax,vclamp(lx,-hExt.x,hExt.x)), V3_ScaleByF(ay,vclamp(ly,-hExt.y,hExt.y))), V3_ScaleByF(az,vclamp(lz,-hExt.z,hExt.z))); V3 delta = V3_AsubB(d,localClosest); float distSq = V3_dot(delta,delta); if (distSq >= rad * rad) return r; r.hit=true; float dist = vsqrtf(vmax(distSq,0.0f));
+    Overlap r={0}; V3 d=V3_AsubB(ctr,boxCtr); float lx=V3_dot(d,ax), ly=V3_dot(d,ay), lz=V3_dot(d,az); V3 localClosest=V3Add(V3Add(V3_ScaleByF(ax,vclamp(lx,-hExt.x,hExt.x)), V3_ScaleByF(ay,vclamp(ly,-hExt.y,hExt.y))), V3_ScaleByF(az,vclamp(lz,-hExt.z,hExt.z))); V3 delta = V3_AsubB(d,localClosest); float distSq = V3_dot(delta,delta); if (distSq >= rad * rad) return r; r.hit=true; float dist = vsqrtf(distSq);
     if(dist>PHY_EPSILON){r.normal=V3_ScaleByF(delta,1.0f/dist); r.pen=rad-dist;}else{float mind=hExt.x-vabs(lx),dy=hExt.y-vabs(ly),dz=hExt.z-vabs(lz); V3 nAx=V3_ScaleByF(ax,lx > 0.0f ? 1.0f : -1.0f); if(dy < mind){mind=dy; nAx=V3_ScaleByF(ay,ly > 0.0f ? 1.0f : -1.0f);} if(dz < mind){mind=dz; nAx=V3_ScaleByF(az, lz > 0.0f ? 1.0f : -1.0f);} r.normal=nAx; r.pen=rad+mind; } r.point=V3_AsubB(ctr, V3_ScaleByF(r.normal,rad-r.pen)); return r;
 }
 INLINE Overlap SphBox(V3 ctr, float rad, ShapeBox box) { V3 ax=quat_rot_v3(box.rot,(V3){1,0,0}), ay=quat_rot_v3(box.rot,(V3){0,1,0}), az=quat_rot_v3(box.rot,(V3){0,0,1}); return SphBoxAxes(ctr, rad, box.ctr, ax, ay, az, box.hExt); }
@@ -135,10 +135,9 @@ Quaternion quat_normalize(Quaternion q) { float l = q.x*q.x + q.y*q.y + q.z*q.z 
 INLINE V3 MeshVert(u16 m, u32 i) { const float* p = physPos[m] + i * 3; return (V3){p[0],p[1],p[2]}; }
 void ComputeConvexMeshInertiaTensor(u16 i) {
     u16 mi = World.instances[i].colMeshIndex; World.invTnsrValid[i]=false; if (mi >= MAX_MDLS || !modelTriangleCounts[mi] || !modelVertexCounts[mi]) {return;}
-    float acc[6]={0}; float cm[3]={0}; float volAcc=0.0f; u32 triCount = modelTriangleCounts[mi];
+    float acc[6]={0}, volAcc=0.0f; u32 triCount = modelTriangleCounts[mi];
     for (u32 ti=0;ti<triCount;++ti) { // Accumulates without dividing by 6 for each saving that for the end for performance.
         u32 i0 = modelTriangles[mi][ti*3+0], i1=modelTriangles[mi][ti*3+1], i2=modelTriangles[mi][ti*3+2]; V3 v0=MeshVert(mi,i0), v1=MeshVert(mi,i1), v2=MeshVert(mi,i2); float det=V3_dot(v0,V3_Cross(v1,v2)); volAcc += det; // Signed 6x tetrahedron volume via scalar triple product
-        cm[0]  += det*(v0.x + v1.x + v2.x); cm[1] += det*(v0.y + v1.y + v2.y); cm[2] += det*(v0.z + v1.z + v2.z);
         acc[0] += det*(v0.x*v0.x + v0.x*v1.x + v1.x*v1.x + v0.x*v2.x + v1.x*v2.x + v2.x*v2.x);/*Analytic polynomial integration over volume*/
         acc[1] += det*(v0.y*v0.y + v0.y*v1.y + v1.y*v1.y + v0.y*v2.y + v1.y*v2.y + v2.y*v2.y); acc[2] += det*(v0.z*v0.z + v0.z*v1.z + v1.z*v1.z + v0.z*v2.z + v1.z*v2.z + v2.z*v2.z);/*(Mirtich / Eberly polyhedron mass properties technique)*/
         acc[3] += det*(2.0f*(v0.x*v0.y+v1.x*v1.y+v2.x*v2.y)+v0.x*v1.y+v1.x*v0.y+v0.x*v2.y+v2.x*v0.y+v1.x*v2.y+v2.x*v1.y);
@@ -209,7 +208,7 @@ typedef struct { int a,b,c; V3 n; float d; } EPAFace;    typedef struct { V3 v,w
 INLINE EPAFace MakeEPAFace(const EPAVert* vb, int a, int b, int c) { V3 n = V3_Cross(V3_AsubB(vb[b].v,vb[a].v),V3_AsubB(vb[c].v,vb[a].v)); float L = V3_Mag(n); if(L < PHY_EPSILON){return (EPAFace){a,b,c,{0},-1.f};} n = V3_ScaleByF(n,1.f/L); float d = V3_dot(n,vb[a].v); if(d < 0.f){n=(V3){-n.x,-n.y,-n.z}; d=-d; int t=b;b=c;c=t;} return (EPAFace){a,b,c,n,d}; }
 V3 EPAContactPoint(const EPAVert* ev, int a, int b, int c){V3 pa=ev[a].v,pb=ev[b].v,pc=ev[c].v; V3 v0=V3_AsubB(pb,pa),v1=V3_AsubB(pc,pa),v2=V3_AsubB((V3){0},pa); float d00=V3_dot(v0,v0),d01=V3_dot(v0,v1),d11=V3_dot(v1,v1),d20=V3_dot(v2,v0),d21=V3_dot(v2,v1); float denom=d00*d11-d01*d01+PHY_EPSILON; float v=vmax((d11*d20-d01*d21)*(1.0f/denom),0.0f),w=vmax((d00*d21-d01*d20)*(1.0f/denom),0.0f),u=vmax(1.0f-v-w,0.0f); float sum=u+v+w; if(sum>PHY_EPSILON){u/=sum; v/=sum; w/=sum;} return (V3){u*ev[a].wA.x+v*ev[b].wA.x+w*ev[c].wA.x,u*ev[a].wA.y+v*ev[b].wA.y+w*ev[c].wA.y,u*ev[a].wA.z+v*ev[b].wA.z+w*ev[c].wA.z};}
 INLINE Manifold MakeEPAManifold(const EPAVert* ev, int a, int b, int c, V3 n, float d) { Manifold m={0}; m.normal=n; m.maxPen=d; m.n=1; m.p[0]=(ManifoldPt){EPAContactPoint(ev,a,b,c),d}; return m; }
-void FeatureOverlap(V3 sc, float sr, V3 pt, Overlap* r){V3 delta=V3_AsubB(sc,pt); float dist2=V3_dot(delta,delta); int hit=(dist2<sr*sr); float dist=vsqrtf(vmax(dist2,0.0f)); float nMask=(dist>PHY_EPSILON) ? 1.0f : 0.0f; float invD=1.0f/vmax(dist,PHY_EPSILON); V3 n=V3Add(V3_ScaleByF(delta,invD*nMask),V3_ScaleByF((V3){0.0f,1.0f,0.0f},1.0f-nMask)); float pen=(sr-dist)*(float)hit; int better=(pen>r->pen); r->hit=r->hit|(hit&better); r->point=better ? pt : r->point; r->normal=better ? n : r->normal; r->pen=better ? pen : r->pen;}
+void FeatureOverlap(V3 sc, float sr, V3 pt, Overlap* r){V3 delta=V3_AsubB(sc,pt); float dist2=V3_dot(delta,delta); int hit=(dist2<sr*sr); float dist=vsqrtf(dist2); float nMask=(dist>PHY_EPSILON) ? 1.0f : 0.0f; float invD=1.0f/vmax(dist,PHY_EPSILON); V3 n=V3Add(V3_ScaleByF(delta,invD*nMask),V3_ScaleByF((V3){0.0f,1.0f,0.0f},1.0f-nMask)); float pen=(sr-dist)*(float)hit; int better=(pen>r->pen); r->hit=r->hit|(hit&better); r->point=better ? pt : r->point; r->normal=better ? n : r->normal; r->pen=better ? pen : r->pen;}
 void SphTriTest(V3 sc, float sr, u16 mesh, u32 ti, const float* mx, Overlap* r, bool dblSide) {
     V3 a,b,c; MeshTri(mesh,ti,mx,&a,&b,&c); V3 ab=V3_AsubB(b,a), ac=V3_AsubB(c,a), ap=V3_AsubB(sc,a); float d1=V3_dot(ab,ap), d2=V3_dot(ac,ap); if(d1 <= 0.0f && d2 <= 0.0f){FeatureOverlap(sc,sr,a,r); return;} V3 bp=V3_AsubB(sc,b); float d3=V3_dot(ab,bp), d4=V3_dot(ac,bp); if(d3 >= 0.0f && d4 <= d3){FeatureOverlap(sc,sr,b,r); return;} V3 cp=V3_AsubB(sc,c); float d5=V3_dot(ab,cp), d6=V3_dot(ac,cp); if(d6>=0.f && d5<=d6){FeatureOverlap(sc,sr,c,r); return;}
     float vc=d1*d4-d3*d2; if(vc<=0.f&&d1>=0.f&&d3<=0.f){float v=d1/(d1-d3); V3 pt=V3Add(a,V3_ScaleByF(ab,v)); FeatureOverlap(sc,sr,pt,r); return;} float vb=d5*d2-d1*d6; if(vb<=0.f && d2>=0.f && d6<=0.f){float w=d2/(d2-d6); V3 pt=V3Add(a,V3_ScaleByF(ac,w)); FeatureOverlap(sc,sr,pt,r); return;} float va=d3*d6-d5*d4; if(va<=0.f&&(d4-d3)>=0.f && (d5-d6)>=0.f){float w=(d4-d3)/((d4-d3)+(d5-d6)); V3 bc=V3_AsubB(c,b); V3 pt=V3Add(b,V3_ScaleByF(bc,w)); FeatureOverlap(sc,sr,pt,r); return;}
@@ -220,7 +219,7 @@ typedef struct SupportCtx { V3 (*supA)(const struct SupportCtx *ctx, V3 dir); V3
 INLINE V3 _supA_hull(const SupportCtx *ctx, V3 d) { return HullSupport(ctx->meshA, ctx->matA, ctx->adjA, d); }    INLINE V3 _supA_sph(const SupportCtx *ctx, V3 d)  { return SphSupport(Entity_GetSph(ctx->prim), d); }
 INLINE V3 _supA_box(const SupportCtx *ctx, V3 d)  { return BoxSupport(Entity_GetBox(ctx->prim), d); }             INLINE V3 _supA_boxShape(const SupportCtx *ctx, V3 d) { return BoxSupport(ctx->boxShape, d); }
 INLINE V3 _supA_cap(const SupportCtx *ctx, V3 d)  { return CapsuleSupport(Entity_GetCap(ctx->prim), d); }         INLINE V3 _supA_capShape(const SupportCtx *ctx, V3 d) { return CapsuleSupport(ctx->capShape, d); }         INLINE V3 _supB_hull(const SupportCtx *ctx, V3 nd)  { return HullSupport(ctx->meshB, ctx->matB, ctx->adjB, nd); }
-INLINE V3 _supB_hullA(const SupportCtx *ctx, V3 nd) { return HullSupport(ctx->meshA, ctx->matA, ctx->adjA, nd); } INLINE V3 _supB_tri(const SupportCtx *ctx, V3 nd)   { return TriSupport(ctx->ta, ctx->tb, ctx->tc, nd); }
+INLINE V3 _supB_tri(const SupportCtx *ctx, V3 nd)   { return TriSupport(ctx->ta, ctx->tb, ctx->tc, nd); }
 INLINE void GetSupportPair(const SupportCtx *ctx, V3 dir, V3 *wA, V3 *wB) { V3 nd = {-dir.x, -dir.y, -dir.z}; *wA = ctx->supA(ctx, dir); *wB = ctx->supB(ctx, nd); }
 GJKResult RunGJK(const SupportCtx *ctx, int maxIter) {GJKResult res={0}; res.dir=(V3){0,1,0}; V3 wA,wB; GetSupportPair(ctx,res.dir,&wA,&wB); res.s.wA[res.s.n]=wA; res.s.v[res.s.n++]=V3_AsubB(wA, wB); res.dir=(V3){-res.s.v[0].x,-res.s.v[0].y,-res.s.v[0].z}; if(V3_dot(res.dir,res.dir)<PHY_EPSILON) res.dir=(V3){0,1,0}; for(int it=0;it<maxIter;++it){GetSupportPair(ctx,res.dir,&wA,&wB); V3 sup=V3_AsubB(wA,wB); if(V3_dot(sup,res.dir)<0){break;} res.s.wA[res.s.n]=wA; res.s.v[res.s.n++]=sup; if(!GJKNextSimplex(&res.s,&res.dir)){res.hit = true; break;}} return res;}
 INLINE void RunGJKFallback(const SupportCtx *ctx, Simplex3D *s) { static const V3 kAx[6] = {{1,0,0},{-1,0,0},{0,1,0},{0,-1,0},{0,0,1},{0,0,-1}}; for(int d=0;s->n<4 && d<6;++d){V3 wA,wB; GetSupportPair(ctx,kAx[d],&wA,&wB); V3 sup=V3_AsubB(wA,wB); bool dup=false; for (int k=0;k<s->n;++k){V3 dv=V3_AsubB(sup,s->v[k]); dup |= (V3_dot(dv,dv) < PHY_EPSILON * PHY_EPSILON); } if(!dup){s->wA[s->n]=wA; s->v[s->n++]=sup;}} }
@@ -290,9 +289,9 @@ static void PrimitiveCvxFillPoints(Manifold* m, u16 prim, u16 hullMesh, const fl
     }
 }
 Manifold PrimitiveCvx(u16 prim, u16 mesh, const float* mx, u16 adjIdx) {
-    if(mesh>=MAX_MDLS||adjIdx>=MAX_MDLS||!modelVertexCounts[mesh])return (Manifold){0}; u8 col=World.col[prim]; V3 (*supA)(const SupportCtx*,V3)=(col == CT_SPH) ? _supA_sph : (col == CT_BOX) ? _supA_box : _supA_cap; SupportCtx ctx=(SupportCtx){supA,_supB_hullA,.prim=prim,.meshA=mesh,.matA=mx,.adjA=adjIdx,.adjB=adjIdx}; Manifold m=RunGjkEpa(&ctx); if (m.n) PrimitiveCvxFillPoints(&m,prim,mesh,mx); return m;
+    if(mesh>=MAX_MDLS||adjIdx>=MAX_MDLS||!modelVertexCounts[mesh])return (Manifold){0}; u8 col=World.col[prim]; V3 (*supA)(const SupportCtx*,V3)=(col == CT_SPH) ? _supA_sph : (col == CT_BOX) ? _supA_box : _supA_cap; SupportCtx ctx=(SupportCtx){supA,_supA_hull,.prim=prim,.meshA=mesh,.matA=mx,.adjA=adjIdx,.adjB=adjIdx}; Manifold m=RunGjkEpa(&ctx); if (m.n) PrimitiveCvxFillPoints(&m,prim,mesh,mx); return m;
 }
-Manifold PrimitiveCvxCapsule(ShapeCapsule cap, u16 mesh, const float* mx, u16 adjIdx) { if(mesh>=MAX_MDLS||adjIdx>=MAX_MDLS||!modelVertexCounts[mesh])return (Manifold){0}; SupportCtx ctx=(SupportCtx){_supA_capShape,_supB_hullA,.meshA=mesh,.matA=mx,.adjA=adjIdx,.adjB=adjIdx,.capShape=cap}; return RunGjkEpa(&ctx); }
+Manifold PrimitiveCvxCapsule(ShapeCapsule cap, u16 mesh, const float* mx, u16 adjIdx) { if(mesh>=MAX_MDLS||adjIdx>=MAX_MDLS||!modelVertexCounts[mesh])return (Manifold){0}; SupportCtx ctx=(SupportCtx){_supA_capShape,_supA_hull,.meshA=mesh,.matA=mx,.adjA=adjIdx,.adjB=adjIdx,.capShape=cap}; return RunGjkEpa(&ctx); }
 typedef struct {V3 mn,mx;} AABB3; typedef struct {u16 hullMesh; const float* hullMx; const V3* boxV; u32 boxN; AABB3 hb; V3 hullCenter; float hullRadius,spreadEps,thicknessTolerance; Manifold best; u16 adjHull; ShapeBox boxShape; V3 bestTa,bestTb,bestTc,bestTriN,bestDeepPoint; float bestTriD; bool haveBestTri;} CvxMshCtx;
 void CvxTriTest(CvxMshCtx* ctx, V3 ta, V3 tb, V3 tc) {
     u16 hullMesh=ctx->hullMesh; Manifold* best=&ctx->best; if (vmin(ta.x,vmin(tb.x,tc.x))>ctx->hb.mx.x || vmax(ta.x,vmax(tb.x,tc.x))<ctx->hb.mn.x || vmin(ta.y,vmin(tb.y,tc.y))>ctx->hb.mx.y || vmax(ta.y,vmax(tb.y,tc.y))<ctx->hb.mn.y || vmin(ta.z,vmin(tb.z,tc.z))>ctx->hb.mx.z || vmax(ta.z,vmax(tb.z,tc.z))<ctx->hb.mn.z){return;} V3 triEdge1=V3_AsubB(tb,ta), triEdge2=V3_AsubB(tc,ta); V3 triN=V3_Cross(triEdge1,triEdge2); float triLenSq=V3_dot(triN,triN);
@@ -447,7 +446,6 @@ static void EntityColliderMatrixNow(u16 i, float M[16]) {
 }
 bool CapsuleTouchesOBB(V3 pt, float radius, ShapeBox box) {V3 d=V3_AsubB(pt,box.ctr); V3 ax=quat_rot_v3(box.rot,(V3){1,0,0}), ay=quat_rot_v3(box.rot,(V3){0,1,0}), az=quat_rot_v3(box.rot,(V3){0,0,1}); float lx=V3_dot(d,ax),ly=V3_dot(d,ay),lz=V3_dot(d,az); float cx=vclamp(lx,-box.hExt.x,box.hExt.x),cy=vclamp(ly,-box.hExt.y,box.hExt.y),cz=vclamp(lz,-box.hExt.z,box.hExt.z); float dx = lx - cx, dy = ly - cy, dz = lz - cz; return (dx*dx + dy*dy + dz*dz) <= radius*radius; }
 INLINE int V3_IsSane(V3 v) { union { float f; u32 i; } ux,uy,uz; ux.f = v.x; uy.f = v.y; uz.f = v.z; return !(((ux.i & 0x7FFFFFFF) >= 0x7F800000) | ((uy.i & 0x7FFFFFFF) >= 0x7F800000) | ((uz.i & 0x7FFFFFFF) >= 0x7F800000)); }
-static bool reverbZoneActive; static u16 activeReverbPreset;
 void AppendTextWarning(i32 sidx, i32 sidx2, i32 sidx3, i32 col, i32 id) { World.Sys_UI.tWrnTextIdx[id] = sidx; World.Sys_UI.tWrnTextIdx2[id] = sidx2; World.Sys_UI.tWrnTextIdx3[id] = sidx3; World.Sys_UI.tWrnFinished[id] = World.Sys_UI.tWrnFinished[id] < World.pauseRelativeTime ? World.pauseRelativeTime + 0.1f : World.Sys_UI.tWrnFinished[id] + 0.1f; World.Sys_UI.tWrnColorIdx[id] = col; }
 u32 PosGetCellCoordsP(i32 cx, i32 cz) { cx=vclampi(cx,0,(WORLDX - 1)); cz=vclampi(cz,0,(WORLDX - 1)); return (u32)cz * WORLDX + (u32)cx; }
 static Manifold SweptMshManifold(u16 a, u16 b, ShapeBox boxA, ShapeCapsule capA, ShapeSphere sphA, const float *mxA, const float *mxB, bool dblSide) {
@@ -470,6 +468,7 @@ static Manifold SweptMshManifold(u16 a, u16 b, ShapeBox boxA, ShapeCapsule capA,
     return z;
 }
 void Physics(float dt) {
+    static bool reverbZoneActive; static u16 activeReverbPreset;
     if (gravityLiftOverlapLevel!=World.curLev) { mset(gravityLiftWasInside,0,sizeof(gravityLiftWasInside)); mset(gravityLiftTopSupport,0,sizeof(gravityLiftTopSupport)); teleportWasTouching = 0; World.ladderSFXFinished = 0.0f; gravityLiftOverlapLevel = World.curLev; }
     if (gWarmPairLevel != World.curLev) { mset(gWarmPairs,0,sizeof(gWarmPairs));gWarmPairLevel=World.curLev; mset(World.physQuiet,0,sizeof(u8)*INSTANCE_CNT); }
     mset(grenadeImpactQueued,0,sizeof(grenadeImpactQueued));
@@ -516,7 +515,7 @@ void Physics(float dt) {
                 for (i32 z=vmax(cz-radCells,0),ze=vmin(cz+radCells,WORLDX-1);z<=ze;++z) { // 2. Collisions
                     u32 cell = z*WORLDX+x;
                     for (u16 k = 0; k < cellCounts[cell]; ++k) {
-                        u16 b = cellLists[cell][k]; if (b == a || b >= World.instCount) continue;
+                        u16 b = cellLists[cell][k]; if (b == a) continue;
                         { bool aP=(a==PLAYER1), bP=(b==PLAYER1); u16 bj = aP ? b : a; if (unlikely((aP||bP) && World.layer[bj]==L_PlayerBullets)) continue; }
                         if (unlikely(Cheats.noclip && b == PLAYER1)) continue;
                         if (World.instances[b].index==703 || !(World.instances[b].entflags & EF_ACTIVE) || !(mask & World.layer[b]) || World.col[b] == CT_NONE) continue; if (unlikely((World.instances[b].entflags & EF_RIGIDBODY) && !World.physSleep[b] && b > a)) continue; // Prevent doubled restitutions; asleep b handled as static collider
@@ -527,12 +526,12 @@ void Physics(float dt) {
                         if (World.col[b] == CT_CVX) { EntityColliderMatrixNow(b,matB); mxB = matB; }
                         if      (World.col[a] == CT_CAP && World.col[b] == CT_CAP) { mf = OverlapToManifold(CapCap(capA,capB)); }
                         else if (World.col[a] == CT_CAP && World.col[b] == CT_BOX) { mf = OverlapToManifold(CapBox(capA,boxB)); }
-                        else if (World.col[a] == CT_CAP && World.col[b] == CT_SPH) { Overlap r=SphCap(sphB,capA); if(r.hit) r.normal=V3_ScaleByF(r.normal,-1.f); mf=OverlapToManifold(r); }
+                        else if (World.col[a] == CT_CAP && World.col[b] == CT_SPH) { Overlap r=SphCap(sphB,capA); r.normal=V3_ScaleByF(r.normal,-1.f); mf=OverlapToManifold(r); }
                         else if (World.col[a] == CT_SPH && World.col[b] == CT_CAP) { mf=OverlapToManifold(SphCap(sphA,capB)); }
-                        else if (World.col[a] == CT_BOX && World.col[b] == CT_CAP) { Overlap r = CapBox(capB,boxA); if(r.hit) r.normal=V3_ScaleByF(r.normal,-1.0f); mf=OverlapToManifold(r); }
+                        else if (World.col[a] == CT_BOX && World.col[b] == CT_CAP) { Overlap r = CapBox(capB,boxA); r.normal=V3_ScaleByF(r.normal,-1.0f); mf=OverlapToManifold(r); }
                         else if (World.col[a] == CT_BOX && World.col[b] == CT_BOX) { mf = BoxBox(boxA,boxB); }
                         else if (World.col[a] == CT_SPH && World.col[b] == CT_BOX) { ShapeSphere sa = sphA; mf = OverlapToManifold(SphBox(sa.ctr,sa.rad,boxB)); }
-                        else if (World.col[a] == CT_BOX && World.col[b] == CT_SPH) { ShapeSphere sa = sphB; Overlap r = SphBox(sa.ctr,sa.rad,boxA); if(r.hit) r.normal=V3_ScaleByF(r.normal,-1.0f); mf=OverlapToManifold(r); }
+                        else if (World.col[a] == CT_BOX && World.col[b] == CT_SPH) { ShapeSphere sa = sphB; Overlap r = SphBox(sa.ctr,sa.rad,boxA); r.normal=V3_ScaleByF(r.normal,-1.0f); mf=OverlapToManifold(r); }
                         else if (World.col[a] == CT_SPH && World.col[b] == CT_SPH) { ShapeSphere sa = sphA, sb = sphB; mf = OverlapToManifold(SphSph(sa.ctr,sa.rad,sb.ctr,sb.rad)); }
                         else if (World.col[b] == CT_MSH) { mf = SweptMshManifold(a,b,boxA,capA,sphA,mxA,mxB,doubleSidedTexture[World.instances[b].texIndex]); if (colA == CT_CVX && mf.n) mf.normal=V3_ScaleByF(mf.normal,-1.0f); }
                         else if ((colA==CT_CVX && (colB==CT_CAP || colB==CT_SPH || colB==CT_BOX)) || (colB==CT_CVX && (colA==CT_CAP || colA==CT_SPH || colA==CT_BOX))) {
@@ -540,7 +539,7 @@ void Physics(float dt) {
                             mf=PrimitiveCvx(hullA ? b : a,World.instances[hull].colMeshIndex,hullA ? mxA : mxB,World.instances[hull].adjacencyIdx);
                             if (!hullA && mf.n) mf.normal=V3_ScaleByF(mf.normal,-1.0f);
                         }
-                        else if (World.col[a] == CT_CVX && World.col[b] == CT_CVX) { mf = CvxCvx(World.instances[a].colMeshIndex,World.instances[b].colMeshIndex,mxA,mxB,World.instances[a].adjacencyIdx,World.instances[b].adjacencyIdx); if(mf.n) mf.normal=V3_ScaleByF(mf.normal,-1.0f); }
+                        else if (World.col[a] == CT_CVX && World.col[b] == CT_CVX) { mf = CvxCvx(World.instances[a].colMeshIndex,World.instances[b].colMeshIndex,mxA,mxB,World.instances[a].adjacencyIdx,World.instances[b].adjacencyIdx); mf.normal=V3_ScaleByF(mf.normal,-1.0f); }
                         else { mf=OverlapToManifold(SphSph(World.position[a],World.colliderSize[a].x,World.position[b],World.colliderSize[b].x)); }
                         bool freshContact=(mf.n>0); if (colA == CT_CVX) WarmPairGovern(a,b,&mf);
                         if (mf.n) { if (freshContact && IsImpactGrenade(World.instances[a].index)) grenadeImpactQueued[a]=1; if (freshContact && (World.instances[b].entflags & EF_ACTIVE) && IsImpactGrenade(World.instances[b].index)) grenadeImpactQueued[b]=1; V3 impactPoint=mf.p[0].point; if (freshContact && IsImpactProjectile(World.instances[a].index))QueueProjectileImpact(a,b,impactPoint,mf.normal);if (freshContact && IsImpactProjectile(World.instances[b].index))QueueProjectileImpact(b,a,impactPoint,V3_ScaleByF(mf.normal,-1.0f)); if (likely(contactCount < 32)) { contactsMani[contactCount] = mf; contactsOther[contactCount] = b; contactCount++; }else{WarnPhysicsCapacity(4,"Reached the 32 candidate-manifolds-per-body limit; additional contacts are skipped.");} }
@@ -609,11 +608,11 @@ INLINE float smooth_damp(float cur, float targ, float* vel, float tm, float dt) 
 static bool AreaBlockedAt(ShapeCapsule probe, u32 mask, u16 self) {
     for(u16 b=0;b<World.instCount;++b){if(b==self||!(World.instances[b].entflags&EF_ACTIVE)||!(mask&World.layer[b])||World.col[b]==CT_NONE)continue; float pen=0.0f;
         switch(World.col[b]){
-            case CT_CAP:{Overlap r=CapCap(probe,Entity_GetCap(b));if(r.hit)pen=r.pen;break;}
-            case CT_BOX:{Overlap r=CapBox(probe,Entity_GetBox(b));if(r.hit)pen=r.pen;break;}
-            case CT_SPH:{Overlap r=SphCap(Entity_GetSph(b),probe);if(r.hit)pen=r.pen;break;}
+            case CT_CAP:{Overlap r=CapCap(probe,Entity_GetCap(b)); pen=r.pen;break;}
+            case CT_BOX:{Overlap r=CapBox(probe,Entity_GetBox(b)); pen=r.pen;break;}
+            case CT_SPH:{Overlap r=SphCap(Entity_GetSph(b),probe); pen=r.pen;break;}
             case CT_CVX:{u16 mesh=World.instances[b].colMeshIndex,adj=World.instances[b].adjacencyIdx;if(mesh<MAX_MDLS&&adj<MAX_MDLS){Manifold r=PrimitiveCvxCapsule(probe,mesh,&world_from_mdl[b*16],adj);pen=r.maxPen;}break;}
-            case CT_MSH:{Overlap r=CapMsh(probe,World.instances[b].modelIndex,&world_from_mdl[b*16],doubleSidedTexture[World.instances[b].texIndex]);if(r.hit)pen=r.pen;break;}
+            case CT_MSH:{Overlap r=CapMsh(probe,World.instances[b].modelIndex,&world_from_mdl[b*16],doubleSidedTexture[World.instances[b].texIndex]); pen=r.pen;break;}
             default:break;
         }
         if(pen>0.08f)return true;
