@@ -268,7 +268,7 @@ void TextureSequenceUpdate(u16 self) {
     Entity* e = &World.instances[self];
     if (e->texAnimClip >= NUM_TEXTURE_CLIPS) { e->textureAnimating = false; }
     else {
-        const TextureAnimClip* clip = &textureAnimClips[e->texAnimClip]; bool stopAtDie = e->texAnimStopsAtDie && e->health <= 0.0f; e->tickFinished = World.pauseRelativeTime + clip->period;
+        const TextureAnimClip* clip = &textureAnimClips[e->texAnimClip]; bool stopAtDie = e->texAnimStopsAtDie && (e->health <= 0.0f || (e->entflags & EF_DEAD)); e->tickFinished = World.pauseRelativeTime + clip->period;
              if (e->texAnimRandom && (!stopAtDie)) { e->texFrame = random_range_u32(0,clip->length-1); if (clip->glowLength) { e->texGlowFrame=random_range_u32(0,clip->glowLength-1); } }
         else if (e->texAnimInReverse) { if (stopAtDie) { if (e->texFrame > 0) e->texFrame--; } else e->texFrame = (e->texFrame == 0) ? clip->length-1 : e->texFrame-1; if (clip->glowLength) { e->texGlowFrame = (e->texGlowFrame == 0) ? clip->glowLength - 1 : e->texGlowFrame - 1;} }
         else { if (stopAtDie) { if (e->texFrame < clip->length - 1) { e->texFrame++; } } else e->texFrame = (e->texFrame+1) % clip->length; if (clip->glowLength) { e->texGlowFrame = (e->texGlowFrame + 1) % clip->glowLength;} }

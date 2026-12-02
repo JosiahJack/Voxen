@@ -544,6 +544,7 @@ void LoadLevelMod(u8 lev) {
             Color3 green = {0.0f, 0.925490196f, 0.082352941f}; par->texAnimLight=AddOffsetLight(par,(V3){0.5292511f,0.065f,0.915f},green,3.0f,0.72f); par->texAnimLight2=AddOffsetLight(par,(V3){-0.5317497f,0.065f,1.039f},green,3.0f,0.72f); par->textureAnimating=true; par->texAnimClip=12; par->texFrame=0;
             texAnimFolderFromFile[e] = (u8)TexAnimFolderIntern("MedicalBed");
         } else if (par->index == 746) { par->textureAnimating = true; par->texAnimClip = 2; par->texFrame = 0; } // weapon_grenadeenergmine_live
+        else if (entIdx == 439) { texAnimFolderFromFile[e] = (u8)TexAnimFolderIntern("ZeroGMutant"); }
         else if (entIdx == 579 || entIdx == 580 || entIdx == 581) { World.instances[parent].entflags |= EF_NO_SHADOWS; } /*prop_puddle, prop_puddle_grease, prop_puddle_oil*/
         TextureSequenceInit(parent,texAnimFolders[texAnimFolderFromFile[e] < texAnimFolderCount ? texAnimFolderFromFile[e] : 0]);
         if (entIdx == 551 && par->codeScreen) { par->texAnimRandom = true; par->texAnimStopsAtDie = false; }
