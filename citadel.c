@@ -317,7 +317,7 @@ void ChargeStationUse(u16 self, u16 owner) {
 static bool GrenadeIsNPCMine(u16 self) { return World.layer[self] != L_PlayerBullets; }
 void ApplyImpactForce(u16 target, float vel, V3 normal, V3 pt) {
     if (target == WORLD || target >= World.instCount || vel <= 0.0f) { return; } Entity* e = &World.instances[target]; if((e->entflags & EF_DEAD) || (!(e->entflags & EF_RIGIDBODY) && target != PLAYER1)) { return; }
-    V3 n = V3_Normalize(normal); if (V3_Mag(n) < 0.0001f) {n = (V3){0.0f,1.0f,0.0f};/*At least make it pop off the floor*/} AddForce(target,V3_ScaleByF(n,vel),true); V3 lever = V3_AsubB(pt, World.position[target]); World.angularVelocity[target].x += lever.y * vel * 0.05f; World.angularVelocity[target].z += -lever.x * vel * 0.05f; // torque applied relative to point lever arm
+    V3 n = V3_Normalize(normal); if (V3_Mag(n) < 0.0001f) {n = (V3){0.0f,1.0f,0.0f};/*At least make it pop off the floor*/} AddForce(target,V3_ScaleByF(n,vel),true); if (!IdxIsNPC(e->index)) { V3 lever = V3_AsubB(pt, World.position[target]); World.angularVelocity[target].x += lever.y * vel * 0.05f; World.angularVelocity[target].z += -lever.x * vel * 0.05f; } // torque applied relative to point lever arm
 }
 void ApplyImpactForceWithSound(u16 target, float vel, V3 normal, V3 pt) { ApplyImpactForce(target,vel,normal,pt); if (vel > 2.0f) play_wav_ext("physics/impact_lightweight",AppliedFXVol((vel / 10.0f) * 0.3f),pt,true,random_range(-3.8631f,3.1564f)); }
 void ApplyImpactForceSphere(DamageData* dd, V3 center, float radius, float baseVel) { 
