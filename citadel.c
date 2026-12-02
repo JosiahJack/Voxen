@@ -1,7 +1,7 @@
 // citadel.c - Game logic
 #include "common.h"
 __attribute__((used, visibility("default"))) AutoSplitterData autoSplitter = {0x1337133713371337,0,false,0}; /*Must be always visible for AutoSplitter tools to find it.*/
-void PatchDisableAll(),BiomonitorEnergyPulse(float),BioMonitorClearGraphs(),TextureSequenceInit(u16,char*),TextureSequenceStart(u16,u8),MFD_OpenAudioLog(int),WeaponsUpdate(),TextureSequenceUpdate(u16),AIAnimationControllerUpdate(u16),AIControllerUpdate(u16),SndClearAll(),ChangeMenuPage(u8),UI_CloseReader();
+void PatchDisableAll(),BiomonitorEnergyPulse(float),BioMonitorClearGraphs(),TextureSequenceInit(u16,char*),TextureSequenceStart(u16,u8),MFD_OpenAudioLog(int),WeaponsUpdate(),TextureSequenceUpdate(u16),AIAnimationControllerUpdate(u16),AIControllerUpdate(u16),SndClearAll(),ChangeMenuPage(u8),UI_CloseReader(),UI_CloseReaderStopAudio();
 float lerp(float min, float max, float val) { return min + (max - min) * vclamp(val,0.0f,1.0f); }
 extern V3 cuedLevPos; extern u8 cuedLevToLoad,magazinePitchCountForWeapon[16],magazinePitchCountForWeapon2[16]; extern u16 editModeSelection,editModeLightSelection; extern const TextureAnimClip textureAnimClips[NUM_TEXTURE_CLIPS]; extern const u16 vmailStartFrames[6]; extern bool editFieldEditing,returnToPause,vidMenuKeyArmed; extern const V3 sightPointOffsets[NUM_AI_TYPES];
 V3 ScreenPointToRay(V3 fwd, V3 rt) {
@@ -119,7 +119,7 @@ void InventoryUpdate() {
     if (GetKeyPressed(30)/*Grenade use*/) { if (World.curLev == LEVEL_CYBERSPACE) { UseCyberspaceItem(); } else if (World.invP1.grenCur < 7 && World.invP1.grenAmmo[World.invP1.grenCur] > 0){UseGrenade(World.invP1.grenConstIndex[World.invP1.grenCur]);} else {CenterStatusPrint("%s",Sys_Text.stringTable[322]);/*Out of grenades.*/} }
     if (GetKeyPressed(31)/*Grenade cycle+*/)  { if (World.curLev == LEVEL_CYBERSPACE) CycleCyberSpaceItem(1); else GrenadeCycle(Sys_Settings.InvertInventoryCycling ? -1 : 1); } if (GetKeyPressed(32)/*Grenade cycle-*/){ if (World.curLev == LEVEL_CYBERSPACE) CycleCyberSpaceItem(-1); else GrenadeCycle(Sys_Settings.InvertInventoryCycling ? 1 : -1); }
     if (GetKeyPressed(14)/*Play recent log*/ && (World.invP1.hasHardware & HW_ERD)) {
-        if (World.Sys_UI.logActive || World.Sys_UI.mfdTab[0]==5) { UI_CloseReader(); World.invP1.lastAddedIndex=FindNextUnreadLog(); CheckForUnreadLogs(); CenterStatusPrint("%s",Sys_Text.stringTable[1019]);/*Log playback stopped.*/ }
+        if (World.Sys_UI.logActive || World.Sys_UI.mfdTab[0]==5) { UI_CloseReaderStopAudio(); World.invP1.lastAddedIndex=FindNextUnreadLog(); CheckForUnreadLogs(); CenterStatusPrint("%s",Sys_Text.stringTable[1019]);/*Log playback stopped.*/ }
         else if (World.invP1.lastAddedIndex>=0) { int temp=World.invP1.lastAddedIndex; PlayLog(temp); World.invP1.lastAddedIndex=FindNextUnreadLog(); if(World.invP1.lastAddedIndex==temp)World.invP1.lastAddedIndex=-1; CheckForUnreadLogs(); }
         else { int temp=World.invP1.lastAddedIndex; World.invP1.lastAddedIndex=FindNextUnreadLog(); if(World.invP1.lastAddedIndex==temp){World.invP1.lastAddedIndex=-1;} CheckForUnreadLogs(); CenterStatusPrint("%s",Sys_Text.stringTable[1019]);/*Log playback stopped.*/ }
     }
@@ -546,6 +546,11 @@ void QuestLogNoteNodesDestroyed(u8 lev) {
     if (lev < 6 && !World.questNotesActive[lev]) { World.questNotesActive[lev] = true; fresh = true; }
     if (fresh) QuestNoteMarkNew();
 }
+void QuestLogNoteDoorUnlocked(u16 self) {
+    if (World.instances[self].targetnameIdx != IOInternName("lev1door2")) return;
+    World.questNotesActive[6] = true; World.questNotesChecked[6] = true;
+    QuestNoteMarkNew();
+}
 static void QuestBitNoteSideEffects(u8 qb, bool isOn) {
     if (isOn) {
         switch (qb) {
@@ -631,7 +636,7 @@ void Targetted(u16 activator, u16 self) {
     if (e->index == 709/*info_message*/) { CenterStatusPrint("%s", Sys_Text.stringTable[e->messageLingdex]); return; } if (e->index == 708) { World.gameFinished = true; World.paused = true; World.menuActive = true; ChangeMenuPage(MPG_CREDS); return; }
     if (e->index == 712/*info_playsound*/) {  if (e->playEverywhere) play_wav(GetSFXClipPath(e->SFXClip),AppliedFXVol(1.0f),(V3){0},false); else play_wav(GetSFXClipPath(e->SFXClip),AppliedFXVol(1.0f),World.position[self],true); return; }
     if (e->index == 707/*info_email*/) { EmailTargetted(self); return; } if (aioflags & TARG_IOFLAGS_TRIPTRIGGER) { if(e->index == 598 || e->index == 600){TriggerTargetted(self,activator);}else if(e->index == 594){TriggerCounterTargetted(self,activator);} }
-    if (aioflags & TARG_IOFLAGS_UNLOCK) { EntitySetLocked(e, false); if (IdxIsDoor(e->index) && (aioflags & (TARG_IOFLAGS_DOOROPEN | TARG_IOFLAGS_DOOROPENIFUNLOCKED))) e->requiredAccessCard = ACC_None; } if ((aioflags & TARG_IOFLAGS_LOCK) && IdxIsDoor(e->index)) EntitySetLocked(e, true); if (IdxIsButtonSwitch(e->index)) ButtonSwitchUse(self,activator);
+    if (aioflags & TARG_IOFLAGS_UNLOCK) { bool wasLocked = (e->entflags & EF_LOCKED) != 0; EntitySetLocked(e, false); if (wasLocked) QuestLogNoteDoorUnlocked(self); if (IdxIsDoor(e->index) && (aioflags & (TARG_IOFLAGS_DOOROPEN | TARG_IOFLAGS_DOOROPENIFUNLOCKED))) e->requiredAccessCard = ACC_None; } if ((aioflags & TARG_IOFLAGS_LOCK) && IdxIsDoor(e->index)) EntitySetLocked(e, true); if (IdxIsButtonSwitch(e->index)) ButtonSwitchUse(self,activator);
          if ((aioflags & TARG_IOFLAGS_DOOROPEN) && IdxIsDoor(e->index) && !(aioflags & TARG_IOFLAGS_UNLOCK)) { DoorForceOpen(self); }
     else if ((aioflags & TARG_IOFLAGS_DOOROPENIFUNLOCKED) && IdxIsDoor(e->index) && !(aioflags & TARG_IOFLAGS_UNLOCK) && (e->entflags & EF_LOCKED) == 0 && (e->requiredAccessCard == ACC_None || (World.invP1.accessCardOwned & (1u << e->requiredAccessCard)))) { DoorForceOpen(self); }
     else if ((aioflags & TARG_IOFLAGS_DOORCLOSE) && IdxIsDoor(e->index)) { DoorForceClose(self); }
