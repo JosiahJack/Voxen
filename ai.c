@@ -41,14 +41,17 @@ static const char* const aiSFX[6][NUM_AI_TYPES] = {
 };
 typedef struct { u8 p[6], n; } AIPresetSet;        typedef struct { V3 offset; Color3 color; float range, intensity, duration; } AIDeathBurstLight;        typedef struct { u16 first, last, primary; } NPCGibRange;
 static const NPCGibRange npcGibRanges[NUM_AI_TYPES] = { [3]={779,787,779},/* EXEC-BOT*/ [5]={768,778,768},/* CORTEX REAVER*/ [10]={814,820,814},/* SEC-1*/ [11]={821,830,826},/* SECURITY-2*/ [12]={794,803,795},/* MAINTENANCE*/ [18]={831,839,839},/* SERV-BOT (search collider is gib9)*/ [19]={788,793,792},/* FLIER BOT*/ [22]={804,813,810},/* REPAIR BOT*/ };
-static void AISetHuntFinished(u16 idx) { u16 npcID = World.instances[idx].index - 419; u8 diff = npcTable[npcID].type == NPCType_Cyber ? World.diffCyb : World.diffCbt; World.instances[idx].huntFinished = World.pauseRelativeTime + vmax(npcTable[npcID].huntTime * (diff <= 1u ? 0.75f : diff >= 3u ? 2.0f : 1.0f),60); }
+static void AISetHuntFinished(u16 idx) { u16 npcID = World.instances[idx].index - 419; u8 diff = npcTable[npcID].type == NPCType_Cyber ? World.diffCyb : World.diffCbt; World.instances[idx].huntFinished = World.pauseRelativeTime + vmax((npcTable[npcID].huntTime + 5.0f) * (diff <= 1u ? 0.75f : diff >= 3u ? 2.0f : 1.0f),60); }
 void InitNPC(u16 i) {
     World.layer[i] = L_NPC; u16 npcID = World.instances[i].index - 419; if (npcID >= NUM_AI_TYPES) { DualLogError("Invalid NPC index %u\n", npcID); OS_Exit(1); }
     const u8 npcBloodTypes[NUM_AI_TYPES]={4,1,2,4,1,4,1,1,1,1,4,4,4,2,4,1,2,2,4,4,1,1,4,3,0,0,0,0,0}; World.instances[i].bloodType = (BloodType)npcBloodTypes[npcID];
-    const u8 npcDeathBurstPreset[NUM_AI_TYPES] = { [0]=5,/*fragexp CentralFireball*/ [3]=100,[5]=54/*deathSubBurst*/,[7]=80/*deathBurst*/,[9]=76/*centerflare*/,[10]=138/*deathSubBurst*/, [11]=54/*deathSubBurst*/,[12]=123/*deathSubBurst(1)*/,[15]=115/*deathBurstTempFX*/,[17]=16/*yellow spurt*/, [18]=145/*deathBurst*/,[19]=80/*deathBurst*/,[22]=100,[23]=127}; World.instances[i].deathBurst = npcDeathBurstPreset[npcID] ? npcDeathBurstPreset[npcID] : U16_MAX;
+    const u8 npcDeathBurstPreset[NUM_AI_TYPES] = { [0]=5,/*fragexp CentralFireball*/ [3]=100,[5]=54/*deathSubBurst*/,[7]=80/*deathBurst*/,[10]=138/*deathSubBurst*/, [11]=54/*deathSubBurst*/,[12]=123/*deathSubBurst(1)*/,[15]=115/*deathBurstTempFX*/,[17]=16/*yellow spurt*/, [18]=145/*deathBurst*/,[19]=80/*deathBurst*/,[22]=100,[23]=127}; World.instances[i].deathBurst = npcDeathBurstPreset[npcID] ? npcDeathBurstPreset[npcID] : U16_MAX;
     flag_set(&World.instances[i].entflags,EF_FIRST_SIGHTING,true);
     World.instances[i].currentDestination = World.instances[i].lastPosition = World.instances[i].idealPos = World.position[i]; World.instances[i].idealTransformForward = World.instances[i].forward; World.instances[i].aiThinkFinished = World.pauseRelativeTime + 0.1f + random_range(0.0f,1.0f); World.instances[i].idleTime = World.pauseRelativeTime + random_range(npcTable[npcID].tIdleSFXMin,npcTable[npcID].tIdleSFXMax);
     AISetHuntFinished(i);
+    World.instances[i].constLight = U16_MAX;
+    if (npcID == 10 && World.loadedLights < LIGHT_CNT - 1) { World.instances[i].constLight = AddLightSimple(World.position[i],(Color3){0.8018868f,0.0f,0.0f},2.0f,0.64f,LIGHTON); }
+    else if (npcID == 0 && World.loadedLights < LIGHT_CNT - 2) { World.instances[i].constLight = AddLightSimple(World.position[i],(Color3){0.9450981f,0.18823531f,0.22352943f},1.5f,3.5f,LIGHTON); AddLightSimple(World.position[i],(Color3){0.9450981f,0.18823531f,0.22352943f},1.5f,3.5f,LIGHTON); }
     World.instances[i].attackFinished = World.pauseRelativeTime + 1.0f;
     World.instances[i].attack1SoundTime = World.instances[i].attack2SoundTime = World.instances[i].attack3SoundTime = World.instances[i].timeTillPainFinished = World.instances[i].tTillDeadFinished = World.instances[i].gracePeriodFinished = World.instances[i].randWaitAtt1Finished = World.instances[i].randWaitAtt2Finished = World.instances[i].randWaitAtt3Finished = World.instances[i].tranquilizeFinished = World.instances[i].deathBurstFinished
                                         = World.instances[i].wanderFinished = World.instances[i].posCheckFinished = World.instances[i].timeTillEnemyChangeFinished = World.pauseRelativeTime;
@@ -81,11 +84,16 @@ void ai_effect_flash(V3 pos, Color3 col, float range, float intensity, float dur
     if (intensity <= 0.0f || range <= 0.0f || duration <= 0.0f) { return; } ai_ensure_effect_pool(); AIEfLightPool* p = &aiEffectPools[World.curLev]; if (!p->count) { return; } u16 chosen = 0; float oldest = 100000000.0f; for (u16 i=0;i<p->count;i++) { if (p->expires[i] <= World.pauseRelativeTime) { chosen = i; oldest = -1.0f; break; } if (p->expires[i]<oldest) { oldest = p->expires[i]; chosen = i; } }
     u16 idx = p->lights[chosen]; float scaledIntensity = intensity * 0.35f; UpdateLight(idx,pos,col,vclamp(range,0.32f,15.36f),scaledIntensity,scaledIntensity,0.0f,-100.0f - (float)chosen,QUAT_IDENTITY,true,false); p->expires[chosen] = World.pauseRelativeTime + duration;
 }
+static void ai_update_const_light(u16 idx) {
+    Entity* self = &World.instances[idx]; if (self->constLight == U16_MAX) return; u16 npc = self->index - 419;
+    if (npc == 10) { V3 p = V3Add(World.position[idx],quat_rot_v3(World.rotation[idx],(V3){0.0f,0.572f,0.356f})); UpdateLight(self->constLight,p,(Color3){0.8018868f,0.0f,0.0f},2.0f,0.64f,0.64f,0.0f,0.0f,QUAT_IDENTITY,true,false); }
+    else if (npc == 0) { u32 ph = (u32)(World.pauseRelativeTime * 10.0f) % 16u; float inten = ph < 8u ? 3.5f : 0.0f; V3 p0 = V3Add(World.position[idx],quat_rot_v3(World.rotation[idx],(V3){-0.138f,0.748f,0.696f})); V3 p1 = V3Add(World.position[idx],quat_rot_v3(World.rotation[idx],(V3){0.139f,0.748f,0.696f})); UpdateLight(self->constLight,p0,(Color3){0.9450981f,0.18823531f,0.22352943f},1.5f,inten,inten,0.0f,0.0f,QUAT_IDENTITY,inten > 0.0f,false); UpdateLight((u16)(self->constLight + 1u),p1,(Color3){0.9450981f,0.18823531f,0.22352943f},1.5f,inten,inten,0.0f,0.0f,QUAT_IDENTITY,inten > 0.0f,false); }
+}
 static void ai_muzzle_flash(Entity* self, i32 attackNum) {
     u16 npc=(u16)(self->index-419); if (npc==18) attackNum=1; else if (attackNum==1) return; typedef struct { Color3 color; float intensity, range; } AIMuzzleLightData;
     static const AIMuzzleLightData aiMuzzleLights[NUM_AI_TYPES] = { [1]={{0.9044f,0.8595f,0.6717f},10.09f,2.0f}, [3]={{0.6706f,0.8487f,0.9059f},3.46f,2.0f}, [4]={{0.9044f,0.8595f,0.6717f},10.09f,2.0f}, [5]={{0.0803f,0.0000f,1.0000f},4.21f,5.0f}, [6]={{0.8679f,0.1226f,0.0000f},10.09f,2.0f}, [7]={{0.9608f,0.9195f,0.8039f},10.09f,2.0f}, [8]={{0.8731f,1.0000f,0.6368f},7.0f,2.0f}, [9]={{0.8774f,0.0000f,0.0000f},2.56f,2.0f},
-        [10]={{0.80f,0.0f,0.0f},0.64f,2.0f},         [11]={{1.0000f,0.9794f,0.7500f},1.0f,2.0f}, [12]={{0.8160f,0.8844f,1.0000f},8.69f,2.0f}, [13]={{0.8412f,1.0000f,0.3821f},3.0f,2.0f}, [14]={{1.0000f,0.5035f,0.2784f},2.0f,7.0f}, [16]={{0.9061f,0.5943f,1.0000f},2.5f,2.0f},   [17]={{0.6500f,1.0000f,0.2500f},2.5f,2.0f}, [18]={{0.9849f,0.5425f,1.0000f},2.0f,3.0f},
-        [19]={{0.9245f,0.8921f,0.5190f},5.0f,2.0f},  [20]={{1.0000f,0.9807f,0.7358f},2.5f,2.0f}, [22]={{0.6706f,0.9059f,0.8552f},10.09f,2.0f},[23]={{0.5000f,1.0000f,0.3000f},3.0f,2.0f}, [24]={{1.0000f,0.8500f,0.6500f},3.0f,2.0f}, [25]={{1.0000f,0.8500f,0.6500f},3.0f,2.0f},   [26]={{1.0000f,0.8500f,0.6500f},3.0f,2.0f}, [27]={{1.0000f,0.8500f,0.6500f},3.0f,2.0f}, [28]={{1.0000f,0.8500f,0.6500f},3.0f,2.0f}};
+        [10]={{1.0f,0.904f,0.902f},5.0f,2.0f},         [11]={{1.0000f,0.9794f,0.7500f},1.0f,2.0f}, [12]={{0.8160f,0.8844f,1.0000f},8.69f,2.0f}, [13]={{0.8412f,1.0000f,0.3821f},3.0f,2.0f}, [14]={{1.0000f,0.5035f,0.2784f},2.0f,7.0f}, [16]={{0.9061f,0.5943f,1.0000f},2.5f,2.0f},   [18]={{0.9849f,0.5425f,1.0000f},2.0f,3.0f},
+        [19]={{0.9245f,0.8921f,0.5190f},5.0f,2.0f},  [20]={{1.0000f,0.9807f,0.7358f},2.5f,2.0f}, [22]={{0.6706f,0.9059f,0.8552f},10.09f,2.0f}, [24]={{1.0000f,0.8500f,0.6500f},3.0f,2.0f}, [25]={{1.0000f,0.8500f,0.6500f},3.0f,2.0f},   [26]={{1.0000f,0.8500f,0.6500f},3.0f,2.0f}, [27]={{1.0000f,0.8500f,0.6500f},3.0f,2.0f}, [28]={{1.0000f,0.8500f,0.6500f},3.0f,2.0f}};
     static const AIMuzzleLightData aiMuzzleLight3[NUM_AI_TYPES] = { [8]={{0.8679f,0.1696f,0.1187f},10.0f,2.5f}, [11]={{1.0000f,0.9794f,0.7500f},2.5f,2.0f} }; AIMuzzleLightData d = attackNum==3 ? aiMuzzleLight3[npc] : aiMuzzleLights[npc]; if (attackNum==3 && !d.intensity) d = aiMuzzleLights[npc]; if (d.intensity<=0.0f || d.range<=0.0f) return;
     u16 selfIdx=(u16)(self-World.instances); V3 pos; if (attackNum==1) pos=ai_sight_pos(self); else { V3 off=aiMuzzleOffsets[npc].gunPoint; if (attackNum==3 && (aiMuzzleOffsets[npc].gunPoint2.x!=0.0f || aiMuzzleOffsets[npc].gunPoint2.y!=0.0f || aiMuzzleOffsets[npc].gunPoint2.z!=0.0f)) off=aiMuzzleOffsets[npc].gunPoint2;
     if (off.x==0.0f && off.y==0.0f && off.z==0.0f) pos=ai_sight_pos(self); else pos=V3Add(World.position[selfIdx],quat_rot_v3(World.rotation[selfIdx],off)); } ai_effect_flash(pos,d.color,d.range,d.intensity,0.085);
@@ -104,8 +112,8 @@ Quaternion quat_look_rotation(V3 fwd, V3 up) {
 void aiac_idle(Entity* self) { if ((self->entflags & EF_ASLEEP) || self->tranquilizeFinished >= World.pauseRelativeTime) {self->currentFrameFinished = World.pauseRelativeTime + 1000000000.0f; return;/*freeze*/} ChangeAnim(self,A_IDLE); }
 void aiac_walk(Entity* self) { if (self->entflags & EF_ACT_AS_TURRET) { aiac_idle(self); return; } u16 idx = (u16)(self - World.instances); V3 v = World.velocity[idx]; if ((v.x*v.x + v.y*v.y + v.z*v.z) > (0.32f*0.32f)) { ChangeAnim(self,A_WALK); return; } if (self->animSwapFinished < World.pauseRelativeTime) { self->animSwapFinished = World.pauseRelativeTime + 0.5f; ChangeAnim(self,A_IDLE); } }
 void AIAnimationControllerUpdate(u16 idx) {
-    Entity* self = &World.instances[idx]; if ((!(self->entflags & EF_ACTIVE)) || (self->animationNum >= MAXANIM)) { return; } if (self->currentState == AIState_Dying){ flag_set(&self->entflags, EF_ASLEEP, false); ChangeAnim(self, A_DYING); return; }
-    if (self->currentState == AIState_Dead) { AnimationClip cl=mdlAnimClips[self->animationNum][A_DYING]; self->clip=A_DYING; self->frame=cl.frameEnd; self->modelIndex=cl.frameStartModelIndex + (cl.frameEnd - cl.frameStart); self->currentFrameFinished = World.pauseRelativeTime + 1000000000.0f; return;/*freeze*/ }
+    Entity* self = &World.instances[idx]; if ((!(self->entflags & EF_ACTIVE)) || (self->animationNum >= MAXANIM)) { return; } if (self->currentState == AIState_Dying){ flag_set(&self->entflags, EF_ASLEEP, false); if (self->entflags & EF_TELEPORT_ON_DEATH) { self->modelIndex = MAX_MDLS; return; } ChangeAnim(self, A_DYING); return; }
+    if (self->currentState == AIState_Dead) { if (self->entflags & EF_TELEPORT_ON_DEATH) { self->modelIndex = MAX_MDLS; self->currentFrameFinished = World.pauseRelativeTime + 1000000000.0f; return; } AnimationClip cl=mdlAnimClips[self->animationNum][A_DYING]; self->clip=A_DYING; self->frame=cl.frameEnd; self->modelIndex=cl.frameStartModelIndex + (cl.frameEnd - cl.frameStart); self->currentFrameFinished = World.pauseRelativeTime + 1000000000.0f; return;/*freeze*/ }
     if (self->entflags & EF_ASLEEP || (self->currentState == AIState_Run && self->tranquilizeFinished >= World.pauseRelativeTime)) { aiac_idle(self); return; }
     switch (self->currentState) { case AIState_Walk: aiac_walk(self); break; case AIState_Run: if(self->entflags & EF_ACT_AS_TURRET){aiac_idle(self);}else{ChangeAnim(self,A_RUN);} break; case AIState_Attack1: ChangeAnim(self,A_ATTACK1); break; case AIState_Attack2: ChangeAnim(self,A_ATTACK2); break; case AIState_Attack3: ChangeAnim(self,A_ATTACK3); break; case AIState_Pain: ChangeAnim(self,A_PAIN); break; default: aiac_idle(self); break; }
 }
@@ -123,7 +131,7 @@ bool AICheckIfEnemyInSight(u16 idx) {
         NPCType t = npc->type;
         if (t != NPCType_Mutant && t != NPCType_Supermutant && t != NPCType_Cyber) { /*Smart npcs open doors btw them and player.*/ 
             u16 hi = hit.hitInstanceIndex;
-            if (hi && V3_SqDist(hit.point,spos) < 4.0f && IdxIsDoor(World.instances[hi].index)) { Entity* dr = &World.instances[hi]; if ((dr->doorOpen == DoorState_Closed || (dr->doorOpen == DoorState_Closing && World.diffCbt > 2)) && !(dr->entflags & EF_LOCKED) && GetCurrentLevelSecurity() <= UsableOrDef((float)dr->secThreshold,100.0f) && (dr->requiredAccessCard == ACC_None)) DoorActuate(hi); }
+            if (hi && V3_SqDist(hit.point,spos) < 4.0f && IdxIsDoor(World.instances[hi].index)) { Entity* dr = &World.instances[hi]; if ((dr->doorOpen == DoorState_Closed || (dr->doorOpen == DoorState_Closing && World.diffCbt > 2)) && !(dr->entflags & EF_LOCKED) && GetCurrentLevelSecurity() <= UsableOrDef((float)dr->secThreshold,100.0f) && (dr->requiredAccessCard == ACC_None || (World.invP1.accessCardOwned & (1u << dr->requiredAccessCard)))) DoorActuate(hi); }
         }
     } flag_set(&World.instances[idx].entflags, EF_ENEM_IN_LOS, false); return false;
 }
@@ -186,7 +194,7 @@ static V3 AIGetAStarPoint(Entity* self) {
     i32 best=0; float bestD=count ? V3_SqDist(ep,cands[0]) : 1000000000.0f; for (i32 i=1;i<count;++i) { float d=V3_SqDist(ep,cands[i]); if (d<bestD) { bestD=d; best=i; } } return count ? cands[best] : AIGetWanderPoint(self);
 }
 static V3 AIGetSearchPoint(Entity* self) { NPCType t = npcTable[self->index - 419].type; if (t == NPCType_Mutant || t == NPCType_Supermutant) {return AIGetWanderPoint(self);} return AIGetAStarPoint(self); }
-static void AIHopMove(u16 self) {
+static void AIHopMove(u16 self, bool isRun) {
     if (World.instances[self].animationNum >= MAXANIM || World.instances[self].clip >= MAX_ANIMCLIPS) { flag_set(&World.instances[self].entflags,EF_HOP_DONE,false); return; }
     AnimationClip c = mdlAnimClips[World.instances[self].animationNum][World.instances[self].clip];
     float normTime = (c.frameEnd > c.frameStart) ? (float)(World.instances[self].frame - c.frameStart) / (float)(c.frameEnd - c.frameStart) : 0.0f;
@@ -194,7 +202,7 @@ static void AIHopMove(u16 self) {
         if (!(World.instances[self].entflags & EF_HOP_DONE)) {
             flag_set(&World.instances[self].entflags,EF_HOP_DONE,true);
             AddForce(self,V3_ScaleByF(World.instances[self].forward,500.0f),true);
-            AddForce(self,(V3){0,5.0f,0},true);
+            if (!isRun) { AddForce(self,(V3){0,5.0f,0},true); }
         }
     } else { flag_set(&World.instances[self].entflags,EF_HOP_DONE,false); }
 }
@@ -205,7 +213,7 @@ static void AIWalk(u16 self) {
     V3 sposw = ai_sight_pos(&World.instances[self]); float dist = cyber ? V3_Dist(sposw,World.instances[self].currentDestination) : __builtin_sqrtf((sposw.x-World.instances[self].currentDestination.x)*(sposw.x-World.instances[self].currentDestination.x) + (sposw.z-World.instances[self].currentDestination.z)*(sposw.z - World.instances[self].currentDestination.z)); /*XZ for ground NPCs: the sight pos floats at eye height while the destination sits on their floor plane, so the 3D measure could never fall below the arrival threshold*/
     if (World.instances[self].entflags & EF_WANDERING) { if (World.instances[self].wanderFinished < World.pauseRelativeTime || dist < AI_STOP_DIST * 0.5f) { World.instances[self].wanderFinished = World.pauseRelativeTime + random_range(3.0f, 8.0f); World.instances[self].currentDestination = AIGetWanderPoint(&World.instances[self]); } }
     if (dist > AI_STOP_DIST && AIWithinAngleToTarget(&World.instances[self])) {
-        if (npc->hops) { AIHopMove(self); }
+        if (npc->hops) { AIHopMove(self,false); }
         else {
             float ws  = npc->walkSpeed; V3 mv = { World.instances[self].forward.x*ws,World.instances[self].forward.y*ws,World.instances[self].forward.z*ws };
             if (npc->moveType != AIMoveType_Fly) { V3 spos = ai_sight_pos(&World.instances[self]); V3 cp = { spos.x + World.instances[self].forward.x*0.48f, spos.y, spos.z + World.instances[self].forward.z*0.48f }; RaycastHit gh = Raycast(cp,(V3){0,-1,0},CELLSZ,LMASK_NPC_COLLISION); if (!gh.hit) { mv.x = 0.0f; mv.z = 0.0f; } }
@@ -222,7 +230,7 @@ static void AIHunt(Entity* self) {
     self->currentDestination = cyber ? World.position[eidx] : AIGetSearchPoint(self);
     if ((npc->moveType == AIMoveType_None) || (self->entflags & EF_ACT_AS_TURRET) || (npc->runSpeed <= 0.0f) || (V3_SqDist(ai_sight_pos(self), self->currentDestination) <= AI_STOP_DIST_SQ) || (!AIWithinAngleToTarget(self))){return;}
     float rs=npc->runSpeed;
-    World.velocity[sidx]=(V3){self->forward.x*rs,World.velocity[sidx].y,self->forward.z*rs};
+    World.velocity[sidx]= self->hasGrav ? (V3){self->forward.x*rs,World.velocity[sidx].y,self->forward.z*rs} : (V3){self->forward.x*rs,self->forward.y*rs,self->forward.z*rs};
 }
 static float DistToEnemy(u16 self, u16 enem) { if(self >= World.instCount){return 100000.0f;} if(enem >= World.instCount){return 100000.0f;} V3 d = V3_AsubB(ai_sight_pos(&World.instances[self]),World.position[enem]); return V3_dot(d,d); }
 static bool AICanAttack(u16 selfIdx, float dsq, u8 type, float dsqToEnemy) {
@@ -246,7 +254,7 @@ static void AIRun(u16 selfIdx) {
     if (self->enemy && !(self->entflags & EF_WANDERING)) { self->targettingPosition=V3Add(V3Add(World.position[self->enemy],World.colliderCenter[self->enemy]),(V3){0.0f,AI_TARGET_OFFSET_Y,0.0f}); self->currentDestination=self->targettingPosition; }
     flag_set(&self->entflags,EF_SHOT_FIRED,false); AISetHuntFinished(selfIdx); float nr = npc->attack[0].range, near = nr * nr, mr = npc->attack[1].range, mid  = mr * mr, fr = npc->attack[2].range, far  = fr * fr, rangeToEnemy = DistToEnemy(selfIdx,self->enemy);/*computed once for all three checks: the target can't move within the same think tick*/
     if (AICanAttack(selfIdx,near,1,rangeToEnemy)) { AIStartAttack(self,1); return; } if (AICanAttack(selfIdx, mid,2,rangeToEnemy)) { AIStartAttack(self,2); return; } if (AICanAttack(selfIdx, far,3,rangeToEnemy)) { AIStartAttack(self,3); return; }
-    if (npc->moveType != AIMoveType_None && rangeToEnemy > AI_STOP_DIST_SQ) { if (AIWithinAngleToTarget(self)) { if (npc->hops && !(World.instances[selfIdx].entflags & EF_ACT_AS_TURRET)){ AIHopMove(selfIdx); } else { AIRunMove(selfIdx); } } else if (World.diffCbt >= 2 && random_range(0.0f,1.0f) < 0.5f) { AIFace(self,self->currentDestination); } }
+    if (npc->moveType != AIMoveType_None && rangeToEnemy > AI_STOP_DIST_SQ) { if (AIWithinAngleToTarget(self)) { if (npc->hops && !(World.instances[selfIdx].entflags & EF_ACT_AS_TURRET)){ AIHopMove(selfIdx,true); } else { AIRunMove(selfIdx); } } else if (World.diffCbt >= 2 && random_range(0.0f,1.0f) < 0.5f) { AIFace(self,self->currentDestination); } }
 }
 static void AIPain(Entity* self) { if (self->timeTillPainFinished < World.pauseRelativeTime) { self->currentState = AIState_Run; flag_set(&self->entflags,EF_GO_INTO_PAIN,false); self->timeTillPainFinished = World.pauseRelativeTime + npcTable[self->index - 419].tBtwPain; } }
 static float AIDeathAnimationDuration(const Entity* self) {
@@ -263,8 +271,9 @@ static void SpawnNPCDeathBurst(Entity* self) {
     V3 origin=V3Add(World.position[selfIdx],quat_rot_v3(World.rotation[selfIdx],npcDeathBurstOffset[npc]));
     const PSysDef* primary=PSysTypeGet(self->deathBurst);
     if (primary) { PSysDef def=*primary; def.pos=origin; PSysAddInternal(&def,U16_MAX,U16_MAX); }
-    const AIPresetSet aiDeathBursts[NUM_AI_TYPES] = { [0]={{6,50,51,49},4}, [3]={{129,102,126,101},4}, [5]={{53,55,135},3}, [9]={{75},1}, [10]={{53,55,135},3}, [11]={{53,55,135},3}, [12]={{117,116,119,120,122},5}, [17]={{17},1}, [19]={{109,107},2}, [22]={{129,102,126,133},4}, [23]={{102,126,128,130,131},5} };
+    const AIPresetSet aiDeathBursts[NUM_AI_TYPES] = { [0]={{6,50,51,49},4}, [3]={{129,102,126,101},4}, [5]={{53,55,135},3}, [10]={{53,55,135},3}, [11]={{53,55,135},3}, [12]={{117,116,119,120,122},5}, [17]={{17},1}, [19]={{109,107},2}, [22]={{129,102,126,133},4}, [23]={{102,126,128,130,131},5} };
     ai_spawn_presets(&aiDeathBursts[npc],origin);
+    if (npc == 10) { const PSysDef* blue = PSysTypeGet(37); if (blue) { PSysDef def = *blue; def.pos = V3Add(World.position[selfIdx],World.colliderCenter[selfIdx]); PSysAddInternal(&def,U16_MAX,U16_MAX); } }
     if (npc == 6) { V3 b0=V3Add(origin,quat_rot_v3(World.rotation[selfIdx],(V3){0.389f,-0.842f,-0.274f})); V3 b1=V3Add(origin,quat_rot_v3(World.rotation[selfIdx],(V3){-0.3f,0.2f,-0.274f})); SpawnBeamTrail(167,b0,b1,(Color){0.8235294f,0.83748f,1.0f,1.0f}); }
     const u8 aiDeathBurstLightCount[NUM_AI_TYPES] = { [5]=5, [6]=1, [10]=2, [11]=3, [12]=6, [19]=1 };
     u8 lightCount=aiDeathBurstLightCount[npc];
@@ -287,14 +296,16 @@ static void AIDying(u16 i) {
         if (dbt > 0.0f) { World.instances[i].deathBurstFinished = World.pauseRelativeTime + dbt; }
         else if (!(World.instances[i].entflags & EF_DEATH_BURST_DONE)) { SpawnNPCDeathBurst(&World.instances[i]); flag_set(&World.instances[i].entflags, EF_DEATH_BURST_DONE, true); }
         if (!(World.instances[i].entflags & EF_ACT_AS_CORPSE_ONLY) && !(World.instances[i].entflags & EF_TELEPORT_ON_DEATH)) { play_wav(aiSFX[5][npcID],AppliedFXVol(1.0f),World.position[i],true); }
-        World.instances[i].hasGrav = !(npcTable[npcID].type == NPCType_Cyber || gibs);
+        if (World.instances[i].entflags & EF_TELEPORT_ON_DEATH) { World.instances[i].modelIndex = MAX_MDLS; } else { World.instances[i].hasGrav = !(npcTable[npcID].type == NPCType_Cyber || gibs || npcID == 9 || npcID == 16); }
         flag_set(&World.instances[i].entflags,EF_ASLEEP,false);
-        World.layer[i] = L_Corpse | L_CorpseSearchable;
+        if (!(World.instances[i].entflags & EF_TELEPORT_ON_DEATH)) { World.layer[i] = L_Corpse | L_CorpseSearchable; }
         flag_set(&World.instances[i].entflags,EF_FIRST_SIGHTING,true);
         float deathWait = npc->tTillDead;
         if (gibs && npcID != 18) { float animWait = AIDeathAnimationDuration(&World.instances[i]); if (animWait > deathWait) deathWait = animWait; }
         World.instances[i].tTillDeadFinished = World.pauseRelativeTime + deathWait;
-        if (npcID == 16) { World.instances[i].texIndex = 564; /*npc_invisomut_dead.png*/}
+        if (npcID == 16) { World.instances[i].texIndex = 564; World.instances[i].bloodType = BloodType_Mutation; /*npc_invisomut_dead.png*/}
+        if (npcID == 23) { World.instances[i].bloodType = BloodType_Leaf; }
+        if (World.instances[i].constLight != U16_MAX) { u16 li = World.instances[i].constLight; UpdateLight(li,World.lights[li].pos,World.lights[li].col,World.lights[li].range,0.0f,0.0f,0.0f,0.0f,QUAT_IDENTITY,false,false); if (npcID == 0) { u16 l2 = (u16)(li + 1u); UpdateLight(l2,World.lights[l2].pos,World.lights[l2].col,World.lights[l2].range,0.0f,0.0f,0.0f,0.0f,QUAT_IDENTITY,false,false); } World.instances[i].constLight = U16_MAX; }
         if (npcID == 20) { TextureSequenceStart(i, 48); }
         if (npcID == 14) { World.instances[i].deathAnimationActive = true; World.instances[i].deathAnimationStart = World.pauseRelativeTime; }
         if (World.instances[i].index == 428 || World.instances[i].index == 439) World.velocity[i] = (V3){0.0f,World.velocity[i].y,0.0f}; // Prevent gibs on Exec bot or fake melt on Zero-G mutant from having horizontal movement (looks nicer).
@@ -346,6 +357,7 @@ static void ProjectileRaycast(Entity* self, i32 n) {
     DamageData dd = SetNPCData(self,n); dd.attackType=Att_HitS;
     dd.hitpoint=hit.point; dd.attacknormal=dir; dd.impactVelocity=dd.damage; bool hitPlayer=(hi == PLAYER1); if(hitPlayer){dd.impactVelocity *= 0.5f;} dd.isOtherNPC=!hitPlayer && IdxIsNPC(World.instances[hi].index);
     if (hi){ai_apply_damage(dd,hi);} u16 impactCI = GetImpactType(hi); if(impactCI){SpawnImpactEffectParticle(impactCI,hit.point,hit.normal);}
+    if (n == 1 && self->index == 428 && hi) { DamageData md = SetNPCData(self,1); md.damage = 11.0f; md.hitpoint = hit.point; md.attacknormal = dir; md.impactVelocity = 11.0f; ai_apply_damage(md,hi); }
 }
 static void ProjectileLaunched(Entity* self, i32 n) {
     if (n < 1 || n > 3){n = 3;} ai_muzzle_particles(self,n);
@@ -358,11 +370,11 @@ static void ProjectileLaunched(Entity* self, i32 n) {
     V3 shove = V3_ScaleByF(dir, launchSpd); if (World.instances[sidx].hasGrav) { shove.x += World.velocity[sidx].x; shove.z += World.velocity[sidx].z; } World.velocity[bb] = (V3){0}; AddForce(bb,shove,true); flag_set(&proj->entflags,EF_ACTIVE | EF_RIGIDBODY,true);
     if (proj->index == 491) { const PSysDef* root = &particleTypeDefs[158]; PSysDef d = *root; d.pos = World.position[bb]; PSysAddInternal(&d,U16_MAX,bb); const PSysDef* ch = &particleTypeDefs[157]; PSysDef dc = *ch; dc.pos = World.position[bb]; PSysAddInternal(&dc,U16_MAX,bb); }
 }
-static void AIExplodeAttack(Entity* self) { u16 selfIdx=(u16)(self - World.instances); float radius = npcTable[self->index - 419].attack3Radius; float force=npcTable[self->index - 419].attack3Force; V3 epos = ai_sight_pos(self); DamageData dd = SetNPCData(self, 3); dd.damage = GetDamageTakeAmount(&dd); ApplyImpactForceSphere(&dd, epos, radius, force); DamageData selfdd = SetNPCData(self, 3); TakeDamage(selfIdx, selfdd); }
+static void AIExplodeAttack(Entity* self) { u16 selfIdx=(u16)(self - World.instances); float radius = npcTable[self->index - 419].attack3Radius; V3 epos = ai_sight_pos(self); DamageData dd = SetNPCData(self, 3); dd.damage = GetDamageTakeAmount(&dd); ApplyImpactForceSphere(&dd, epos, radius, dd.damage * 0.15f); DamageData selfdd = SetNPCData(self, 3); TakeDamage(selfIdx, selfdd); }
 static void AIMakeAttack(Entity* self, AttType att, i32 ind) { if (ind < 1 || ind > 3){ind=1;/*Melee hitscan by default.*/} switch (att) { case Att_Melee:ProjectileRaycast(self,ind); break; case Att_HitS: case Att_PjBm:ProjectileRaycast(self,ind); World.fogFac += 1; break; case Att_Ball:ProjectileLaunched(self,ind); World.fogFac += 1; break; default: break; } }
 static void AIAttack(Entity* self, i32 slot) {
     if (self->entflags & EF_ASLEEP) { return; }
-    u16 sidx = (u16)(self - World.instances); const NPCTable* npc = &npcTable[self->index - 419]; if (slot == 3 && npc->explodeOnAttack3) { World.fogFac += 5; AIExplodeAttack(self); return; } AIApplyAttackMovement(self, npc->attack[slot-1].speed);
+    u16 sidx = (u16)(self - World.instances); const NPCTable* npc = &npcTable[self->index - 419]; if (slot == 3 && self->index == 427 && self->enemy) { SpawnTargetingLaser(ai_sight_pos(self),V3Add(World.position[self->enemy],World.colliderCenter[self->enemy])); } if (slot == 3 && npc->explodeOnAttack3) { World.fogFac += 5; AIExplodeAttack(self); return; } AIApplyAttackMovement(self, npc->attack[slot-1].speed);
     if (self->gracePeriodFinished < World.pauseRelativeTime && !(self->entflags & EF_SHOT_FIRED)) { flag_set(&self->entflags,EF_SHOT_FIRED,true); float* s_time = slot == 1 ? &self->attack1SoundTime : (slot == 2 ? &self->attack2SoundTime : &self->attack3SoundTime); float tb = npc->attack[slot-1].timeBetween; AttType attack = npc->attack[slot-1].type; if (*s_time < World.pauseRelativeTime) { play_wav(aiSFX[slot + 1][self->index - 419],AppliedFXVol(1.0f),World.position[sidx],true); *s_time=World.pauseRelativeTime + tb; } AIMakeAttack(self,attack,slot); }
     if (Cheats.showNPC) { (slot == 3 && self->enemy) ? (self->index == 427 ? DrawLine(ai_sight_pos(self),World.position[self->enemy],(Color){1.0f, 0.15f, 0.18f, 0.85f}) : self->index == 433 ? DrawLine(ai_sight_pos(self),World.position[self->enemy],(Color){0.96f,1.0f,0.0f,0.88f}) : (void)0) : (void)0; } if (self->attackFinished < World.pauseRelativeTime) AITransitionAttackToRun(self,slot);
 }
@@ -380,6 +392,7 @@ void AIControllerUpdate(u16 idx) {
     u16 ndx = edx - 419, eidx = self->enemy;
     const NPCTable* npc = &npcTable[ndx]; bool cyber = npc->type == NPCType_Cyber;
     if (self->currentState != AIState_Dead && self->currentState != AIState_Dying) { World.instances[idx].hasGrav = !(cyber || npc->moveType == AIMoveType_Fly); }
+    ai_update_const_light(idx);
     if (self->aiThinkFinished < World.pauseRelativeTime) {
         self->aiThinkFinished = World.pauseRelativeTime + 0.1f;
         flag_set(&self->entflags,EF_ENEM_IN_SIGHT,AICheckIfPlayerInSight(idx));

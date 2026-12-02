@@ -429,6 +429,7 @@ void play_wav_ext(const char *path,float volume,V3 pos,bool positional,float pit
 }
 void play_wav(const char *path,float volume,V3 pos,bool positional) { play_wav_ext(path,volume,pos,positional,0.0f);/*default pitch 0 = no adjustment*/ }
 void play_message(const char *path) { char p[128]; sFormat(p,sizeof(p),"./Audio/%s.mp3",path); if (log_ch) { mp3_uninit(&log_ch->dec); log_ch=NULL; } static log_channel_t log_ch_store; log_channel_t *lc=&log_ch_store; if (!mp3_init_file(&lc->dec,p)) { DualLogError("Failed to load %s\n",p); return; } lc->src_rate=lc->dec.sampleRate; log_ch=lc; }
+void stop_message() { if (log_ch) { mp3_uninit(&log_ch->dec); log_ch=NULL; } }
 void play_mp3(const char *path, i32 fade_ms) {
     i32 old=mp3_slot,s=mp3_slot ? 0 : 1; mp3_channel_t *oldm=mp3_ch[s]; if (oldm) { if(mp3_fade_out_target[s]==oldm) mp3_fade_out_target[s]=NULL; mp3_uninit(&oldm->dec); mp3_ch[s]=NULL; }
     static mp3_channel_t mp3_ch_store[2]; mp3_channel_t *m=&mp3_ch_store[s]; if (!mp3_init_file(&m->dec,path)) { DualLog("ERROR: Failed to load MP3 %s\n",path); return; }

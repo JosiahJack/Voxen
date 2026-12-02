@@ -1,7 +1,7 @@
 // citadel.c - Game logic
 #include "common.h"
 __attribute__((used, visibility("default"))) AutoSplitterData autoSplitter = {0x1337133713371337,0,false,0}; /*Must be always visible for AutoSplitter tools to find it.*/
-void PatchDisableAll(),BiomonitorEnergyPulse(float),BioMonitorClearGraphs(),TextureSequenceInit(u16,char*),TextureSequenceStart(u16,u8),MFD_OpenAudioLog(int),WeaponsUpdate(),TextureSequenceUpdate(u16),AIAnimationControllerUpdate(u16),AIControllerUpdate(u16),SndClearAll(),ChangeMenuPage(u8);
+void PatchDisableAll(),BiomonitorEnergyPulse(float),BioMonitorClearGraphs(),TextureSequenceInit(u16,char*),TextureSequenceStart(u16,u8),MFD_OpenAudioLog(int),WeaponsUpdate(),TextureSequenceUpdate(u16),AIAnimationControllerUpdate(u16),AIControllerUpdate(u16),SndClearAll(),ChangeMenuPage(u8),UI_CloseReader();
 float lerp(float min, float max, float val) { return min + (max - min) * vclamp(val,0.0f,1.0f); }
 extern V3 cuedLevPos; extern u8 cuedLevToLoad,magazinePitchCountForWeapon[16],magazinePitchCountForWeapon2[16]; extern u16 editModeSelection,editModeLightSelection; extern const TextureAnimClip textureAnimClips[NUM_TEXTURE_CLIPS]; extern const u16 vmailStartFrames[6]; extern bool editFieldEditing,returnToPause,vidMenuKeyArmed; extern const V3 sightPointOffsets[NUM_AI_TYPES];
 V3 ScreenPointToRay(V3 fwd, V3 rt) {
@@ -60,15 +60,21 @@ bool AddGeneralObjectToInventory(int index, int custIdx){
     for (i8 i=1;i<14;++i) { if (World.invP1.genInvIdxRef[i]==-1) { if (!World.invP1.accessCardOwned && World.invP1.genInvCur == 0 /*First slot is always access cards.*/) { World.invP1.genInvCur = i; } World.invP1.genInvIdxRef[i] = index; World.invP1.genInvCustIdx[i] = (i16)custIdx; World.Sys_UI.genClickSlot = -1; CenterStatusPrint("%s%s",Sys_Text.stringTable[ItemStringIdx(index)],Sys_Text.stringTable[31]); return true; } }
     return false;
 }
-void CheckForUnreadLogs() { int e=0,l=0,n=0; for (int i=0;i<LOGCNT;++i) if (World.invP1.hasLog[i] && !World.invP1.readLog[i]) *(Sys_Text.audioLogType[i] == AudioLogType_Email ? &e : &l)=1; for (int i=0;i<18;++i) if (World.questNotesActive[i] && !World.questNotesChecked[i]) n=1; World.invP1.hasNewEmail=e; World.invP1.hasNewLogs=l; World.invP1.hasNewNotes=n; }
+void CheckForUnreadLogs() {
+    int e=0,l=0,n=0,d=0;
+    for (int i=0;i<LOGCNT;++i) if (World.invP1.hasLog[i] && !World.invP1.readLog[i]) *(Sys_Text.audioLogType[i] == AudioLogType_Email ? &e : Sys_Text.audioLogType[i] == AudioLogType_Papers ? &d : &l) = 1;
+    for (int i=0;i<18;++i) if (World.questNotesActive[i] && !World.questNotesChecked[i]) n = 1;
+    World.invP1.hasNewEmail = e; World.invP1.hasNewLogs = l || d; World.invP1.hasNewNotes = n; World.Sys_UI.highlightStatus[MM_EMAIL_TABLE] = e != 0; World.Sys_UI.highlightStatus[MM_LOG_TABLE] = l != 0; World.Sys_UI.highlightStatus[MM_DATA_TABLE] = d != 0;
+}
 static int FindNextUnreadLog() { for (int i = LOGCNT-1; i >= 0; i--) { if(World.invP1.hasLog[i] && !World.invP1.readLog[i]){return i;} } return -1; }
 static u8 VmailClipForLog(int logIndex) { switch(logIndex){case 119: return 0; case 116: return 1; case 117: return 2; case 110: return 3; case 114: return 4; case 120: return 5;} return 0xFF;} /*0 BetaJettison, 1 BridgeSeparation, 2 CitadelSelfDestruct, 3 GeneralStatus, 4 LaserDestroyed, 5 ShieldsUp*/
 void PlayVmail(u8 i) { if(i>=sizeof(vmailStartFrames)/sizeof(*vmailStartFrames)){DualLogError("PlayVmail: clip %u out of range\n",i);return;} World.Sys_UI.vmailActive=(u8)(i+1); World.Sys_UI.vmailFrame=vmailStartFrames[i]; World.Sys_UI.vmailFrameFinished = World.pauseRelativeTime + 0.1f; ForceInventoryMode(); }
-void PlayLog(int logIndex) {if(logIndex<0||logIndex>=LOGCNT||!(World.invP1.hasHardware&HW_ERD)){return;} const char* lp=AudioLogPath(logIndex); if (lp && lp[0]) play_message(lp);/*text-only logs have no mp3: skip playback instead of erroring on ./Audio/.mp3*/ World.invP1.readLog[logIndex]=true; u8 vmailClip=VmailClipForLog(logIndex); if(vmailClip!=0xFF) PlayVmail(vmailClip); CenterStatusPrint("%s%s",Sys_Text.stringTable[1020],World.audiologNames[logIndex]); MFD_OpenAudioLog(logIndex); }
+void PlayLog(int logIndex) {if(logIndex<0||logIndex>=LOGCNT||!(World.invP1.hasHardware&HW_ERD)){return;} World.Sys_UI.logActive=true; const char* lp=AudioLogPath(logIndex); if (lp && lp[0]) play_message(lp);/*text-only logs have no mp3: skip playback instead of erroring on ./Audio/.mp3*/ if (!World.invP1.readLog[logIndex]) QuestLogNoteLogAdded(logIndex); World.invP1.readLog[logIndex]=true; u8 vmailClip=VmailClipForLog(logIndex); if(vmailClip!=0xFF) PlayVmail(vmailClip); CenterStatusPrint("%s%s",Sys_Text.stringTable[1020],World.audiologNames[logIndex]); MFD_OpenAudioLog(logIndex); }
 void AddAudioLogToInventory(int index) {
     if (index < 0 || index >= LOGCNT) { DualLogError("BUG: Audio log index %d out of range (%d)\n",index,LOGCNT); return; } if (index == 115) { CenterStatusPrint("%s",Sys_Text.stringTable[309]); World.invP1.hasMinigame |= (u8)(1u << 1/*15 puzzle*/); return; }/*Trioptimum Funpack*/
     World.invP1.hasLog[index]  = true; World.invP1.lastAddedIndex = index; World.invP1.numLogsFromLevel[Sys_Text.audioLogLevelFound[index]]++;
-    if(Sys_Text.audioLogType[index] == AudioLogType_Email)World.invP1.hasNewEmail = true; else if(Sys_Text.audioLogType[index] == AudioLogType_Normal)World.invP1.hasNewLogs = true;
+         if (Sys_Text.audioLogType[index] == AudioLogType_Email) { World.invP1.hasNewEmail = true; World.Sys_UI.highlightStatus[MM_EMAIL_TABLE] = true; }
+    else if (Sys_Text.audioLogType[index] == AudioLogType_Normal) { World.invP1.hasNewLogs = true; World.Sys_UI.highlightStatus[MM_LOG_TABLE] = true; }
     if (World.invP1.hasHardware & HW_ERD) { char keyStr[8]; sFormat(keyStr,sizeof(keyStr),"%s", Sys_Settings.InputCodeSettings[20] ? "U" : "?"); CenterStatusPrint("%s%s%s %s",Sys_Text.stringTable[36],World.audiologNames[index],Sys_Text.stringTable[38],keyStr); } else { CenterStatusPrint("%s%s%s",Sys_Text.stringTable[36],World.audiologNames[index],Sys_Text.stringTable[310]); }
 }
 INLINE void ItemAdd(u8 *cur, u8 *counts, int idx, int uIdx, int sysIdx) { if (!counts[*cur]) {*cur=(i8)idx;} counts[idx]++; CenterStatusPrint("%s%s", Sys_Text.stringTable[ItemStringIdx(uIdx)], Sys_Text.stringTable[sysIdx]); }
@@ -113,7 +119,8 @@ void InventoryUpdate() {
     if (GetKeyPressed(30)/*Grenade use*/) { if (World.curLev == LEVEL_CYBERSPACE) { UseCyberspaceItem(); } else if (World.invP1.grenCur < 7 && World.invP1.grenAmmo[World.invP1.grenCur] > 0){UseGrenade(World.invP1.grenConstIndex[World.invP1.grenCur]);} else {CenterStatusPrint("%s",Sys_Text.stringTable[322]);/*Out of grenades.*/} }
     if (GetKeyPressed(31)/*Grenade cycle+*/)  { if (World.curLev == LEVEL_CYBERSPACE) CycleCyberSpaceItem(1); else GrenadeCycle(Sys_Settings.InvertInventoryCycling ? -1 : 1); } if (GetKeyPressed(32)/*Grenade cycle-*/){ if (World.curLev == LEVEL_CYBERSPACE) CycleCyberSpaceItem(-1); else GrenadeCycle(Sys_Settings.InvertInventoryCycling ? 1 : -1); }
     if (GetKeyPressed(14)/*Play recent log*/ && (World.invP1.hasHardware & HW_ERD)) {
-        if (World.invP1.lastAddedIndex>=0) { int temp=World.invP1.lastAddedIndex; PlayLog(temp); World.invP1.lastAddedIndex=FindNextUnreadLog(); if(World.invP1.lastAddedIndex==temp)World.invP1.lastAddedIndex=-1; CheckForUnreadLogs(); }
+        if (World.Sys_UI.logActive || World.Sys_UI.mfdTab[0]==5) { UI_CloseReader(); World.invP1.lastAddedIndex=FindNextUnreadLog(); CheckForUnreadLogs(); CenterStatusPrint("%s",Sys_Text.stringTable[1019]);/*Log playback stopped.*/ }
+        else if (World.invP1.lastAddedIndex>=0) { int temp=World.invP1.lastAddedIndex; PlayLog(temp); World.invP1.lastAddedIndex=FindNextUnreadLog(); if(World.invP1.lastAddedIndex==temp)World.invP1.lastAddedIndex=-1; CheckForUnreadLogs(); }
         else { int temp=World.invP1.lastAddedIndex; World.invP1.lastAddedIndex=FindNextUnreadLog(); if(World.invP1.lastAddedIndex==temp){World.invP1.lastAddedIndex=-1;} CheckForUnreadLogs(); CenterStatusPrint("%s",Sys_Text.stringTable[1019]);/*Log playback stopped.*/ }
     }
     if (GetKeyPressed(34)/*Patch use*/) { if (World.invP1.patchCur < 7 && World.invP1.patchCounts[World.invP1.patchCur] > 0){PatchUse(World.invP1.patchCur);} else {CenterStatusPrint("%s",Sys_Text.stringTable[324]);/*Out of patches.*/} }
@@ -251,10 +258,11 @@ static const struct { u8 level; float x,y,z; u8 layout; } elevPanelMap[] = { {0,
 bool FindElevatorKeypadPos(u8 level,V3* outPos) { for (u32 m=0;m<sizeof(elevPanelMap)/sizeof(elevPanelMap[0]);++m) { if (elevPanelMap[m].level == level) { outPos->x = elevPanelMap[m].x; outPos->y = elevPanelMap[m].y; outPos->z = elevPanelMap[m].z; return true; } } return false; }
 bool GetElevatorDestinationPos(u8 lev,u8 nth,V3* outPos) { if (lev>=MAX_LEVELS || nth>=elevatorDestCounts[lev]) { return false; } u16 idx = elevatorDestinations[lev][nth]; if (idx<INSTS_1ST_IDX || idx>=World.levelInstCount[lev]) return false; if (World.levInstances[lev][idx].index != 706) { return false; } *outPos = World.levelPosition[lev][idx]; return true; }
 bool ElevatorDefaultDestinationPos(u8 lev, V3* outPos) { V3 panel; if (FindElevatorKeypadPos(lev,&panel)) { V3 best=(V3){0}; float bd = 0.0f; bool found = false; for (u8 n=0;n<MAX_LEVELS;++n) { V3 p; if (!GetElevatorDestinationPos(lev,n,&p)) { break; } V3 d = V3_AsubB(p,panel); float sq = V3_dot(d,d); if (!found || sq < bd) { best = p; bd = sq;found = true; } } if (found) { *outPos = best; return true; } } return GetElevatorDestinationPos(lev,0,outPos); }
-void EmailTargetted(u16 self) { Entity* e=&World.instances[self]; u16 idx=e->emailIndex; if(idx>=LOGCNT){return;} if(World.invP1.hasLog[idx]){return;} World.invP1.hasLog[idx]=World.invP1.hasNewEmail=true; World.invP1.lastAddedIndex=idx; if(Sys_Text.audioLogType[idx] == AudioLogType_Email){World.invP1.beepDone=true;} if (e->autoPlayEmail) { PlayLog(idx); World.invP1.lastAddedIndex = -1; } }
+void EmailTargetted(u16 self) { Entity* e=&World.instances[self]; u16 idx=e->emailIndex; if(idx>=LOGCNT){return;} if(World.invP1.hasLog[idx]){return;} World.invP1.hasLog[idx]=World.invP1.hasNewEmail=true; World.Sys_UI.highlightStatus[MM_EMAIL_TABLE]=true; World.invP1.lastAddedIndex=idx; if(Sys_Text.audioLogType[idx] == AudioLogType_Email){World.invP1.beepDone=true;} if (e->autoPlayEmail) { PlayLog(idx); World.invP1.lastAddedIndex = -1; } }
 static float emailBeepFinished;
 static u8 emailBeepCount;
 void EmailBeepUpdate() {
+    if (!(World.invP1.hasHardware & HW_ERD)) return;
     if (!World.invP1.beepDone) { emailBeepCount = 0; return; }
     if (!World.invP1.hasNewEmail) { World.invP1.beepDone = false; emailBeepCount = 0; return; }
     if (emailBeepFinished < World.pauseRelativeTime) {
@@ -360,6 +368,7 @@ void ReduceCurrentLevelSecurity(SecurityType stype) {
     for (u32 i=0u;i<3u;++i) { total += (u32)*tot[i]*score[i]; dead += (u32)*dcd[i]*score[i]; }    if (!total) { return; }
     u8 before = World.levelSecurity[lev], after; after = dead >= total ? 0u : (u8)(((total - dead)*100u + total - 1u) / total); if (after > 100u) after = 100u; if (after >= before && before) after = before > 1u ? (u8)(before - 1u) : before; World.levelSecurity[lev] = after;
     CenterStatusPrint("%s%d%s", Sys_Text.stringTable[306], (int)World.levelSecurity[lev], Sys_Text.stringTable[307]);
+    if (World.levelLargeNodeCount[lev] > 0 && World.levNodeDestroyedCnt[lev] == World.levelLargeNodeCount[lev]) QuestLogNoteNodesDestroyed(lev);
 }
 static void CodeScreensSetForLevel(u8 l) { if (l < 1 || l > 6) { return; } i8 *code = &World.lev1SecCode; if (code[l - 1] < 0) { code[l - 1] = (i8)random_range_u8(0u,9u); } u8 digit = (u8)code[l - 1]; for (u16 i = INSTS_1ST_IDX; i < World.instCount; ++i) { Entity *e = &World.instances[i]; if (e->index != 551 || !e->codeScreen) { continue; } e->textureAnimating = false; e->texAnimRandom = false; e->texIndex = textureAnimClips[41].frames[digit % 10u]; } }
 static bool CPUNodesRemainOnLevel() { for (u16 i = INSTS_1ST_IDX; i < World.instCount; ++i) { const Entity* n = &World.instances[i]; if ((n->index == 478 || n->index == 479) && !(n->entflags & EF_DEAD_CHECKS_DONE)) return true; } return false; }
@@ -414,7 +423,7 @@ INLINE bool IsGrenade(u16 i) { return ((i >= 314 && i <= 320) || i == 370 || i =
 static bool CanVaporize(u16 self) { Entity* e=&World.instances[self]; if (e->index == 477/*sec_camera*/ || IsGrenade(e->index)) {return false;} if (IdxIsNPC(e->index)) {return ai_has_search_collider((u16)(e->index - 419));} return true; }
 static void VaporizeCorpse(u16 self,bool energyVaporized) {
     Entity* e=&World.instances[self]; if (!CanVaporize(self)) { return; } DropSearchables(self); V3 pos = World.position[self]; if (World.col[self] != CT_NONE) { pos = V3Add(pos,World.colliderCenter[self]); }
-    if (e->deathBurst != 0 && IdxInBounds((int)e->deathBurst) && !IdxIsGeometry((int)e->deathBurst)) { CreateDeathEffects(self,e->deathBurst); } else { SpawnDeathEffectAt(energyVaporized ? 188 : 187, pos); }
+    if (e->deathBurst != 0 && IdxInBounds((int)e->deathBurst) && !IdxIsGeometry((int)e->deathBurst)) { CreateDeathEffects(self,e->deathBurst); } else { static const u8 npcDeathFX[NUM_AI_TYPES] = { [14]=35, [16]=185, [17]=185, [23]=184 }; u16 npcID = e->index - 419; u16 fx = energyVaporized ? 188 : (IdxIsNPC(e->index) && npcID < NUM_AI_TYPES && npcDeathFX[npcID] ? npcDeathFX[npcID] : 187); SpawnDeathEffectAt(fx, pos); }
     e->modelIndex=MAX_MDLS; if (IdxIsNPC(e->index) || IdxIsSearchable(e->index)) DeleteInstance(self);
 }
 static void Death(u16 self,bool energyVaporized) {
@@ -494,6 +503,49 @@ void PatchUpdate() {
     if (World.invP1.patchActive & PATCH_STAMINUP) { if (World.invP1.staminupFinishedTime < World.pauseRelativeTime) { World.invP1.staminupActive=false; World.invP1.fatigue=100.0f; World.invP1.patchActive -= PATCH_STAMINUP; } else { World.invP1.fatigue = 0.0f; World.invP1.staminupActive = true; } } // Staminup
 }
 // Quest Bits / Mission I/O — side effects on quest notes checklist when bits change
+static void QuestNoteMarkNew() { World.invP1.hasNewNotes = true; for (int i=0;i<18;++i) if (World.questNotesActive[i] && !World.questNotesChecked[i]) World.Sys_UI.highlightStatus[MM_NOTES] = true; }
+void QuestLogNoteLevelChanged(u8 lev) {
+    if (lev < 1 || lev > 9 || lev == 1) return;
+    World.questNotesActive[6] = true; World.questNotesChecked[6] = true;
+    switch (lev) {
+        case 2: World.questNotesActive[1] = true; break;
+        case 3: World.questNotesActive[2] = true; break;
+        case 4: World.questNotesActive[3] = true; break;
+        case 5: World.questNotesActive[4] = true; break;
+        case 6: World.questNotesActive[5] = true; break;
+        case 7: World.questNotesActive[13] = true; World.questNotesActive[16] = true; break;
+        case 8: World.questNotesActive[16] = true; World.questNotesActive[17] = true; break;
+        case 9: World.questNotesActive[16] = true; World.questNotesChecked[16] = true; break;
+        default: break;
+    }
+    QuestNoteMarkNew();
+}
+void QuestLogNoteLogAdded(i32 logIndex) {
+    if (World.diffMis == 0) return;
+    switch (logIndex) {
+        case 6: World.questNotesActive[6] = true; break;
+        case 8: case 10: World.questNotesActive[0] = true; break;
+        case 15: World.questNotesActive[7] = true; World.questNotesActive[8] = true; World.questNotesActive[9] = true; break;
+        case 29: World.questNotesActive[7] = true; World.questNotesActive[8] = true; break;
+        case 42: World.questNotesActive[10] = true; World.questNotesActive[11] = true; break;
+        case 66: case 67: World.questNotesActive[10] = true; World.questNotesActive[12] = true; break;
+        case 84: World.questNotesActive[9] = true; break;
+        case 90: World.questNotesActive[13] = true; break;
+        case 93: World.questNotesActive[14] = true; break;
+        case 97: World.questNotesActive[16] = true; World.questNotesActive[17] = true; break;
+        case 120: World.questNotesActive[8] = true; World.questNotesChecked[8] = true; break;
+        default: return;
+    }
+    QuestNoteMarkNew();
+}
+void QuestLogNoteNodesDestroyed(u8 lev) {
+    if (World.diffMis == 0 || lev < 1 || lev > 6) return;
+    u8 n = (u8)(lev - 1);
+    bool fresh = !World.questNotesChecked[n];
+    World.questNotesActive[n] = true; World.questNotesChecked[n] = true;
+    if (lev < 6 && !World.questNotesActive[lev]) { World.questNotesActive[lev] = true; fresh = true; }
+    if (fresh) QuestNoteMarkNew();
+}
 static void QuestBitNoteSideEffects(u8 qb, bool isOn) {
     if (isOn) {
         switch (qb) {
@@ -512,6 +564,7 @@ static void QuestBitNoteSideEffects(u8 qb, bool isOn) {
             case QB_MasterJettisonEnabled:  World.questNotesChecked[10] = false; break; case QB_BetaGroveJettisoned:    World.questNotesChecked[12] = false; break; case QB_SelfDestructActivated:  World.questNotesChecked[14] = false; break; case QB_BridgeSeparated:        World.questNotesChecked[16] = false; break; default: break;
         }
     }
+    for (int i=0;i<18;++i) if (World.questNotesActive[i] && !World.questNotesChecked[i]) World.Sys_UI.highlightStatus[MM_NOTES]=true;
 }
 // Doors
 static const char* const doorSFX[19]={"doorpnuematic_open","doorpnuematic_open","doorbulkhead_open","doorbulkhead_open2","doorcompartment_open","doorpnuematic_open","doorbulkhead_open","doorcompartment_open","doorbulkhead_open","door_platform","door_platform","doorpnuematic_open","doorpnuematic_open","doorbulkhead_open2","doorpnuematic_open","doorpnuematic_open","doorpnuematic_open","doorpnuematic_open","doorpnuematic_open"};
@@ -762,7 +815,7 @@ void SearchObject(int searchable) {
     SearchFXEnable(World.Sys_UI.lastSearchSideRH ? 1 : 0); play_wav("hud/searchsound",AppliedFXVol(0.75f),(V3){0},false); ForceInventoryMode();
 }
 void MissionTimerInit() { World.misTimerT = 6000.0f; World.misTimerFinished = World.pauseRelativeTime + 1.0f; World.misTimerMission = 504; World.misTimerCurIdx = 0; World.misTimerLast = World.misTimerTimesUP = false; }
-void MissionTimerUpdateToNextMission(float newTimerAmount,int misTextIndex,int nextMissionIndex) { if (World.misTimerCurIdx == (u8)nextMissionIndex || World.diffMis < 3) { return; } World.misTimerT = newTimerAmount; World.misTimerCurIdx = (u8)nextMissionIndex; World.misTimerMission = (u16)misTextIndex; if (World.misTimerCurIdx == 4) { World.misTimerLast = true; } }
+void MissionTimerUpdateToNextMission(float newTimerAmount,int misTextIndex,int nextMissionIndex) { if (World.misTimerCurIdx == (u8)nextMissionIndex || World.diffMis < 3) { return; } World.misTimerT = newTimerAmount; World.misTimerCurIdx = (u8)nextMissionIndex; World.misTimerMission = (u16)misTextIndex; if (World.misTimerCurIdx == 4) { World.misTimerLast = true; } switch (nextMissionIndex) { case 1: World.questNotesChecked[9] = true; break; case 2: World.questNotesChecked[13] = true; break; case 3: World.questNotesChecked[14] = true; break; default: break; } }
 void MissionTimerUpdate() {
     if (World.diffMis < 3 || World.paused || World.menuActive || World.curLev == LEVEL_CYBERSPACE) { return; }
     if (World.misTimerTimesUP && World.instances[PLAYER1].health > 0.0f) { World.invP1.radiationArea = true; World.instances[PLAYER1].radiation += 0.1f; /*Yes every frame, so evil!  Faster pc players just straight up die.  This is a feature!*/ return; }

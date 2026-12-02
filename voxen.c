@@ -1649,7 +1649,7 @@ __attribute__((cold)) void NewGame() { // Reset World States
     World.current_time = newGamePrepStart; World.pauseRelativeTime = World.last_physics_time = 0.0f; World.dt = 0.0166666666f;
     mset(World.instances,0,3 * sizeof(Entity));
     World.instances[PLAYER1].index = 767;
-    World.layer[PLAYER1] = L_Player; World.scale[PLAYER1] = (V3){1.0f,1.0f,1.0f}; World.rotation[PLAYER1] = (Quaternion){0.0f,0.7071f,0.0f,0.7071f}; // 90deg rotation CW about Y axis as viewed from the top looking down onto player
+    World.scale[PLAYER1] = (V3){1.0f,1.0f,1.0f}; World.rotation[PLAYER1] = (Quaternion){0.0f,0.7071f,0.0f,0.7071f}; // 90deg rotation CW about Y axis as viewed from the top looking down onto player
     World.instances[PLAYER1].entflags = EF_ACTIVE|EF_RIGIDBODY; World.instances[PLAYER1].modelIndex = MAX_MDLS;
     World.col[PLAYER1] = CT_CAP; World.colliderCenter[PLAYER1].y = -PLYR_CAM_OFS_Y; World.colliderSize[PLAYER1] = (V3){0.48f,2.0f,1.0f}; World.velocity[PLAYER1] = (V3){0};
     World.cam_yaw = 90.0f; World.cam_pitch = World.cam_roll = World.invP1.leanTarget = 0.0f; World.instances[PLAYER1].hasGrav = true;
@@ -1659,7 +1659,7 @@ __attribute__((cold)) void NewGame() { // Reset World States
     World.invP1.genInvIdxRef[0] = 81; // Hardcoded lookup indices into the Const main table.
     for (int i=1;i<HW_COUNT;i++) World.invP1.genInvIdxRef[i] = -1; // Skips 0th index on purpose as it always holds access cards "item".
     for (int i=0;i<HW_COUNT;++i) World.invP1.hwVers[i] = World.invP1.hwVersSetting[i] = 0;
-    World.invP1.nitroTimeSetting = 7.0; World.invP1.earthShakerTimeSetting = 10.0; World.invP1.lastAddedIndex = -1; World.invP1.hasNewEmail = World.invP1.hasNewNotes = World.invP1.isPulserNotDrill = true;
+    World.invP1.nitroTimeSetting = 7.0; World.invP1.earthShakerTimeSetting = 10.0; World.invP1.lastAddedIndex = -1; World.invP1.hasNewEmail = World.invP1.hasNewNotes = World.invP1.isPulserNotDrill = true; World.Sys_UI.highlightStatus[MM_EMAIL_TABLE] = World.Sys_UI.highlightStatus[MM_NOTES] = true;
     MissionTimerInit();
     for (int i=0;i<7;++i) World.invP1.wepInvIndices[i] = World.invP1.wepInvAmIndices[i] = -1;
     World.invP1.justFired = (World.pauseRelativeTime - 31.0f); /*Set >30s before pauseRelativeTime to not immediately play action music.*/ World.invP1.painSoundFinished = World.invP1.radSoundFinished = World.invP1.ressurectingFinished = World.pauseRelativeTime;
@@ -1678,6 +1678,7 @@ __attribute__((cold)) void NewGame() { // Reset World States
     uniqueCvxMeshCount = 0; World.numActivePortals = 0; cullVisibilityValid = false; mset(World.physSleep, 0, sizeof(World.physSleep));
     DualLog(" prep...............................................................took %.6f secs\n",get_timed() - newGamePrepStart);
     LoadAllLevels();
+    World.layer[PLAYER1] = L_Player;
     for (u8 lev=0;lev<MAX_LEVELS;++lev) { /*Done after levels are loaded to remove difficulty related items.*/
         u8 entryLevel = World.curLev; if (entryLevel != lev) SetLevelPointers(lev);
         for (u16 i = INSTS_1ST_IDX; i < World.instCount; ++i) { u16 ci = World.instances[i].index; if (((World.diffMis <= 1 && (ci == 341 || ci == 388 || (ci >= 390 && ci <= 398) || ci == 417)) || (World.diffMis == 0 && (ci == 313 || ci == 448)))) { DeleteInstance(i); } /*Remove access cards and audio logs.*/ }
@@ -1690,6 +1691,7 @@ __attribute__((cold)) void NewGame() { // Reset World States
     World.invP1.curCrouchRatio = 1.0f;
     for (u32 m=0; m<mdlsCnt; ++m) { if (mdlPersistentSet[m]) continue; if (World.curLev < MAX_LEVELS && MdlIsWinMemberSet((u16)m,World.curLev)) continue; if (physPos[m] || modelTriangles[m] || modelVertexCounts[m]) { MdlSwapWindowDisposeData((u16)m); } }
     World.lev1SecCode = World.lev2SecCode = World.lev3SecCode = World.lev4SecCode = World.lev5SecCode = World.lev6SecCode = -1; World.missionBits = 0;
+    mset(World.questNotesActive,0,sizeof(World.questNotesActive)); mset(World.questNotesChecked,0,sizeof(World.questNotesChecked)); if (World.diffMis) World.questNotesActive[6] = true;
     AutomapNewGame();
     firstFrameMouselook = true; // Prevent jumps after cursor is centered once menu turned off.
     DualLog("Convex mesh and automap init........................................................took %.6f secs\n",get_timed() - newGameCvxStart);

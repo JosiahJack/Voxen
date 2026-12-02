@@ -703,7 +703,7 @@ static void MdlLoadModelSet(MdlLoadSet* s) {
                 glBindBuffer(GL_ARRAY_BUFFER, modelVBO); half* mpv = (half*)glMapBufferRange(GL_ARRAY_BUFFER, (intptr_t)mdlVboOfs[m], vb, 0x2/*GL_MAP_WRITE_BIT*/|0x4/*GL_MAP_INVALIDATE_RANGE_BIT*/);
                 MdlCvtHalf(mpv, vPos[m], modelVertexCounts[m]);
                 glUnmapBuffer(GL_ARRAY_BUFFER);
-                glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, modelIBO); void* mpt = glMapBufferRange(GL_ELEMENT_ARRAY_BUFFER, (intptr_t)mdlIboOfs[m], ib, 0x2|0x8/*GL_MAP_INVALIDATE_BUFFER*/);
+                glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, modelIBO); void* mpt = glMapBufferRange(GL_ELEMENT_ARRAY_BUFFER, (intptr_t)mdlIboOfs[m], ib, 0x2|0x4/*GL_MAP_INVALIDATE_RANGE_BIT*/);
                 mcpy(mpt, modelTriangles[m], (size_t)modelTriangleCounts[m]*6); mset((u8*)mpt + (size_t)modelTriangleCounts[m]*6, 0, 4); glUnmapBuffer(GL_ELEMENT_ARRAY_BUFFER);
             }
             glBindBuffer(GL_ARRAY_BUFFER,0);
@@ -775,7 +775,7 @@ void LoadModels() {
     for (u32 m=0; m<mdlsCnt; ++m) {
         u32 vb, ib; if (!mdlPersistentSet[m] || !mdlPstHalfV[m]) continue;
         vb = MdlVbBytesRaw((u16)m); ib = MdlIbBytesRaw((u16)m); glBindBuffer(GL_ARRAY_BUFFER, modelVBO); half* mpv = (half*)glMapBufferRange(GL_ARRAY_BUFFER, mdlVboOfs[m], vb, 0x2/*GL_MAP_WRITE_BIT*/|0x4/*GL_MAP_INVALIDATE_RANGE_BIT*/); mcpy(mpv, mdlPstHalfV[m], vb); glUnmapBuffer(GL_ARRAY_BUFFER);
-        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, modelIBO); void* mpt = glMapBufferRange(GL_ELEMENT_ARRAY_BUFFER, mdlIboOfs[m], ib, 0x2|0x8/*GL_MAP_INVALIDATE_BUFFER_BIT*/); mcpy(mpt, mdlPstTri[m], ib); glUnmapBuffer(GL_ELEMENT_ARRAY_BUFFER); if (++batch >= 32) { glFinish(); batch = 0; }
+        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, modelIBO); void* mpt = glMapBufferRange(GL_ELEMENT_ARRAY_BUFFER, mdlIboOfs[m], ib, 0x2|0x4/*GL_MAP_INVALIDATE_RANGE_BIT*/); mcpy(mpt, mdlPstTri[m], ib); glUnmapBuffer(GL_ELEMENT_ARRAY_BUFFER); if (++batch >= 32) { glFinish(); batch = 0; }
     }
     glFinish(); glBindBuffer(GL_ARRAY_BUFFER,0); glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,0);
     for (u32 m=0;m<mdlsCnt;++m) { if (mdlPstHalfV[m]) OS_Free(mdlPstHalfV[m],(size_t)rtSrcVertCounts[m]*VRT_ATT_SZ); if (mdlPstTri[m]) OS_Free(mdlPstTri[m],(size_t)modelTriangleCounts[m]*6+4); }
@@ -802,7 +802,7 @@ AnimationClip mdlAnimClips[MAXANIM][MAX_ANIMCLIPS] = { // speed, frameStart, fra
     [27]={[A_IDLE]={1.0f,1,219,3100,24},[A_WALK]={1.0f,240,286,3319,24},[A_RUN]={1.0f,240,286,3319,24},[A_PAIN]={1.0f,306,327,3366,24},[A_ATTACK1]={1.0f,329,351,3388,24},[A_ATTACK2]={1.0f,353,377,3411,24},[A_DYING]={1.0f,380,402,3436,24},[A_ATTACK3]={1.0f,416,438,3459,24}},/*npc_cyborg_enforcer*/
     [28]={[A_IDLE]={1.0f,1,66,3482,24},[A_ATTACK3]={1.0f,68,80,3548,24},[A_ATTACK2]={1.0f,82,101,3561,24},[A_PAIN]={1.0f,103,114,3581,24},[A_WALK]={1.0f,122,157,3593,24},[A_RUN]={1.0f,122,157,3593,24},[A_DYING]={1.0f,169,217,3629,24}},/*npc_cyborgwarrior*/
     [29]={[A_IDLE]={1.0f,3,3,3678,24},[A_WALK]={1.0f,15,68,3679,24},[A_RUN]={1.0f,15,68,3679,24},[A_PAIN]={1.0f,82,92,3732,24},[A_ATTACK2]={1.0f,94,117,3743,24},[A_DYING]={1.0f,119,126,3767,24}},/*npc_execbot*/
-    [30]={[A_IDLE]={1.0f,1,39,3776,24},[A_WALK]={2.0f,1,39,3776,24},[A_RUN]={2.0f,1,39,3776,24},[A_PAIN]={1.0f,41,73,3815,24},[A_PAIN2]={0.5384f,75,95,3848,24},[A_ATTACK2]={1.0f,97,121,3869,24},[A_ATTACK3]={1.0f,106,121,3878,24}},/*npc_flierbot*/
+    [30]={[A_IDLE]={1.0f,1,39,3776,24},[A_WALK]={2.0f,1,39,3776,24},[A_RUN]={2.0f,1,39,3776,24},[A_DYING]={1.0f,1,14,3776,24},[A_PAIN]={1.0f,41,73,3815,24},[A_PAIN2]={0.5384f,75,95,3848,24},[A_ATTACK2]={1.0f,97,121,3869,24},[A_ATTACK3]={1.0f,106,121,3878,24}},/*npc_flierbot*/
     [31]={[A_IDLE]={1.0f,1,73,3894,24},[A_WALK]={1.0f,88,130,3967,24},[A_RUN]={1.0f,88,130,3967,24},[A_PAIN]={1.0f,144,159,4010,24},[A_ATTACK1]={1.0f,162,183,4026,24},[A_ATTACK2]={1.0f,186,209,4048,24},[A_DYING]={1.0f,212,237,4072,24}},/*npc_gortiger*/
     [32]={[A_IDLE]={1.0f,1,47,4098,24},[A_WALK]={1.0f,49,87,4145,24},[A_RUN]={1.0f,49,87,4145,24},[A_PAIN]={1.0f,88,107,4184,24},[A_PAIN2]={1.0f,109,125,4204,24},[A_PAIN3]={1.0f,127,144,4221,24},[A_ATTACK2]={1.0f,145,157,4239,24},[A_DYING]={1.0f,160,239,4252,24}},/*npc_hopper*/
     [33]={[A_IDLE]={1.0f,1,30,4332,24},[A_WALK]={1.0f,1,30,4332,24},[A_RUN]={1.0f,1,30,4332,24},[A_PAIN]={1.0f,35,51,4362,24},[A_ATTACK2]={1.0f,52,72,4379,24},[A_DYING]={1.0f,79,103,4400,24}},/*npc_invisomut*/    [34]={[A_IDLE]={1.0f,2,2,4425,24},[A_ATTACK1]={2.0f,2,71,4425,24},[A_WALK]={2.0f,80,107,4495,24},[A_RUN]={2.0f,80,107,4495,24},[A_DYING]={1.0f,117,150,4523,24}},/*npc_maintenancebot*/
