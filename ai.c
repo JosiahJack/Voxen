@@ -43,11 +43,11 @@ typedef struct { u8 p[6], n; } AIPresetSet;        typedef struct { V3 offset; C
 static const NPCGibRange npcGibRanges[NUM_AI_TYPES] = { [3]={779,787,779},/* EXEC-BOT*/ [5]={768,778,768},/* CORTEX REAVER*/ [10]={814,820,814},/* SEC-1*/ [11]={821,830,826},/* SECURITY-2*/ [12]={794,803,795},/* MAINTENANCE*/ [18]={831,839,839},/* SERV-BOT (search collider is gib9)*/ [19]={788,793,792},/* FLIER BOT*/ [22]={804,813,810},/* REPAIR BOT*/ };
 static void AISetHuntFinished(u16 idx) { u16 npcID = World.instances[idx].index - 419; u8 diff = npcTable[npcID].type == NPCType_Cyber ? World.diffCyb : World.diffCbt; World.instances[idx].huntFinished = World.pauseRelativeTime + vmax((npcTable[npcID].huntTime + 5.0f) * (diff <= 1u ? 0.75f : diff >= 3u ? 2.0f : 1.0f),60); }
 typedef struct { u8 def, count; } AICyberFx;
-static const AICyberFx aiCyberFx[NUM_AI_TYPES][4] = { [24]={{68,1},{65,2},{66,2},{67,1}}, [25]={{67,2}}, [27]={{64,2},{62,6},{63,1}}, [28]={{72,4},{69,1},{70,1},{71,1}} };
+static const AICyberFx aiCyberFx[NUM_AI_TYPES][5] = { [24]={{68,1},{65,2},{66,2},{67,1}}, [25]={{67,2}}, [27]={{64,2},{62,6},{63,1}}, [28]={{68,2},{68,2},{69,1},{70,1},{71,1}} };
 static const u16 aiCyberFxMesh[NUM_AI_TYPES] = { [24]=302, [27]=305, [28]=305 };
 static void AICyberBodyFxSpawn(u16 idx) {
     u16 npc = World.instances[idx].index - 419;
-    for (u8 s = 0; s < 4; s++) { u8 defIdx = aiCyberFx[npc][s].def, count = aiCyberFx[npc][s].count; if (!count) continue; const PSysDef* preset = PSysTypeGet(defIdx); if (!preset) continue; PSysDef def = *preset; if (def.useMesh && aiCyberFxMesh[npc]) def.meshModel = aiCyberFxMesh[npc]; def.pos = World.position[idx]; def.emitRate = preset->emitRate * (float)count; float avgLife = 0.5f * (preset->lifetimeMin + preset->lifetimeMax); float want = def.emitRate * avgLife, cap = 1000.0f * (float)count; if (want > cap) def.emitRate *= cap / want; PSysAddInternal(&def,U16_MAX,idx); }
+    for (u8 s = 0; s < 5; s++) { u8 defIdx = aiCyberFx[npc][s].def, count = aiCyberFx[npc][s].count; if (!count) continue; const PSysDef* preset = PSysTypeGet(defIdx); if (!preset) continue; PSysDef def = *preset; if (def.useMesh && aiCyberFxMesh[npc]) def.meshModel = aiCyberFxMesh[npc]; def.pos = World.position[idx]; def.emitRate = preset->emitRate * (float)count; float avgLife = 0.5f * (preset->lifetimeMin + preset->lifetimeMax); float want = def.emitRate * avgLife, cap = 1000.0f * (float)count; if (want > cap) def.emitRate *= cap / want; PSysAddInternal(&def,U16_MAX,idx); }
 }
 void InitNPC(u16 i) {
     World.layer[i] = L_NPC; u16 npcID = World.instances[i].index - 419; if (npcID >= NUM_AI_TYPES) { DualLogError("Invalid NPC index %u\n", npcID); OS_Exit(1); }

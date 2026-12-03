@@ -2178,9 +2178,9 @@ frame: 1 40
 
 #Models/grove1_2_slice45.obj
 index: 7488
-
 #Models/player_character.glb
 index: 7489
-
 #Models/puddle_card.obj
-index: 2782
+index: 7490
+#Models/npc_cyborg_diegoteleportfx.obj
+index: 7491
