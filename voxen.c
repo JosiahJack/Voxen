@@ -25,8 +25,8 @@ u16 GetItemFrobTexture(u16);
 const char* AccessCardCodeForType(AccCardType);
 V3 modelMin[MAX_MDLS],modelMax[MAX_MDLS],sunDirection={0.0f,1.0f,0.0f},debugWepOffset; FrustumPlane lightFrustumPlanes[MAX_SHADOWMAPS][6][6],playerFrustumPlanes[6],sunShadowFrustum[6]; DecalStyle decalStyles[DECAL_STYLE_MAX]; CamView camViews[64],levelCamViews[14][64];
 SettingsSystem Sys_Settings = { // Potato defaults so initial state is good on first run for potatoes (e.g. won't crash for out of VRAM, or won't take 5min to init).
-    .InputCodeSettings = { 5,/*Fwd=F*/      0,/*Strf L=A*/   18,/*Backpedal=S*/ 3,/*Strf R=D*/ 100,/*Jump=SPACE*/        2,/*Crouch=C*/        23,/*Prone=X*/   16,/*Lean L=Q*/       4,/*Lean Right=E*/ 45,/*Sprint=LSHIFT*/ 38,/*Turn L=LARROW*/ 39,/*Turn Right=RARROW*/ 36,/*Look Up=UARROW*/ 37,/*Look Down=DARROW*/ 20,/*Recent Log=U*/ 26,/*Biomonitor=1*/ 27,/*Sensaround=2*/ 28,/*Lantern=3*/ 29,/*Shield=4*/     30,/*Infrared=5*/      31,/*Email=6*/
-                          32,/*Booster=7*/ 33,/*Jumpjets=8*/ 56,/*Attack=LMB*/ 57,/*Use=RMB*/   99,/*Menu/Back=ESCAPE*/ 80,/*Toggle Mode=TAB*/ 17,/*Reload=R*/ 127,/*Wep+=MWHEEL+*/ 128,/* Wep-=MWHEEL-*/ 6,/* Grenade=G*/    19,/*Gren+= T*/     131,/*Gren-=*/            21,/*Ammo Type=V*/     9,/*Patch Use=J*/       8,/*Patch+=I*/    132,/*Patch-=,*/     12,/*Full Map=M*/   21,/*Swim Up= V*/ 2,/*Swim Down=C*/ 101,/*Screenshot=F12*/ 102,/*Console=GRAVE*/},
+    .InputCodeSettings = { 5,/*Fwd=F*/      0,/*Strf L=A*/   18,/*Backpedal=S*/ 3,/*Strf R=D*/ 83,/*Jump=SPACE*/        2,/*Crouch=C*/        23,/*Prone=X*/   16,/*Lean L=Q*/       4,/*Lean Right=E*/ 46,/*Sprint=LSHIFT*/ 38,/*Turn L=LARROW*/ 39,/*Turn Right=RARROW*/ 36,/*Look Up=UARROW*/ 37,/*Look Down=DARROW*/ 20,/*Recent Log=U*/ 26,/*Biomonitor=1*/ 27,/*Sensaround=2*/ 28,/*Lantern=3*/ 29,/*Shield=4*/     30,/*Infrared=5*/      31,/*Email=6*/
+                          32,/*Booster=7*/ 33,/*Jumpjets=8*/ 53,/*Attack=LMB*/ 54,/*Use=RMB*/   82,/*Menu/Back=ESCAPE*/ 80,/*Toggle Mode=TAB*/ 17,/*Reload=R*/ 127,/*Wep+=MWHEEL+*/ 128,/* Wep-=MWHEEL-*/ 6,/* Grenade=G*/    19,/*Gren+= T*/     1,/*Gren-=*/            21,/*Ammo Type=V*/     9,/*Patch Use=J*/       8,/*Patch+=I*/    110,/*Patch-=,*/     12,/*Full Map=M*/   21,/*Swim Up= V*/ 2,/*Swim Down=C*/ 101,/*Screenshot=F12*/ 102,/*Console=GRAVE*/},
     .ScreenWidth=800u,.ScreenHeight=600u,.Fullscreen=0u,.FOV=65u,.Brightness=50u,.FXAA=0u,.Shadows=0u,.Reflections=0u,.Vsync=0u,.ModelDetail=0u,.CurrentMonitor=0u, .GI=0u,.SpeakerMode=1u,.Reverb=0u,.VolumeMaster=100u,.VolumeMusic=25u,.VolumeMessage=75u,.VolumeEffects=100u,.Language=0u,.DynamicMusic=1u,.Footsteps=1u,.InvertLook=0u,.InvCybLook=0u,.QuickItemPickup=0u,.QuickReloadWeapons=0u,.MouseSensitivity=10u,.NoShootMode=0u,.HeadBob=1u,.SSR_RES=4u};/*Ratio is (1 / SSR_RES) * res*/
 InputSystem Sys_Input; TextSystem Sys_Text; CheatsSystem Cheats = {.god=false, .noclip=false, .showLocation=true, .showFPS=true, .editMode=false, .showPhys=false, .stepmode=false};
 u16 editModeSelection = U16_MAX, editModeLightSelection = U16_MAX, editModeTestEntityDefinition = 343, lastSpawned = U16_MAX;
@@ -485,7 +485,7 @@ void InputMouseClick(char* mouseButtons, int button, int action) { if (button<0 
 void quat_from_yaw_pitch_roll(Quaternion* q, float yaw_deg, float pitch_deg, float roll_deg) { float yaw=deg2rad(yaw_deg), pitch=deg2rad(pitch_deg), roll=deg2rad(roll_deg/*Around Z (forward)*/); float cy=vcosf(yaw * 0.5f), sy=vsinf(yaw * 0.5f), cp=vcosf(pitch * 0.5f), sp=vsinf(pitch * 0.5f), cr=vcosf(roll * 0.5f), sr=vsinf(roll * 0.5f); q->w=cy*cp*cr + sy*sp*sr; q->x=cy*sp*cr + sy*cp*sr;/*X(pitch)*/ q->y=sy*cp*cr - cy*sp*sr;/*Y(yaw)*/ q->z=cy*cp*sr - sy*sp*cr;/*Z(roll)*/ } // Skipping quat normalization, not needed
 bool firstFrameMouselook = true;
 void InputCursorPos(double* x, double* y, double xpos, double ypos) {
-    if (firstFrameMouselook) { firstFrameMouselook=false; *x=xpos; *y=ypos; } if (*x == xpos && *y == ypos) { last_mouse_x=xpos; last_mouse_y=ypos; return;} *x=xpos; *y=ypos; if (!window_has_focus){return;} if (ignore_next_mouse_delta) { World.currentMouse_dx = World.currentMouse_dy = 0; ignore_next_mouse_delta = mouseMovementThisFrame = false; return; }
+    if (firstFrameMouselook) { firstFrameMouselook=false; *x=xpos; *y=ypos; } if (*x == xpos && *y == ypos) { last_mouse_x=xpos; last_mouse_y=ypos; return;} *x=xpos; *y=ypos; if (!window_has_focus){last_mouse_x=xpos; last_mouse_y=ypos; return;} if (ignore_next_mouse_delta) { World.currentMouse_dx = World.currentMouse_dy = 0; ignore_next_mouse_delta = mouseMovementThisFrame = false; last_mouse_x=xpos; last_mouse_y=ypos; return; }
     World.currentMouse_dx += (i32)(xpos - last_mouse_x); World.currentMouse_dy += (i32)(ypos - last_mouse_y); last_mouse_x = xpos; last_mouse_y = ypos;
     if ((World.inventoryMode && !Cheats.noHUD) || World.menuActive || World.paused) {/*Uses UI baseline resolution 1366x768*/ i32 newX = vclampi(World.cursorPos_x + World.currentMouse_dx,0,UI_W); if (newX != World.cursorPos_x) {mouseMovementThisFrame = true;} World.cursorPos_x = newX; i32 newY = vclampi(World.cursorPos_y + World.currentMouse_dy,0,UI_H); if (newY != World.cursorPos_y) {mouseMovementThisFrame = true;} World.cursorPos_y = newY;}
 }
@@ -566,6 +566,7 @@ const Setting configTable[] = {
     S_IN("Forward",0),     S_IN("Strafe Left",1), S_IN("Backpedal",2),   S_IN("Strafe Right",3), S_IN("Jump",4),       S_IN("Crouch",5),     S_IN("Prone",6),      S_IN("Lean Left",7), S_IN("Lean Right",8), S_IN("Sprint",9),    S_IN("Turn Left",10), S_IN("Turn Right",11), S_IN("Look Up",12),     S_IN("Look Down",13),
     S_IN("Recent Log",14), S_IN("Biomonitor",15), S_IN("Sensaround",16), S_IN("Lantern",17),     S_IN("Shield",18),    S_IN("Infrared",19),  S_IN("Email",20),     S_IN("Booster",21),  S_IN("Jumpjets",22),  S_IN("Attack",23),   S_IN("Use",24),       S_IN("Menu/Back",25),  S_IN("Toggle Mode",26), S_IN("Reload",27),
     S_IN("Weapon +",28),   S_IN("Weapon -",29),   S_IN("Grenade",30),    S_IN("Grenade +",31),   S_IN("Grenade -",32), S_IN("Ammo Type",33), S_IN("Patch Use",34), S_IN("Patch +",35),  S_IN("Patch -",36),   S_IN("Full Map",37), S_IN("Swim Up",38),   S_IN("Swim Down",39),  S_IN("Screenshot",40),  S_IN("Console",41) };
+_Static_assert(sizeof(configTable)/sizeof(configTable[0]) == CONFIG_CNT, "configTable size must match CONFIG_CNT");
 void FilePrintString(FHandle f, const char* fmt, ...) { va_list a; __builtin_va_start(a,fmt); char b[128]; sFormatV(b,sizeof(b),fmt,a); __builtin_va_end(a); OS_RawWrite(f,b,slen(b)); }
 void SaveConfig() {
     DualLog("Saving config\n"); FHandle f = OS_OpenWriteonly("./Data/Config.ini");
@@ -1646,6 +1647,7 @@ __attribute__((cold)) void NewGame() { // Reset World States
     World.scale[PLAYER1] = (V3){1.0f,1.0f,1.0f}; World.rotation[PLAYER1] = (Quaternion){0.0f,0.7071f,0.0f,0.7071f}; // 90deg rotation CW about Y axis as viewed from the top looking down onto player
     World.instances[PLAYER1].entflags = EF_ACTIVE|EF_RIGIDBODY; World.instances[PLAYER1].modelIndex = MAX_MDLS;
     World.col[PLAYER1] = CT_CAP; World.colliderCenter[PLAYER1].y = -PLYR_CAM_OFS_Y; World.colliderSize[PLAYER1] = (V3){0.48f,2.0f,1.0f}; World.velocity[PLAYER1] = (V3){0};
+    World.invP1 = (InventorySystem){0};
     World.cam_yaw = 90.0f; World.cam_pitch = World.cam_roll = World.invP1.leanTarget = 0.0f; World.instances[PLAYER1].hasGrav = true;
     World.instances[PLAYER1].health = 211.0f; World.instances[PLAYER1].cyberHealth = 255.0f; World.instances[PLAYER1].bloodType = BloodType_Red;
     World.invP1.noiseFinished = World.pauseRelativeTime; World.invP1.energy = 54.0f; World.invP1.energyDrainTickFinished = World.pauseRelativeTime + 0.1f + random_range(0.5f,1.0f);
@@ -1680,7 +1682,6 @@ __attribute__((cold)) void NewGame() { // Reset World States
     }
     LoadModels();
     LoadLevel(1/*medical*/,(V3){10.52f, -43.792f + 0.84f, 20.2908f});
-    for (u16 i=INSTS_1ST_IDX;i<World.instCount;++i) { if (IdxIsPortalBlockingDoor(World.instances[i].index)) { AddDoorPortal(World.instances[i].index,i); } }
     double newGameCvxStart = get_timed();
     World.invP1.curCrouchRatio = 1.0f;
     for (u32 m=0; m<mdlsCnt; ++m) { if (mdlPersistentSet[m]) continue; if (MdlIsWinMemberSet((u16)m,World.curLev)) continue; if (physPos[m] || modelTriangles[m] || modelVertexCounts[m]) { MdlSwapWindowDisposeData((u16)m); } }

@@ -493,13 +493,20 @@ static const AmbientDef ambientSounds[] = {{0.05f,"airhiss"},{0.20f,"clicker"},{
                                            {0.4f,"machine_loop1"},{0.4f,"machine_loop2"},{0.4f,"machinea1"},{0.8f,"machinevat_loop"},{0.02f,"steam_loop" },{0.65f,"pipewater_loop"},{0.3f,"powerloom"},{0.2f,"pump"},{0.05f,"pump2"},{0.55f,"rain"},{0.1f,"steam_loop"},{0.5f,"washing_machine"}};
 void MixAmbs() {
     u32 loadsLeft = 1;
+    u32 defCount = sizeof(ambientSounds)/sizeof(ambientSounds[0]);
+    float nearDist[sizeof(ambientSounds)/sizeof(ambientSounds[0])];
+    for (u32 d = 0; d < defCount; ++d) nearDist[d] = 7.68f;
     for (u16 i=0;i<ambs;++i) {
-        u16 a=ambReg[i]; u32 j=(u32)World.instances[a].index-621u; if (j>=sizeof(ambientSounds)/sizeof(ambientSounds[0])) continue; const AmbientDef* def=&ambientSounds[j]; float d = V3_Dist(World.position[PLAYER1],World.position[ambReg[i]]); AmbientSlot* slot = &ambientSlots[(size_t)(def - ambientSounds)];
-        if (d < 7.68f && PositionVisibleFromPlayerCell(World.position[ambReg[i]].x,World.position[ambReg[i]].z)) {
-            if (!slot->loaded) { if (!loadsLeft) { continue; } loadsLeft--; SndUninit(&slot->sound); char p[512]; sFormat(p,sizeof(p),"./Audio/ambient/%s.mp3",def->filename); if(SndInit(p,&slot->sound) != 0) { continue; } if (((float)slot->sound.frame_count / (float)AUDIO_RATE) <= 0.0f) { SndUninit(&slot->sound); continue; } slot->sound.looping = true; slot->loaded = 1; }
-            if (!slot->sound.playing) { SndStart(&slot->sound); }
-            slot->sound.volume = (def->vol * (d <= 1.0f ? 1.0f : (7.68f - d) / 6.68f));
-        } else if (slot->sound.playing) slot->sound.playing = false;
+        u16 a=ambReg[i]; u32 j=(u32)World.instances[a].index-621u; if (j>=defCount) continue;
+        float d = V3_Dist(World.position[PLAYER1],World.position[ambReg[i]]);
+        if (d < 7.68f && PositionVisibleFromPlayerCell(World.position[ambReg[i]].x,World.position[ambReg[i]].z) && d < nearDist[j]) nearDist[j] = d;
+    }
+    for (u32 d = 0; d < defCount; ++d) {
+        AmbientSlot* slot = &ambientSlots[d]; const AmbientDef* def = &ambientSounds[d];
+        if (nearDist[d] >= 7.68f) { if (slot->sound.playing) slot->sound.playing = false; continue; }
+        if (!slot->loaded) { if (!loadsLeft) { continue; } loadsLeft--; SndUninit(&slot->sound); char p[512]; sFormat(p,sizeof(p),"./Audio/ambient/%s.mp3",def->filename); if(SndInit(p,&slot->sound) != 0) { continue; } if (((float)slot->sound.frame_count / (float)AUDIO_RATE) <= 0.0f) { SndUninit(&slot->sound); continue; } slot->sound.looping = true; slot->loaded = 1; }
+        if (!slot->sound.playing) { SndStart(&slot->sound); }
+        slot->sound.volume = (def->vol * (nearDist[d] <= 1.0f ? 1.0f : (7.68f - nearDist[d]) / 6.68f));
     }
 }
 void ResetLevelAudio(){ambs=0; mset(ambReg,0,MAXAMB*sizeof(u16)); for(u32 s=0;s<MAXAMB;++s){if(ambientSlots[s].loaded){ambientSlots[s].sound.playing=false;}} for(u16 i=INSTS_1ST_IDX;i<World.instCount;++i){if(IdxIsAmbient(World.instances[i].index)){ambReg[ambs]=i; ambs++; if(ambs>=MAXAMB){DualLogError("Ambients %u > %u!\n",ambs,MAXAMB); break;}}}}

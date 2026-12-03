@@ -73,7 +73,7 @@ u8* PngDecode(const u8* buffer, i32 len, i32 initial_size, i32* outlen, PngArena
     pngzbuf a={0}; u8 *p=(u8*)PngArenaAlloc(arena,initial_size),d_len[288],*zout_end; i32 f,t; a.zbuffer=(u8*)buffer; a.zbuffer_end=(u8*)buffer+len; a.zout_start=a.zout=p; a.zbuffer+=2; zout_end=p+initial_size;
     do {if(a.zbuffer>=a.zbuffer_end){return NULL;} f=PngZReceive(&a,1); t=PngZReceive(&a,2);
         if (t == 0) {/*Uncompressed block*/
-            u8 header[4]; if (a.num_bits & 7) PngZReceive(&a,a.num_bits & 7); for (int k=0;k<4;++k) { header[k] = (a.num_bits > 0) ? (a.num_bits -= 8, (u8)(a.code_buffer >> (k * 8))) : *a.zbuffer++; } i32 lenh=(header[1] << 8) | header[0]; if(a.zbuffer + lenh > a.zbuffer_end || a.zout + lenh > zout_end){return NULL;} mcpy(a.zout,a.zbuffer,lenh); a.zbuffer+=lenh; a.zout+=lenh;
+            u8 header[4]; if (a.num_bits & 7) PngZReceive(&a,a.num_bits & 7); if (a.num_bits < 0 || (a.num_bits >> 3) + (a.zbuffer_end - a.zbuffer) < 4) { return NULL; } for (int k=0;k<4;++k) { header[k] = (a.num_bits > 0) ? (a.num_bits -= 8, (u8)(a.code_buffer >> (k * 8))) : *a.zbuffer++; } i32 lenh=(header[1] << 8) | header[0]; if(a.zbuffer + lenh > a.zbuffer_end || a.zout + lenh > zout_end){return NULL;} mcpy(a.zout,a.zbuffer,lenh); a.zbuffer+=lenh; a.zout+=lenh;
         } else {
             if (t == 1) { for(int i=0; i<288; ++i) d_len[i]=PngZDefLen(i); PngHuf(&a.z_length, d_len, 288); PngHuf(&a.z_distance, NULL, 32); }
             else {/*Huffman compressed block*/
@@ -85,7 +85,7 @@ u8* PngDecode(const u8* buffer, i32 len, i32 initial_size, i32* outlen, PngArena
             static const int lb[]={3,4,5,6,7,8,9,10,11,13,15,17,19,23,27,31,35,43,51,59,67,83,99,115,131,163,195,227,258}, le[]={0,0,0,0,0,0,0,0,1,1,1,1,2,2,2,2,3,3,3,3,4,4,4,4,5,5,5,5,0}, db[]={1,2,3,4,5,7,9,13,17,25,33,49,65,97,129,193,257,385,513,769,1025,1537,2049,3073,4097,6145,8193,12289,16385,24577}, de[]={0,0,0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7,8,8,9,9,10,10,11,11,12,12,13,13};
             for(;;){
                 if (a.zbuffer >= a.zbuffer_end && a.num_bits <= 0) { if(outlen) *outlen=0; return NULL;} int z=PngHuffman_decode(&a,&a.z_length); 
-                if(z<256){if(o >= zout_end){return NULL;} *o++=(u8)z;} else if(z==256){ a.zout=o; break;}else{z-=257; if (z > 28) { if (outlen) *outlen=0; return NULL; } int l=lb[z]+(le[z]?PngZReceive(&a,le[z]):0); z=PngHuffman_decode(&a,&a.z_distance); if (z > 29) { if (outlen) *outlen=0; return NULL; } int d=db[z]+(de[z]?PngZReceive(&a,de[z]):0); u8* ph=o-d; if(ph < a.zout_start || o+1 > zout_end){return NULL;} while(l--){*o++=*ph++;}}
+                if(z<256){if(o >= zout_end){return NULL;} *o++=(u8)z;} else if(z==256){ a.zout=o; break;}else{z-=257; if (z > 28) { if (outlen) *outlen=0; return NULL; } int l=lb[z]+(le[z]?PngZReceive(&a,le[z]):0); z=PngHuffman_decode(&a,&a.z_distance); if (z > 29) { if (outlen) *outlen=0; return NULL; } int d=db[z]+(de[z]?PngZReceive(&a,de[z]):0); u8* ph=o-d; if(ph < a.zout_start || o+l > zout_end){return NULL;} while(l--){*o++=*ph++;}}
             }
         }
     } while (!f);    if (outlen) *outlen = (i32)(a.zout - a.zout_start); return a.zout_start;

@@ -1,7 +1,7 @@
 // particles.c - CPU-simulated, GPU-instanced particle system for Voxen
 #include "common.h"
 typedef struct Emitter { 
-    u8 active:1,looping:1,useMesh:1; V3 position; Quaternion orientation; float emitAccumulator,emitRate,age,duration; u16 aliveCount; u8 physicsMode,trail,shapeType; u16 trailTexture; float shapeRadius,shapeAngle,lifetimeMin,lifetimeMax,sizeMin,sizeMax,speedMin,speedMax,rotMin,rotMax,aVelMin,aVelMax,gravity,trailLifetime,trailWidthStart,trailWidthEnd,trailVertDist; u32 trailColorStart,trailColorEnd,texBaseIdx,textureFrameCount; 
+    u8 active:1,looping:1,useMesh:1; V3 position; Quaternion orientation; float emitAccumulator,emitRate,age,duration; u16 aliveCount,trailSegs; u8 physicsMode,trail,shapeType; u16 trailTexture; float shapeRadius,shapeAngle,lifetimeMin,lifetimeMax,sizeMin,sizeMax,speedMin,speedMax,rotMin,rotMax,aVelMin,aVelMax,gravity,trailLifetime,trailWidthStart,trailWidthEnd,trailVertDist; u32 trailColorStart,trailColorEnd,texBaseIdx,textureFrameCount; 
     u8 blendMode, colorMode; u16 burstRemaining,meshInstance,meshModelIdx,parentIdx; float animWindow,softness,scaleCurve[32],velocityCurve[32],rotationCurve[32],emissionCurve[32]; u32 colorRamp[64];
 } Emitter;
 typedef struct { Particle particles[MAX_PARTICLES]; Emitter emitters[MAX_EMITTERS]; GpuPartInst gpuInstances[MAX_PARTICLES]; TrlSegInst trailSegments[MAX_TRAIL_SEGS]; PartSortEntry sortKeys[MAX_PARTICLES]; u32 aliveCount,trailCount,nextTrailOwner; } PSys;
@@ -209,7 +209,7 @@ INLINE u32 sample_color_ramp(Emitter* em, float t) { int idx = (int)(t * 63.0f);
 INLINE float sample_curve(const float* curve, float t) { int idx = (int)(t * 31.0f); if (idx < 0) idx = 0; if (idx >= 31) return curve[31]; float localT = t * 31.0f - idx; return curve[idx] + (curve[idx + 1] - curve[idx]) * localT; }
 static bool PSysLevelOwnsEmitter(u16 emitter) { if (!World.particles) return false; for (u16 i = 0; i < World.particles->count; ++i) if (World.particles->emitters[i] == emitter) return true; return false; }
 bool PSysHasParentEmitter(u16 parentIdx) { for (u16 i = 0; i < MAX_EMITTERS; i++) { Emitter* em = &psys.emitters[i]; if (em->active && em->parentIdx == parentIdx) return true; } return false; }
-static void PSysCompactLevelList() { u16 out = 0; for (u16 i=0;i<World.particles->count;++i) { u16 emitter = World.particles->emitters[i]; if (emitter < MAX_EMITTERS && (psys.emitters[emitter].active || psys.emitters[emitter].aliveCount)) World.particles->emitters[out++] = emitter; } World.particles->count = out; }
+static void PSysCompactLevelList() { u16 out = 0; for (u16 i=0;i<World.particles->count;++i) { u16 emitter = World.particles->emitters[i]; if (emitter < MAX_EMITTERS && (psys.emitters[emitter].active || psys.emitters[emitter].aliveCount || psys.emitters[emitter].trailSegs)) World.particles->emitters[out++] = emitter; } World.particles->count = out; }
 void PSysClearLevel(u8 level) {
     if (level < MAX_LEVELS) {
         if (World.levParticles[level].count > MAX_LEVEL_PARTICLES) World.levParticles[level].count = MAX_LEVEL_PARTICLES;
@@ -218,7 +218,7 @@ void PSysClearLevel(u8 level) {
             if (emitterIndex < MAX_EMITTERS) {
                 u32 out = 0;      for (u32 p=0;p<psys.aliveCount;++p) { if (      psys.particles[p].emitterIndex != emitterIndex) { if (     out != p) { psys.particles[out]          = psys.particles[p];     }      out++; } }    psys.aliveCount = out;
                 u32 trailOut = 0; for (u32 t=0;t<psys.trailCount;++t) { if ((psys.trailSegments[t].uvData >> 16) != emitterIndex) { if (trailOut != t) { psys.trailSegments[trailOut] = psys.trailSegments[t]; } trailOut++; } }    psys.trailCount = trailOut;
-                psys.emitters[emitterIndex].active = false; psys.emitters[emitterIndex].aliveCount = 0;
+                psys.emitters[emitterIndex].active = false; psys.emitters[emitterIndex].aliveCount = 0; psys.emitters[emitterIndex].trailSegs = 0;
             }
         }
         World.levParticles[level].count = 0;
@@ -227,9 +227,9 @@ void PSysClearLevel(u8 level) {
 u16 PSysAddInternal(const PSysDef* pd, u16 meshInstance, u16 parentIdx) {
     PSysDef def=*pd; if(def.trail && def.trailTexture>=MAXTEX){def.trailTexture=881u;} LevelParticles* list = World.particles; if (list->count >= MAX_LEVEL_PARTICLES) return U16_MAX;
     for (u16 i = 0; i < MAX_EMITTERS; i++) {
-        if (psys.emitters[i].active || psys.emitters[i].aliveCount){continue;}
+        if (psys.emitters[i].active || psys.emitters[i].aliveCount || psys.emitters[i].trailSegs){continue;}
         Emitter* em=&psys.emitters[i]; u16 fc=def.textureCount; u32 baseTex=fc ? def.textures[0] : 0; if(fc == 0){fc=1;} em->active=true; em->looping=def.looping; em->position = def.pos; float rotationLength = def.rotation.x*def.rotation.x + def.rotation.y*def.rotation.y + def.rotation.z*def.rotation.z + def.rotation.w*def.rotation.w;
-        if (rotationLength < 0.000001f) { em->orientation = QUAT_IDENTITY; } else { float invRotationLength = 1.0f/vsqrtf(rotationLength); em->orientation = (Quaternion){def.rotation.x*invRotationLength,def.rotation.y*invRotationLength,def.rotation.z*invRotationLength,def.rotation.w*invRotationLength}; } em->emitAccumulator=em->age=0; em->emitRate = def.emitRate; em->duration = def.duration; em->aliveCount = 0;
+        if (rotationLength < 0.000001f) { em->orientation = QUAT_IDENTITY; } else { float invRotationLength = 1.0f/vsqrtf(rotationLength); em->orientation = (Quaternion){def.rotation.x*invRotationLength,def.rotation.y*invRotationLength,def.rotation.z*invRotationLength,def.rotation.w*invRotationLength}; } em->emitAccumulator=em->age=0; em->emitRate = def.emitRate; em->duration = def.duration; em->aliveCount = 0; em->trailSegs = 0;
         em->physicsMode=(def.gravity != 0) ? 1 : 0; em->trail=def.trail; em->shapeType=def.shapeType; em->useMesh=def.useMesh; em->parentIdx=parentIdx;
         em->meshInstance=(em->parentIdx!=U16_MAX)?em->parentIdx:meshInstance;
         em->meshModelIdx=def.useMesh?(def.meshModel?def.meshModel:((em->meshInstance<INSTANCE_CNT)?World.instances[em->meshInstance].modelIndex:U16_MAX)):U16_MAX;
@@ -246,7 +246,8 @@ u16 PSysAddInternal(const PSysDef* pd, u16 meshInstance, u16 parentIdx) {
 }
 INLINE int trail_cmp(const void* a, const void* b){TrlSegInst* ta=(TrlSegInst*)a; TrlSegInst* tb=(TrlSegInst*)b; float ax=(ta->p0x+ta->p1x)*0.5f-trailSortCam.x,ay=(ta->p0y+ta->p1y)*0.5f-trailSortCam.y,az=(ta->p0z+ta->p1z)*0.5f-trailSortCam.z,bx=(tb->p0x+tb->p1x)*0.5f-trailSortCam.x,by=(tb->p0y+tb->p1y)*0.5f-trailSortCam.y,bz=(tb->p0z+tb->p1z)*0.5f-trailSortCam.z; float da=ax*ax+ay*ay+az*az,db=bx*bx+by*by+bz*bz; return da>db?-1:(da<db?1:0);}
 void PSys_Render(float* viewProj, V3 camPos, V3 camRight, V3 camUp, V3 camForward, u32 depthTex, float near, float far, float viewW, float viewH) {
-    if (psys.aliveCount > 0) {
+    if (psys.aliveCount > 0 || psys.trailCount > 0) {
+        if (psys.aliveCount > 0) {
         glUseProgram(particleSP); glBindVertexArray(psysquadVAO); glBindBufferBase(GL_SSBO,10,psysInstancesID); glUniformMatrix4fv(0, 1, GL_FALSE, viewProj); glUniform3f(1, camPos.x, camPos.y, camPos.z); glUniform3f(2, camRight.x, camRight.y, camRight.z); glUniform3f(3, camUp.x, camUp.y, camUp.z); glUniform3f(4, camForward.x, camForward.y, camForward.z);
         glUniform2f(6, World.worldMin_x[World.curLev], World.worldMin_z[World.curLev]);
         glUniform1i(10, 8); glUniform2f(11, viewW, viewH); glUniform1f(12, near); glUniform1f(13, far); glActiveTexture(GL_TEXTURE0 + 8); glBindTexture(GL_TEXTURE_2D, depthTex); glEnable(GL_BLEND); glDepthMask(GL_FALSE); glEnable(GL_DEPTH_TEST); glDepthFunc(GL_LEQUAL); glDisable(GL_CULL_FACE); u32 runStart = 0;
@@ -256,6 +257,7 @@ void PSys_Render(float* viewProj, V3 camPos, V3 camRight, V3 camUp, V3 camForwar
             glDrawArraysInstanced(GL_TRIANGLE_STRIP,0,4,count); drawCalls++; vertsRendered += count * 4; runStart = runEnd;
         }
         glEnable(GL_CULL_FACE); glDepthMask(GL_TRUE); glDisable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA); glDepthFunc(GL_LESS);
+        }
         if (psys.trailCount == 0){return;} // Particles barrier <<<<<<
         u32 ownerId[MAX_TRAIL_OWNERS]; u32 ownerMin[MAX_TRAIL_OWNERS]; u32 ownerMax[MAX_TRAIL_OWNERS]; u32 ownerCount = 0;
         for (u32 i = 0; i < psys.trailCount; i++) {
@@ -293,7 +295,7 @@ void ParticlesUpdate(float dt) {
     if (!World.particles) { psys.aliveCount = 0; psys.trailCount = 0; return; }
     if (World.particles->count > MAX_LEVEL_PARTICLES) World.particles->count = MAX_LEVEL_PARTICLES;
     PSysCompactLevelList();
-    float now=World.pauseRelativeTime; u32 out=0; for(u32 i=0;i<psys.trailCount;++i){TrlSegInst* s=&psys.trailSegments[i]; if(s->deathTime > now && PSysLevelOwnsEmitter((u16)(s->uvData >> 16))){if(out!=i){psys.trailSegments[out]=*s;} out++;}} psys.trailCount=out;/*Prune trails*/
+    float now=World.pauseRelativeTime; u32 out=0; for(u32 i=0;i<psys.trailCount;++i){TrlSegInst* s=&psys.trailSegments[i]; u16 ei=(u16)(s->uvData >> 16); if(s->deathTime > now && PSysLevelOwnsEmitter(ei)){if(out!=i){psys.trailSegments[out]=*s;} out++;} else if (ei < MAX_EMITTERS) { psys.emitters[ei].trailSegs--; } } psys.trailCount=out;/*Prune trails*/
     for (u16 i = 0; i < MAX_EMITTERS; i++) {/*Update emitters*/
         if (!PSysLevelOwnsEmitter(i)) continue;
         Emitter* em = &psys.emitters[i]; if(!em->active){continue;}
@@ -330,7 +332,7 @@ void ParticlesUpdate(float dt) {
             float dx=p->pos.x-p->trailSample.x, dy=p->pos.y-p->trailSample.y, dz=p->pos.z-p->trailSample.z;
             if(dx*dx+dy*dy+dz*dz >= em->trailVertDist*em->trailVertDist){
                 if(psys.trailCount >= MAX_TRAIL_SEGS){p->trailSample=p->pos;} else {TrlSegInst* seg=&psys.trailSegments[psys.trailCount++]; seg->p0x=p->trailSample.x; seg->p0y=p->trailSample.y; seg->p0z=p->trailSample.z; seg->p1x=p->pos.x; seg->p1y=p->pos.y; seg->p1z=p->pos.z; seg->padB=0; seg->padA=(float)(particleBlendTexture[em->trailTexture] ? particleBlendTexture[em->trailTexture] : em->blendMode); seg->c00x=seg->c00y=seg->c00z=seg->c00w=seg->c01x=seg->c01y=seg->c01z=seg->c01w=seg->c10x=seg->c10y=seg->c10z=seg->c10w=seg->c11x=seg->c11y=seg->c11z=seg->c11w=0;
-                seg->color0=seg->color1=0; seg->uvData=(em->trailTexture&0xFFFF)|((p->emitterIndex&0xFFFF)<<16); seg->trailWidthStart=em->trailWidthStart; seg->trailWidthEnd=em->trailWidthEnd; seg->deathTime=World.pauseRelativeTime+em->trailLifetime; seg->chainIndex=p->trailHead; seg->trailOwner=p->trailOwner; p->trailHead++; p->trailSample=p->pos; }
+                seg->color0=seg->color1=0; seg->uvData=(em->trailTexture&0xFFFF)|((p->emitterIndex&0xFFFF)<<16); seg->trailWidthStart=em->trailWidthStart; seg->trailWidthEnd=em->trailWidthEnd; seg->deathTime=World.pauseRelativeTime+em->trailLifetime; em->trailSegs++; seg->chainIndex=p->trailHead; seg->trailOwner=p->trailOwner; p->trailHead++; p->trailSample=p->pos; }
             }
         }
         GpuPartInst* gpu=&psys.gpuInstances[i]; gpu->x=p->pos.x; gpu->y=p->pos.y; gpu->z=p->pos.z; gpu->size=p->baseSize*s; gpu->color=p->color; gpu->data0=(p->flags << 24) | (((p->textureIndex+p->animFrame) & 0xFFFF) << 8) | (((u32)(vclamp(p->rotation/6.2831853f,0.0f,1.0f)*255.0f)) & 0xFF);

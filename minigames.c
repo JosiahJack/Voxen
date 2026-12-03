@@ -83,7 +83,7 @@ static void Mg15Render() {
     if (mgSliding) Mg15DrawTile((i32)(mgSlideX + 0.5f), (i32)(mgSlideY + 0.5f), mg15num[mgSlideTo], false); 
     mgDirty = false;
 }
-static i32 Mg15EmptyNeighbor(i32 cell) { i32 lt = cell - 1, rt = cell + 1, up = cell - 4, dn = cell + 4; if (lt >= 1 && mg15num[lt] == 16) return lt; if (rt <= 16 && mg15num[rt] == 16) return rt; if (up >= 1 && mg15num[up] == 16) return up; if (dn <= 16 && mg15num[dn] == 16) return dn; return 0; }
+static i32 Mg15EmptyNeighbor(i32 cell) { i32 lt = cell - 1, rt = cell + 1, up = cell - 4, dn = cell + 4; if (lt >= 1 && (cell - 1) % 4 != 0 && mg15num[lt] == 16) return lt; if (rt <= 16 && (cell - 1) % 4 != 3 && mg15num[rt] == 16) return rt; if (up >= 1 && mg15num[up] == 16) return up; if (dn <= 16 && mg15num[dn] == 16) return dn; return 0; }
 static void Mg15Slide(i32 from, i32 to, bool resetting) {
     u8 t = mg15num[from]; mg15num[from] = mg15num[to]; mg15num[to] = t;
     if (resetting) return;

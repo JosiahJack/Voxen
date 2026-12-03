@@ -8,7 +8,7 @@ layout(location = 3) uniform vec3 uCamUp;
 layout(location = 4) uniform vec3 uCamForward;
 layout(location = 5) uniform int uInstanceOffset;
 layout(location = 6) uniform vec2 worldMin;
-struct ParticleInstance { vec4 posSize; uvec4 data; }; layout(std430, binding = 10) readonly buffer ParticleInstanceBlock { ParticleInstance instances[20480]; };
+struct ParticleInstance { vec4 posSize; uvec4 data; }; layout(std430, binding = 10) readonly buffer ParticleInstanceBlock { ParticleInstance instances[32768]; };
 layout(std430, binding = 7) readonly buffer CullingData { uint gridCellStates[]; };
 out vec2 vUV; out vec4 vColor; out float vViewDist; flat out uint vFlags; flat out uint vTexIndex; out float vSoftness;
 vec4 unpackColorRGBA8(uint packedColor) {return vec4( float((packedColor >>  0) & 0xFFu) / 255.0,float((packedColor >>  8) & 0xFFu) / 255.0,float((packedColor >> 16) & 0xFFu) / 255.0,float((packedColor >> 24) & 0xFFu) / 255.0); }

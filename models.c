@@ -63,7 +63,7 @@ INLINE u32 MdlIbBytesRaw(u16 m) { return (u32)modelTriangleCounts[m]*6u + 4u; }
 typedef struct { u32 start,end; i32 tid; } PhysGeomTask;
 typedef struct { BvhNode *nodes; u8 *triOctants; u16 *triOrder,*triScratch,*initialTris; u32 nodeCount,triCount; } BvhBuildCtx;
 typedef enum { glb_attribute_type_invalid,glb_attribute_type_position,glb_attribute_type_normal,glb_attribute_type_texcoord,glb_attribute_type_joints,glb_attribute_type_weights}glb_attribute_type;
-typedef enum { glb_component_type_invalid,glb_component_type_r_8u,glb_component_type_r_16u,glb_component_type_r_32f } glb_component_type;
+typedef enum { glb_component_type_invalid,glb_component_type_r_8u,glb_component_type_r_16u,glb_component_type_r_32f,glb_component_type_r_32u } glb_component_type;
 typedef enum { glbinvalid,glbscalar,glbv2,glbv3,glbv4,glbmat4}glb_type;
 typedef enum { glb_animpthtype_invalid,glb_animpthtype_translation,glb_animpthtype_rotation,glb_animpthtype_scale } glb_animt_path_type;
 typedef enum { glb_interp_linear,glb_interp_step } glb_interpolation_type;
@@ -94,18 +94,18 @@ void Mat4FromTRS(const float* T, const float* R, const float* S, float* lm) {
 typedef struct { const u8* base; size_t stride; u8 nc, cs, cls, nrm; } GlbCell;
 static GlbCell GlbCellInit(const glb_accessor* a) {
     GlbCell c; c.stride = a->stride; c.nrm = (u8)a->normalized; switch (a->type) { case glbv2: c.nc = 2; break; case glbv3: c.nc = 3; break; case glbv4: c.nc = 4; break; case glbmat4: c.nc = 16; break; default: c.nc = 1;  break; }
-    switch (a->component_type) { case glb_component_type_r_8u: c.cls = 4; c.cs = 1; break; case glb_component_type_r_16u: c.cls = 3; c.cs = 2; break; case glb_component_type_r_32f: c.cls = 2; c.cs = 4; break; default: c.cls = 5; c.cs = 0; break; }
+    switch (a->component_type) { case glb_component_type_r_8u: c.cls = 4; c.cs = 1; break; case glb_component_type_r_16u: c.cls = 3; c.cs = 2; break; case glb_component_type_r_32f: c.cls = 2; c.cs = 4; break; case glb_component_type_r_32u: c.cls = 6; c.cs = 4; break; default: c.cls = 5; c.cs = 0; break; }
     c.base = NULL; if (!a->buffer_view) { c.cls = 0; } else if (!a->buffer_view->buffer->data) { c.cls = 1; }
-    if (c.cls >= 2 && c.cls <= 4) {
+    if ((c.cls >= 2 && c.cls <= 4) || c.cls == 6) {
         const glb_buffer* buf = a->buffer_view->buffer; size_t start = a->buffer_view->offset + a->offset; size_t stride = c.stride ? c.stride : (size_t)c.nc * c.cs; size_t extent = (size_t)c.nc * c.cs;
         if (a->count) { size_t n = a->count - 1; if (stride && n > buf->size / stride) { c.cls = 0; return c; } extent += stride * n; } if (start > buf->size || extent > buf->size - start) { c.cls = 0; return c; } c.base = (const u8*)buf->data + start;
     } return c;
 }
 INLINE __attribute__((always_inline)) bool GlbCellGet(const GlbCell* restrict c, size_t i, float* restrict o, size_t es) {
     if (c->cls == 0) { mset(o, 0, es * sizeof(float)); return true; } if (c->cls == 1 || es < c->nc) { return false; }
-    const u8 *e = c->base + c->stride * i, nrm = c->nrm; for (u8 k = 0; k < c->nc; ++k) { const void* p = e + (size_t)k * c->cs; float r; switch (c->cls) {  case 2: r = *(const float*)p; break; case 3: r = nrm ? (float)*(const u16*)p / 65535.f : (float)*(const u16*)p; break; case 4: r = nrm ? (float)*(const u8*)p / 255.f : (float)*(const u8*)p;  break; default: r = 0.0f; break; } o[k] = r; } return true;
+    const u8 *e = c->base + c->stride * i, nrm = c->nrm; for (u8 k = 0; k < c->nc; ++k) { const void* p = e + (size_t)k * c->cs; float r; switch (c->cls) {  case 2: r = *(const float*)p; break; case 3: r = nrm ? (float)*(const u16*)p / 65535.f : (float)*(const u16*)p; break; case 4: r = nrm ? (float)*(const u8*)p / 255.f : (float)*(const u8*)p;  break; case 6: r = nrm ? (float)*(const u32*)p / 4294967295.f : (float)*(const u32*)p; break; default: r = 0.0f; break; } o[k] = r; } return true;
 }
-INLINE __attribute__((always_inline)) u64 GlbCellGetIdx(const GlbCell* restrict c, size_t i) { if (c->cls == 3) { return *(const u16*)(c->base + c->stride * i); } if (c->cls == 4) { return *(const u8*) (c->base + c->stride * i); } return 0; }
+INLINE __attribute__((always_inline)) u64 GlbCellGetIdx(const GlbCell* restrict c, size_t i) { if (c->cls == 3) { return *(const u16*)(c->base + c->stride * i); } if (c->cls == 4) { return *(const u8*) (c->base + c->stride * i); } if (c->cls == 6) { return *(const u32*)(c->base + c->stride * i); } return 0; }
 static const glb_accessor* glb_find_accessor(const glb_primitive* p, glb_attribute_type t, i32 idx) { for(size_t i=0;i<p->attr_count;++i) { const glb_attribute *a = &p->attr[i]; if (a->type == t && a->index == idx) { return a->data; } } return NULL; }
 static int glb_json_strcmp(jsmntok_t const* t, const u8* j, const char* s) { if ((*t).type!=JSMN_STRING) return -1; size_t sl=slen(s),nl=(size_t)(t->end-t->start); return sl==nl?sCompUpToLen((const char*)j+t->start,s,sl)==0:0; }
 static int glb_json_to_int(jsmntok_t const* t, const u8* j){ if ((*t).type!=JSMN_PRIMITIVE) return -1; const char* p=(const char*)j+t->start; return (int)fast_atoi(&p); }
@@ -115,7 +115,7 @@ static int glb_parse_json_float_array(jsmntok_t const* t, int i, const u8* j, fl
 static int glb_parse_json_array(jsmntok_t const* t, int i, const u8* j, size_t es, i32 tid, void** out, size_t* os){ (void)j;if(t[i].type!=JSMN_ARRAY)return -1;if(*out)return -1;int sz=t[i].size;*out=OS_SubArenaAlloc(tid,es*sz); *os=sz;return i+1; }
 typedef int (*glb_parse_item_func)(jsmntok_t const* t, int i, const u8* j, i32 tid, void* out);
 static int glb_parse_json_array_generic(jsmntok_t const* t, int i, const u8* j, size_t elem_size, i32 tid, void** out_array, size_t* out_count, glb_parse_item_func parse_item) { i = glb_parse_json_array(t, i, j, elem_size, tid, out_array, out_count); if (i < 0) return i; for(size_t k=0;k<*out_count;++k){i=parse_item(t,i,j,tid,(char*)*out_array + k * elem_size); if(i<0)return i;} return i; }
-static glb_component_type json_to_comp_type(jsmntok_t const* t, const u8* j){ int ty=glb_json_to_int(t,j); return ty==5121?glb_component_type_r_8u:ty==5123?glb_component_type_r_16u:ty==5126?glb_component_type_r_32f:glb_component_type_invalid; }
+static glb_component_type json_to_comp_type(jsmntok_t const* t, const u8* j){ int ty=glb_json_to_int(t,j); return ty==5121?glb_component_type_r_8u:ty==5123?glb_component_type_r_16u:ty==5125?glb_component_type_r_32u:ty==5126?glb_component_type_r_32f:glb_component_type_invalid; }
 static int glb_parse_json_node_array(jsmntok_t const* t, int i, const u8* j, i32 tid, glb_node*** out, size_t* out_count) { i = glb_parse_json_array(t, i, j, sizeof(glb_node*), tid, (void**)out, out_count); if (i < 0) return i; for (size_t m = 0; m < *out_count; ++m) { (*out)[m] = (glb_node*)((size_t)glb_json_to_int(t+i, j)+1); ++i; } return i; }
 static int json_attribute_list(jsmntok_t const* t, int i, const u8* j, i32 tid, glb_attribute** out, size_t* oc) {
     if (t[i].type!=JSMN_OBJECT || *out) return -1; *oc=t[i].size; *out=OS_SubArenaAlloc(tid,sizeof(glb_attribute)**oc); ++i;
@@ -224,7 +224,7 @@ void glb_parse(i32 tid, const void* d, size_t sz, glb_data** out_data) {
     for (size_t m=0;m<data->meshes_count;++m) { for (size_t n=0;n<data->meshes[m].primitives_count;++n) { glb_primitive* pr =&data->meshes[m].primitives[n]; if (!glb_resolve_raw(&pr->indices,data->accessors,sizeof(glb_accessor),data->accessors_count)) { return; } for(size_t k=0;k<pr->attr_count;++k){ if(!pr->attr[k].data || !glb_resolve_raw(&pr->attr[k].data,data->accessors,sizeof(glb_accessor),data->accessors_count)) { return; } } } }
     for (size_t m=0;m<data->accessors_count;++m) {
         glb_accessor* ac=&data->accessors[m]; if (!glb_resolve_raw(&ac->buffer_view,data->buffer_views,sizeof(glb_buffer_view),data->buffer_views_count)) { return; }
-        if (ac->stride == 0) { glb_type ty = ac->type; size_t str = ty == glbv2 ? 2 : (ty == glbv3 ? 3 : (ty == glbv4 ? 4 : (ty == glbmat4 ? 16 : 1))); size_t strsz = ac->component_type == glb_component_type_r_8u? 1 : ac->component_type == glb_component_type_r_16u ? 2 : ac->component_type == glb_component_type_r_32f ? 4 : 0; ac->stride = strsz * str; }
+        if (ac->stride == 0) { glb_type ty = ac->type; size_t str = ty == glbv2 ? 2 : (ty == glbv3 ? 3 : (ty == glbv4 ? 4 : (ty == glbmat4 ? 16 : 1))); size_t strsz = ac->component_type == glb_component_type_r_8u? 1 : ac->component_type == glb_component_type_r_16u ? 2 : ac->component_type == glb_component_type_r_32f || ac->component_type == glb_component_type_r_32u ? 4 : 0; ac->stride = strsz * str; }
     }
     for (size_t m=0;m<data->buffer_views_count;++m) { if (!data->buffer_views[m].buffer || !glb_resolve_raw(&data->buffer_views[m].buffer,data->buffers,sizeof(glb_buffer),data->buffers_count)) { return; } }
     for (size_t m=0;m<data->skins_count;++m) { for(size_t n=0;n<data->skins[m].joints_count;++n){ if(!data->skins[m].joints[n] || !glb_resolve_raw(&data->skins[m].joints[n],data->nodes,sizeof(glb_node),data->nodes_count)) { return; } } if (!glb_resolve_raw(&data->skins[m].inverse_bind_matrices,data->accessors,sizeof(glb_accessor),data->accessors_count)) { return; } }
@@ -473,7 +473,7 @@ static void* ModelParsingWorker(void* arg) {
             u32 mindex = i; const u8* bytes = (const u8*)obj.data; size_t size = (size_t)obj.size; float* restrict sv = meshScratch[t->tid].verts; float** restrict ov_pos = &vPos[i]; u32* ovc = &modelVertexCounts[i]; u16** ot = &modelTriangles[i]; u16* otc = &modelTriangleCounts[i];
             i32 tid = t->tid; *ov_pos = NULL; *ot = NULL; *ovc = *otc = 0; glb_data* data = NULL; 
             void* sub_mark = OS_SubArenaMark(tid); 
-            glb_parse(tid, bytes, size, &data); glb_load_buffers(data); glb_node* meshNode = NULL; 
+            glb_parse(tid, bytes, size, &data); if (!data) { OS_SubArenaRelease(tid, sub_mark); continue; } glb_load_buffers(data); glb_node* meshNode = NULL; 
             for (size_t node_idx = 0; node_idx < data->nodes_count; ++node_idx) { if (data->nodes[node_idx].mesh && !data->nodes[node_idx].skin) { meshNode = &data->nodes[node_idx]; break; } } 
             if (!meshNode) { for (size_t node_idx = 0; node_idx < data->nodes_count; ++node_idx) { if (data->nodes[node_idx].mesh) { meshNode = &data->nodes[node_idx]; break; } }  }
             if (meshNode) {
@@ -497,6 +497,7 @@ static void* ModelParsingWorker(void* arg) {
                     u32 vc = (u32)posAcc->count; 
                     u32 ic = prim->indices ? (u32)prim->indices->count : vc;
                     for (u32 k = 0; k < ic; ++k) {
+                        if (unlikely(ec >= MAX_OUTPUT_VERTS)) { DualLogError("glb vert overflow\n"); break; }
                         u32 vi = prim->indices ? (u32)GlbCellGetIdx(&idxC, k) : k; 
                         if (vi >= vc) continue; 
                         float pt[3] = {0}, n[3] = {0,1,0}, uv[2] = {0,0}; 

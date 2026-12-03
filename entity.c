@@ -385,7 +385,7 @@ void LoadLevelMod(u8 lev) {
     sensaroundCamViewRight=(u8)camViewCount;  AddCamView((V3){0},QUAT_IDENTITY,65u,320u,240u,0.2f,1000.0f);/*Sensaround right side view*/
     mset(lineSpace,0,LINE_LEN_MAX * sizeof(char)); u32 lineNum = 0; i32 entCount = -1, lightsIdx = -1; char* line; pendDecalCount = 0; for (u16 i=0;i<LIGHT_CNT;++i) { mset(&lightsFromFile[i],0,sizeof(Light)); mset(&lanimsFromFile[i],0,sizeof(LightAnimation)); lightsFromFile[i].range = 5.5f; lightsFromFile[i].col = (Color3){1.0f,1.0f,1.0f}; lightsFromFile[i].spotAng=0.0f; lightTargetnameFile[i]=IO_NONE; }
     while (MmapGetLine(lineSpace, LINE_LEN_MAX)) {
-        lineNum++; line=lineSpace; char* firstColon=StringFindFirstCharWithin(line,':'); int firstKeyLen=firstColon ? (int)(firstColon - line) : 0; bool isLight=!(firstKeyLen == 10 && sCompUpToLen(line,"constIndex",10) == 0); Entity* inst=NULL; Light* lit=NULL; LightAnimation* lanim=NULL;
+        lineNum++; line=lineSpace; char* blank=lineSpace; while (*blank == ' ' || *blank == '\t') ++blank; if (*blank == '\0') continue; char* firstColon=StringFindFirstCharWithin(line,':'); int firstKeyLen=firstColon ? (int)(firstColon - line) : 0; bool isLight=!(firstKeyLen == 10 && sCompUpToLen(line,"constIndex",10) == 0); Entity* inst=NULL; Light* lit=NULL; LightAnimation* lanim=NULL;
         if (isLight) { lightsIdx++; if (lightsIdx >= LIGHT_CNT) { DualLogError("Too many lights %u in level%d.txt!\n", lightsIdx, curlevel); continue; } lit=&lightsFromFile[lightsIdx]; lanim=&lanimsFromFile[lightsIdx]; lit->lflags = LIGHT_AND_SHADOW_ON; }
         else {
             entCount++; if (entCount >= INSTANCE_CNT) { DualLogError("Too many instances %u in level%d.txt!\n", entCount, curlevel); continue; } inst = &entsFromFile[entCount]; mset(inst,0,sizeof(Entity)); mset(&posFromFile[entCount],0,sizeof(V3)); scaleFromFile[entCount] = (V3){1.0f, 1.0f, 1.0f}; rotationFromFile[entCount] = QUAT_IDENTITY; colCtrFromFile[entCount] = (V3){0}; colSzFromFile[entCount] = (V3){-1.0f,-1.0f,-1.0f};
@@ -573,7 +573,7 @@ void LoadLevelMod(u8 lev) {
     }
 }
 #undef KEY_EQ
-void ButtonSwitchInitAfterLoad(u16),GrenadeInit(u16),FuncWallShiftChildren(u16,V3),RenderLoading(const char* restrict),ResetLevelAudio(),CullInit(),mp3_clear(),ComputeConvexMeshInertiaTensor(u16),CyberMineInitBeforeLoad(u16);
+void ButtonSwitchInitAfterLoad(u16),GrenadeInit(u16),FuncWallShiftChildren(u16,V3),RenderLoading(const char* restrict),ResetLevelAudio(),CullInit(),mp3_clear(),ComputeConvexMeshInertiaTensor(u16),CyberMineInitBeforeLoad(u16),AddDoorPortal(u16,u16);
 void func_forcebridge(u16 i) {
     World.instances[i].tickFinished = World.pauseRelativeTime + 0.05f + random_range(0.0f,1.0f); World.instances[i].lerping = true;
     if (World.instances[i].activatedScale.x <= 0.02f) { World.instances[i].activatedScale.x = 2.56f; } if (World.instances[i].activatedScale.y <= 0.02f) { World.instances[i].activatedScale.y = 0.08f; } if (World.instances[i].activatedScale.z <= 0.02f) { World.instances[i].activatedScale.z = 2.56f; }
@@ -665,6 +665,8 @@ void LoadAllLevels() {
 }
 void CyberTimerReset(u16,int); extern u8 cyberGolBuilt;
 void LoadLevelSetup(u8 lev) {
+    World.numActivePortals = 0;
+    for (u16 i=INSTS_1ST_IDX;i<World.instCount;++i) { if (IdxIsPortalBlockingDoor(World.instances[i].index)) { AddDoorPortal(World.instances[i].index,i); } }
     MdlBuildLevelConvexAdjacency(lev);
     if (World.particles->count == 0) { PSysAddLevelLoops(); }
     mcpy(camViews, levelCamViews[lev],64 * sizeof(CamView)); mcpy(camViewTextures, levelCamViewTextures[lev], 64 * sizeof(u32)); camViewCount = levelCamViewCount[lev];
@@ -739,6 +741,7 @@ void LoadGame(u8 slot) {
         for (u8 l=0;l<MAX_LEVELS;++l) PSysClearLevel(l);
         size_t result = BlowBubblesOfVoid(b,header.compressedSize,(u8*)&World,header.uncompSz);/*Decompress straight into the World str uct*/
         if (result == header.uncompSz) {
+            if (World.curLev >= MAX_LEVELS) { DualLogError("Save has invalid current level %u -- treating as corrupt.\n", World.curLev); OS_Exit(1); }
             if (World.instCount >= INSTANCE_CNT) World.instCount = INSTANCE_CNT - 1; if (World.loadedLights >= LIGHT_CNT) World.loadedLights = LIGHT_CNT - 1;
             if (World.lanimCount >= LANIM_MAX) World.lanimCount = LANIM_MAX - 1;         if (camViewCount >= 64) camViewCount = 63;
             for (u8 l=0;l<MAX_LEVELS;++l) { if (World.levelInstCount[l] > INSTANCE_CNT) World.levelInstCount[l] = INSTANCE_CNT;    if (World.levelLoadedLights[l] > LIGHT_CNT) World.levelLoadedLights[l] = LIGHT_CNT;    if (World.levelLAnimCount[l] > LANIM_MAX) World.levelLAnimCount[l] = LANIM_MAX;    if (levelCamViewCount[l] > 64) levelCamViewCount[l] = 64;    if (World.levelWepVModel[l] >= INSTANCE_CNT) World.levelWepVModel[l] = 0; }
