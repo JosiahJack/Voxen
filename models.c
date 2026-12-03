@@ -15,7 +15,7 @@ static u8 mdlIsAnimFrame[MAX_MDLS]; static u16 mdlLevelBits[MAX_MDLS], **mdlPstT
 typedef struct { u32 base, spanLen; } AnimEntryRef; static AnimEntryRef animNumSpans[MAXANIM][8]; static u8 animNumSpanCnt[MAXANIM];
 INLINE void MdlMarkLevel(u16 m, u16 levBit, bool persistForced) { if (m >= mdlsCnt) return; if (persistForced) { mdlPersistentSet[m] = 1; } else { mdlLevelBits[m] |= (u16)levBit; } }
 static void MdlMarkAnimNum(u16 a, u16 levBit, bool persistForced) { if (a >= MAXANIM) return; for (u8 k = 0; k < animNumSpanCnt[a]; ++k) { AnimEntryRef* r = &animNumSpans[a][k]; if (!r->spanLen) { MdlMarkLevel((u16)r->base, levBit, persistForced); continue; } for (u32 m = r->base; m < r->base + r->spanLen && m < mdlsCnt; ++m) { MdlMarkLevel((u16)m, levBit, persistForced); } } }
-static void MdlCloseConst(u16 c, u16 levBit, bool persistForced) { if (c >= MAX_ENTS) return; const EPerms* ed = &EDefs[c]; if (ed->modelIndex < mdlsCnt) MdlMarkLevel(ed->modelIndex, levBit, persistForced); if (ed->colMeshIndex < mdlsCnt) MdlMarkLevel(ed->colMeshIndex, levBit, persistForced); if (EntIsLodCardConst(c)) MdlMarkLevel(178, levBit, persistForced); if (!persistForced) MdlMarkAnimNum(ed->animationNum, levBit, false); }
+static void MdlCloseConst(u16 c, u16 levBit, bool persistForced) { if (c >= MAX_ENTS) return; const EPerms* ed = &EDefs[c]; MdlMarkLevel(ed->modelIndex, levBit, persistForced); MdlMarkLevel(ed->colMeshIndex, levBit, persistForced); if (EntIsLodCardConst(c)) MdlMarkLevel(178, levBit, persistForced); if (!persistForced) MdlMarkAnimNum(ed->animationNum, levBit, false); }
 INLINE void MdlScanConstVal(const char* v, const char* ln, u32 lnN, u16 levBit) { if (*v == '-') return; MdlCloseConst(parse_numberu16(v, ln, lnN), levBit, false); }
 bool MdlIsWinMemberSet(u16 m, u8 lev) { if (mdlPersistentSet[m] || lev >= MAX_LEVELS) return false; u16 lb = (u16)(1u << lev); if (mdlIsAnimFrame[m]) return (mdlLevelBits[m] & lb) != 0; return mdlLevelBits[m] == lb; }
 static const u16 mdlRegRanges[7][2] = {{307,406},{417,417},{419,447},{458,463},{471,476},{496,514},{768,855}};
@@ -53,12 +53,12 @@ static void DeriveResidentModelSets(const ModelData* entries, u32 count) {
         OS_Free(buf,(size_t)sz);
     }
     for (u32 r=0; r<sizeof(mdlRegRanges)/sizeof(mdlRegRanges[0]); ++r) { for (u16 c = mdlRegRanges[r][0]; c <= mdlRegRanges[r][1]; ++c) { MdlCloseConst(c, 0, true); } }
-    for (u32 w=0; w<16; ++w) { if (wepModelIndices[w] < mdlsCnt) MdlMarkLevel(wepModelIndices[w], 0, true); }
+    for (u32 w=0; w<16; ++w) { MdlMarkLevel(wepModelIndices[w], 0, true); }
     MdlMarkAnimNum(49, 0, true); MdlMarkAnimNum(50, 0, true);
-    if (mdlsCnt > 178) { MdlMarkLevel(178, 0, true); } if (mdlsCnt > 7488) { MdlMarkLevel(7488, 0, true); }
+    MdlMarkLevel(178, 0, true); MdlMarkLevel(7488, 0, true);
     for (u32 m=0; m<mdlsCnt; ++m) { u16 bits = mdlLevelBits[m]; u8 lvlCnt = (u8)__builtin_popcount(bits); if (bits && lvlCnt >= 2 && !mdlIsAnimFrame[m]) { mdlPersistentSet[m] = 1; } else if (!bits && m < count && entries[m].index != U16_MAX && !entries[m].animated) { mdlPersistentSet[m] = 1; } }
 }
-INLINE u32 MdlVbBytesRaw(u16 m) { return rtSrcVertCounts ? (u32)((size_t)rtSrcVertCounts[m]*VRT_ATT_SZ) : 0; }
+INLINE u32 MdlVbBytesRaw(u16 m) { return (u32)((size_t)rtSrcVertCounts[m]*VRT_ATT_SZ); }
 INLINE u32 MdlIbBytesRaw(u16 m) { return (u32)modelTriangleCounts[m]*6u + 4u; }
 typedef struct { u32 start,end; i32 tid; } PhysGeomTask;
 typedef struct { BvhNode *nodes; u8 *triOctants; u16 *triOrder,*triScratch,*initialTris; u32 nodeCount,triCount; } BvhBuildCtx;
@@ -252,7 +252,7 @@ void OptimizeVertexCache(u16* idx, u32 ic, u32 vc, u8* scratch) {
     for (u32 i = 0; i < tc; ++i) { u16* s = idx + t[i].idx * 3; u16* d = n + i * 3; d[0] = s[0]; d[1] = s[1]; d[2] = s[2]; }
     mcpy(idx, n, ic * sizeof(u16));
 }
-u8* OptimizeVertexFetch(u8* v, u32* vc, u16* idx, u32 ic, u32* r, u8* nv) { u32 oc=*vc,write_ptr=0; mset(r,0xFF,oc*sizeof(u32)); for(u32 i=0;i<ic;++i){u32 id=idx[i]; if(id<oc){if(r[id]==U32_MAX){r[id]=write_ptr; u32* d=(u32*)(nv + write_ptr*CPU_VRT_SZ); const u32* src=(const u32*)(v + id*CPU_VRT_SZ); d[0]=src[0]; d[1]=src[1]; d[2]=src[2]; d[3]=src[3]; d[4]=src[4]; d[5]=src[5]; d[6]=src[6]; d[7]=src[7]; write_ptr++;} idx[i]=(u16)r[id];}} *vc=write_ptr; return nv; }
+u8* OptimizeVertexFetch(u8* v, u32* vc, u16* idx, u32 ic, u32* r, u8* nv) { u32 oc=*vc,write_ptr=0; mset(r,0xFF,oc*sizeof(u32)); for(u32 i=0;i<ic;++i){u32 id=idx[i]; if(r[id]==U32_MAX){r[id]=write_ptr; u32* d=(u32*)(nv + write_ptr*CPU_VRT_SZ); const u32* src=(const u32*)(v + id*CPU_VRT_SZ); d[0]=src[0]; d[1]=src[1]; d[2]=src[2]; d[3]=src[3]; d[4]=src[4]; d[5]=src[5]; d[6]=src[6]; d[7]=src[7]; write_ptr++;} idx[i]=(u16)r[id];} *vc=write_ptr; return nv; }
 #define _mm_min_ps(A, B) ((__m128)__builtin_ia32_minps((__v4sf)(A), (__v4sf)(B)))
 #define _mm_max_ps(A, B) ((__m128)__builtin_ia32_maxps((__v4sf)(A), (__v4sf)(B)))
 __attribute__((hot)) bool FinalizeParsedMesh(u32 mindex,u32 ec,__m128 mn_v,__m128 mx_v,i32 tid) {
@@ -353,7 +353,7 @@ static void GltfMeshLoad(const u8* bytes, size_t size, GltfMesh* out) {
             GlbLoadVtx(&posC,&nrmC,&uvC,nrmAcc != NULL,uvAcc != NULL,i,&out->pos[i*3],&out->nrm[i*3],&out->uv[i*2]); float jf[4] = { 0, 0, 0, 0 }, wf[4] = { 0, 0, 0, 0 }; GlbCellGet(&jntC,i,jf,4); GlbCellGet(&wgtC,i,wf,4); float wsum = wf[0] + wf[1] + wf[2] + wf[3], winv = (wsum > 0.000001f) ? 1.0f/wsum : 0.0f; for(int k=0;k<4;++k){ i32 jj = (i32)jf[k]; out->skin[i].j[k] = (jj >= 0 && jj < MAX_GLB_JOINTS) ? (u16)jj : 0; out->skin[i].w[k] = wf[k]*winv; }
         }
         u32 tc; out->indices = GlbLoadIndices(prim, vc, &tc); out->triCount = tc; glb_skin* skin = skinNode->skin; out->jointCount = (u32)skin->joints_count; if (out->jointCount > MAX_GLB_JOINTS) { out->jointCount = MAX_GLB_JOINTS; }
-        for (u32 j = 0; j < out->jointCount; ++j) { out->jointNodes[j] = skin->joints[j]; if (skin->inverse_bind_matrices) { GlbCell c = GlbCellInit(skin->inverse_bind_matrices); GlbCellGet(&c,j,out->invBind[j],16); } else { mset(out->invBind[j], 0, sizeof(float) * 16); out->invBind[j][0] = out->invBind[j][5] = out->invBind[j][10] = out->invBind[j][15] = 1.0f; } }
+        GlbCell ibmC = {0}; if (skin->inverse_bind_matrices) ibmC = GlbCellInit(skin->inverse_bind_matrices); for (u32 j = 0; j < out->jointCount; ++j) { out->jointNodes[j] = skin->joints[j]; if (skin->inverse_bind_matrices) { GlbCellGet(&ibmC,j,out->invBind[j],16); } else { mset(out->invBind[j], 0, sizeof(float) * 16); out->invBind[j][0] = out->invBind[j][5] = out->invBind[j][10] = out->invBind[j][15] = 1.0f; } }
     } else {
         u32 submshCnt = 0, si = 0;
         out->isTrAnim = true; /*Transform-based Animation (node TRS)*/
@@ -395,15 +395,13 @@ static void* GltfBakeWorker(void* arg) {
     GltfBakeTask* bt = (GltfBakeTask*)arg; float* posedPos = meshScratch[bt->tid].pos; float* posedNrm = meshScratch[bt->tid].nrm; float* sv = meshScratch[bt->tid].verts;
     for (u32 i = bt->start; i < bt->end; ++i) {
         GltfFrameTask* t = &bt->tasks[i]; u32 ec; GlbRange rng;
-        if (t->mesh->isTrAnim) { 
-            GltfMesh* restrict gm = t->mesh; float timeline_t = t->timelineFrame; rng.mn = _mm_set1_ps(1000000000.0f); rng.mx = _mm_set1_ps(-1000000000.0f); ec = 0;
+        GltfMesh* restrict gm = t->mesh; float timeline_t = t->timelineFrame; rng.mn = _mm_set1_ps(1000000000.0f); rng.mx = _mm_set1_ps(-1000000000.0f); ec = 0;
+        if (gm->isTrAnim) {
             for (u32 s = 0; s < gm->submshCnt; ++s) {
                 float gm_mat[16]; NodeGlobalMatrixAtTime(gm,gm->meshNodes[s],timeline_t,gm_mat,0); const float* restrict spos = gm->subPos[s]; const float* restrict snrm = gm->subNrm[s]; const float* restrict suv = gm->subUv[s]; const u32* restrict sidx = gm->subIndices[s]; u32 cornerCount = gm->subTriCount[s] * 3;
                 for (u32 k = 0; k < cornerCount; ++k) { if (unlikely(ec + 1 > MAX_OUTPUT_VERTS)) { DualLogError("glbanim:vert overflow\n"); goto bvh_bake_done; } u32 vi = sidx[k]; if (vi >= gm->subVertCnt[s]) { continue; } float pt[3], n[3]; Mat4TransformPoint(gm_mat, &spos[vi * 3], pt); Mat4TransformDir(gm_mat, &snrm[vi * 3], n); rng = GlbBakeEmit(sv + (ec << 3), rng, pt[0], pt[1], pt[2], n[0], n[1], n[2], suv[vi * 2 + 0], suv[vi * 2 + 1]); ++ec; }
             } bvh_bake_done:;
-        } else { 
-            GltfMesh* restrict gm = t->mesh;
-            float timeline_t = t->timelineFrame;
+        } else {
             i32 skin_tid = bt->tid;
             void* sub_mark = OS_SubArenaMark(skin_tid);
             float (*skinMat)[16] = (float (*)[16])OS_SubArenaAlloc(skin_tid, sizeof(float) * MAX_GLB_JOINTS * 16);
@@ -416,8 +414,7 @@ static void* GltfBakeWorker(void* arg) {
                 Mat4TransformPoint(blended, &gm->pos[v * 3], &posedPos[v * 3]);
                 Mat4TransformDir(blended, &gm->nrm[v * 3], &posedNrm[v * 3]);
             }            
-            rng.mn = _mm_set1_ps(1000000000.0f); rng.mx = _mm_set1_ps(-1000000000.0f);
-            ec = 0; u32 cornerCount = gm->triCount * 3;
+            u32 cornerCount = gm->triCount * 3;
             for (u32 k_idx = 0; k_idx < cornerCount; ++k_idx) { u32 vi = gm->indices[k_idx]; if (vi >= gm->vertCount) { continue; } if (unlikely(ec + 1 >= MAX_OUTPUT_VERTS)) { DualLogError("glb vert overflow\n"); break; } rng = GlbBakeEmit(sv + (ec << 3), rng, posedPos[vi * 3 + 0], posedPos[vi * 3 + 1], posedPos[vi * 3 + 2], posedNrm[vi * 3 + 0], posedNrm[vi * 3 + 1], posedNrm[vi * 3 + 2], gm->uv[vi * 2 + 0], gm->uv[vi * 2 + 1]); ++ec; }
             OS_SubArenaRelease(skin_tid, sub_mark);
         } FinalizeParsedMesh(t->modelIndex,ec,rng.mn,rng.mx,bt->tid);
@@ -598,7 +595,7 @@ void MdlSwapWindowDisposeData(u16 m) {
     OS_Free(physTris[m],(size_t)modelTriangleCounts[m]*3*sizeof(u16)); physTris[m] = NULL;
     OS_Free(modelBVHNodes[m],(size_t)modelBVHNodeCounts[m]*sizeof(BvhNode)); modelBVHNodes[m] = NULL;
     OS_Free(modelBVHTriOrder[m],(size_t)modelBVHTriOrderCounts[m]*sizeof(u16)); modelBVHTriOrder[m] = NULL;
-    modelTriangles[m] = NULL; modelBVHNodeCounts[m] = 0; modelBVHTriOrderCounts[m] = 0; physVertCounts[m] = 0; modelVertexCounts[m] = 0; modelTriangleCounts[m] = 0; if (vPos) { vPos[m] = NULL; }
+    modelTriangles[m] = NULL; modelBVHNodeCounts[m] = 0; modelBVHTriOrderCounts[m] = 0; physVertCounts[m] = 0; modelVertexCounts[m] = 0; modelTriangleCounts[m] = 0; vPos[m] = NULL;
 }
 INLINE void MdlCvtHalf(half* dst, const float* verts, u32 vc) { for (u32 k = 0; k < vc; ++k) { __m256 v_in = (*(__m256_u const *)(&verts[k*8])); __m128i v_half = ((__m128i)__builtin_ia32_vcvtps2ph256((__v8sf)(__m256)v_in, (int)(0/*_MM_FROUND_TO_NEAREST_INT*/|0x8/*_MM_FROUND_NO_EXC*/))); _mm_storeu_si128((__m128i*)&dst[k*8], v_half); } }
 static u32 MdlBvhNodeBound(u32 triCount) { if (triCount <= 8) return 1; if (triCount <= 16) return 10; if (triCount <= 32) return 20; if (triCount <= 64) return 32; if (triCount <= 128) return 65; if (triCount <= 256) return 105; if (triCount <= 512) return 252; if (triCount <= 1024) return 337; if (triCount <= 4096) return 421; return 465; }
@@ -664,7 +661,7 @@ static void MdlLoadModelSet(MdlLoadSet* s) {
     for (u32 sub = lo; sub <= hi; ) {
         u32 subEnd = sub + 32u; if (subEnd > hi+1) subEnd = hi+1;
         void* wmarks[32]; for (u32 si=0; si<threadCnt; ++si) { wmarks[si] = OS_SubArenaMark(si); }
-        u32 wcnt = subEnd - sub; u32 chunk = (wcnt + threadCnt - 1) / threadCnt; if (!chunk) chunk = 1;
+        u32 wcnt = subEnd - sub; u32 chunk = (wcnt + threadCnt - 1) / threadCnt;
         for (int i=0;i<(i32)threadCnt;++i) { tasks[i] = (ModelParseTask){sub + (u32)i*chunk, ((u32)i+1)*chunk > wcnt ? subEnd : sub + ((u32)i+1)*chunk, raw, isGLBAnimSrc, isGLBStaticSrc, i}; pjobs[i] = (PoolJob){ModelParsingWorker,&tasks[i]}; }
         PoolRun(pjobs, threadCnt);
         if (s->mode == 2) {
@@ -693,7 +690,7 @@ static void MdlLoadModelSet(MdlLoadSet* s) {
             }
         } else {
             for (u32 m = sub; m < subEnd; ++m) {
-                if ((s->skipStamp && !s->skipStamp[m]) || m >= mdlsCnt || !modelVertexCounts[m]) continue;
+                if ((s->skipStamp && !s->skipStamp[m]) || !modelVertexCounts[m]) continue;
                 rtSrcVertCounts[m] = modelVertexCounts[m];
                 u32 vb = MdlVbBytesRaw((u16)m), ib = MdlIbBytesRaw((u16)m);
                 u32 vOfs = ((vrun + 255u) & ~255u), iOfs = ((irun + 255u) & ~255u);
@@ -716,7 +713,7 @@ static void MdlLoadModelSet(MdlLoadSet* s) {
         sub = subEnd;
     }
     if(poolThreadCnt) { poolJobCount=0; __atomic_store_n(&poolStop,1,__ATOMIC_RELEASE); __atomic_fetch_add(&poolGen,1,__ATOMIC_RELEASE); OS_FutexWakeAll(&poolGen); for(u32 i=0;i<poolThreadCnt;++i) OS_ThreadJoin(&poolThreads[i]); poolThreadCnt=0; }
-    for (u32 k=0;k<rawSz;++k) { if (opened && opened[k] && raw[k].data) { OS_Free((void*)raw[k].data, raw[k].size); } }
+    for (u32 k=0;k<rawSz;++k) { if (opened[k] && raw[k].data) { OS_Free((void*)raw[k].data, raw[k].size); } }
     OS_Free(arena_base, arena + 4096);
     glb_Tasks = NULL; poolSkipStamp = NULL;
 }

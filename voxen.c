@@ -18,7 +18,7 @@ typedef struct WSWin WSWin;    typedef struct WSCtx WSCtx;    typedef struct WSL
 static WSWin* window; static InstanceRTInfo rtPrevInfo[INSTANCE_CNT]; static ModelRTInfo rtModelInfo[MAX_MDLS];
 void ConsoleEmulator(i32),EditFieldKey(i32),CycleWeaponSlot(int),CloseFullmap(),UI_AutomapClick(bool,int),UpdateScreenSize(i32,i32),SaveConfig(),InputWindowFocus(i32),InputKey(char*,int,int),InputMouseClick(char*,int,int),InputCursorPos(double*,double*,double,double),InputMonitor(WSMon*,int,int),ComputeWindowPlacement(int,int*,int*),SaveGame(u8,const char*),LoadGame(u8),ApplyPlayerMovements(float),NewGame(),
      HwToggle(u8),MFD_ResetGeneral(),PSys_Render(float*,V3,V3,V3,V3,u32,float,float,float,float),MissionTimerInit(),AddHardwareToInventory(int,int),mp3_clear(),AddDoorPortal(u16,u16),MdlSwapWindowDisposeData(u16),LoadModels(),LoadTextures(),InitAudio(),Physics(float),UpdateAnims(),UpdateAudio(),AudioUpdateMix(),ParticlesUpdate(float),BioMonitorUpdate(),MenuGoBack(),DebugRAMActual(const char*),DebugRAMPeak(),BiomonitorBlitToUI(),LoadTextForLanguage(u8),
-     LoadLogTextForLanguage(u8),SaveGame(u8,const char*),LoadGame(u8),WeaponFireStartWeaponDip(float),ActualChangeAmmoType(),ReloadSecret(bool),Unload(bool),PlayLog(int),CheckForUnreadLogs(),UseTargets(u16,u16),UseCyberspaceItemByIndex(int),mp3_clear(),GiveEnergy(float,EnerTyp),GeneralInvRemove(int),UpdateSearchTether(),CloseSearch(),CompleteWeaponChange(),MinigameInit(),MinigameTick(),UI_ProcessNavigation();
+     LoadLogTextForLanguage(u8),WeaponFireStartWeaponDip(float),ActualChangeAmmoType(),ReloadSecret(bool),Unload(bool),PlayLog(int),CheckForUnreadLogs(),UseTargets(u16,u16),UseCyberspaceItemByIndex(int),GiveEnergy(float,EnerTyp),GeneralInvRemove(int),UpdateSearchTether(),CloseSearch(),CompleteWeaponChange(),MinigameInit(),MinigameTick(),UI_ProcessNavigation();
 bool PlayerInElevatorCell(),FindElevatorKeypadPos(u8,V3*),MdlIsWinMemberSet(u16,u8),InventoryHasAccessCard(AccCardType),ReadSavName(u8,char*,size_t),SearchTakeSlot(u8),UIInteractions();
 i32 s2i32(const char*),GeneralInvItem(i32);
 u16 GetItemFrobTexture(u16);
@@ -70,6 +70,7 @@ void DrawAngularVelocity(u16 i) {
     V3 axis = dir; V3 p1 = V3_Normalize(V3_Cross(axis,ref)); V3 p2 = V3_Cross(axis,p1), prev = V3Add(World.position[i], V3_ScaleByF(p1,rad)); /*Find two vectors perpendicular to angular axis*/ for (int j=1;j<=8;++j) { float a = j * step; float c = vcosf(a), s = vsinf(a); V3 cur = V3Add(World.position[i],V3Add(V3_ScaleByF(p1,c * rad),V3_ScaleByF(p2,s * rad))); DrawLine(prev,cur,purple); prev = cur; }
 }
 // WinSys Windowing and Input System interfacing with the OS.
+static const int gl43Attribs[] = {0x2091,4,0x2092,3,0x9126,1,0,0};
 #if defined(_WIN32)
     int __cdecl wcscmp(const u16*,const u16*); u16* wcscpy(u16*,const u16*);
     typedef struct { i32 x,y; } POINT;    typedef struct { i32 l,t,r,b; } RECT;    typedef struct { u32 s,maj,min; u8 _p[264]; u16 sp; u8 _p2[6]; } OSVERSIONINFOEXW;    typedef struct _devicemodeW { u16 a[34]; u16 dmSize,b; u32 c; POINT dmPosition; u8 d[18]; u16 e[33]; u32 f,dmPelsWidth,dmPelsHeight,g,dmDisplayFrequency; u8 h[32]; } DEVMODEW,*LPDEVMODEW;
@@ -211,8 +212,7 @@ void DrawAngularVelocity(u16 i) {
         }
         const FBC* closest = ChooseFBConfig(usableConfigs,usableCount); if (!closest) { OS_Free(usableConfigs,nativeCount * sizeof(FBC)); DualLogError("No usable WGL framebuffer config\n"); OS_Exit(1); }
         pixelFormat = (int)closest->handle; OS_Free(usableConfigs,nativeCount * sizeof(FBC)); DescribePixelFormat(w->context.wgl.dc,pixelFormat,sizeof(pfd2),&pfd2); SetPixelFormat(w->context.wgl.dc,pixelFormat,&pfd2);
-        int attribs[40], index=0; attribs[index++] = 0x2091; attribs[index++] = 4; attribs[index++] = 0x2092; attribs[index++] = 3; attribs[index++] = 0x9126; attribs[index++] = 1; attribs[index++] = 0; attribs[index++] = 0;
-        w->context.wgl.handle = CCAARB(w->context.wgl.dc,NULL,attribs); w->context.makeCurrent=makeContextCurrentWGL; w->context.swapBuffers=swapBuffersWGL; w->context.swapInterval=swapIntervalWGL; w->context.getProcAddress=getProcAddressWGL;
+        w->context.wgl.handle = CCAARB(w->context.wgl.dc,NULL,gl43Attribs); w->context.makeCurrent=makeContextCurrentWGL; w->context.swapBuffers=swapBuffersWGL; w->context.swapInterval=swapIntervalWGL; w->context.getProcAddress=getProcAddressWGL;
         if (!w->context.wgl.handle) { DualLogError("Failed to create an OpenGL 4.3 core context - GPU driver must support OpenGL 4.3 or newer\n"); OS_Exit(1); }
         return w;
     }
@@ -347,8 +347,7 @@ void DrawAngularVelocity(u16 i) {
         WinSys.x11.xlib.ChangeProperty(WinSys.x11.display,w->x11.handle,WinSys.x11.NWM_NAME,WinSys.x11.UTF8_STRING,8,0,(u8*)GAME_TITLE,sizeof(GAME_TITLE) - 1); 
         GetWindowPos(w,&w->x11.xpos,&w->x11.ypos); GetWindowSize(w,&w->x11.width,&w->x11.height);
         WinSys.x11.xlib.MapWindow(WinSys.x11.display,w->x11.handle);
-        int attribs[40], index=0; attribs[index++] = 0x2091; attribs[index++] = 4; attribs[index++] = 0x2092; attribs[index++] = 3; attribs[index++] = 0x9126; attribs[index++] = 1; attribs[index++] = 0; attribs[index++] = 0;
-        w->context.glx.handle = WinSys.glx.CreateContextAttribsARB(WinSys.x11.display,native,NULL,1,attribs); w->context.glx.window = WinSys.glx.CreateWindow(WinSys.x11.display,native,w->x11.handle,NULL); w->context.makeCurrent = makeContextCurrentGLX; w->context.swapBuffers = swapBuffersGLX; w->context.swapInterval = swapIntervalGLX; w->context.getProcAddress = getProcAddressGLX;
+        w->context.glx.handle = WinSys.glx.CreateContextAttribsARB(WinSys.x11.display,native,NULL,1,gl43Attribs); w->context.glx.window = WinSys.glx.CreateWindow(WinSys.x11.display,native,w->x11.handle,NULL); w->context.makeCurrent = makeContextCurrentGLX; w->context.swapBuffers = swapBuffersGLX; w->context.swapInterval = swapIntervalGLX; w->context.getProcAddress = getProcAddressGLX;
         if (!w->context.glx.handle) { DualLogError("Failed to create an OpenGL 4.3 core context via GLX - GPU driver must support OpenGL 4.3 or newer\n"); OS_Exit(1); } /*Compat: attribs request 4.3 core, so NULL means the driver cannot provide it*/
         if (WinSys.x11.NET_ACTIVE_WINDOW) sendEventToWM(w,WinSys.x11.NET_ACTIVE_WINDOW,1,0,0,0,0); else { XWindowAttributes attr; if (WinSys.x11.xlib.GetWindowAttributes(WinSys.x11.display,w->x11.handle,&attr) && attr.map_state==2) { WinSys.x11.xlib.RaiseWindow(WinSys.x11.display,w->x11.handle); WinSys.x11.xlib.SetInputFocus(WinSys.x11.display,w->x11.handle,2,0L); } }
         return w;
@@ -455,8 +454,7 @@ static void KeycodeKeypress(int k) { SystemUI* s=&World.Sys_UI; if (!s->keycodeV
     if (k>=0&&k<=9) {
         if (World.Sys_UI.keycodeOnes < 0) { World.Sys_UI.keycodeOnes = (i8)k; World.Sys_UI.keycodeEntry = World.Sys_UI.keycodeOnes; }
         else if (World.Sys_UI.keycodeTens < 0) { World.Sys_UI.keycodeTens = World.Sys_UI.keycodeOnes; World.Sys_UI.keycodeOnes = (i8)k; World.Sys_UI.keycodeEntry = World.Sys_UI.keycodeOnes + World.Sys_UI.keycodeTens*10; }
-        else if (World.Sys_UI.keycodeHuns < 0) { World.Sys_UI.keycodeHuns = World.Sys_UI.keycodeTens; World.Sys_UI.keycodeTens = World.Sys_UI.keycodeOnes; World.Sys_UI.keycodeOnes = (i8)k; World.Sys_UI.keycodeEntry = World.Sys_UI.keycodeOnes + World.Sys_UI.keycodeTens*10 + World.Sys_UI.keycodeHuns*100; }
-        else { World.Sys_UI.keycodeHuns = World.Sys_UI.keycodeTens; World.Sys_UI.keycodeTens = World.Sys_UI.keycodeOnes; World.Sys_UI.keycodeOnes=(i8)k; World.Sys_UI.keycodeEntry = World.Sys_UI.keycodeOnes + World.Sys_UI.keycodeTens*10 + World.Sys_UI.keycodeHuns*100; }
+        else { World.Sys_UI.keycodeHuns = World.Sys_UI.keycodeTens; World.Sys_UI.keycodeTens = World.Sys_UI.keycodeOnes; World.Sys_UI.keycodeOnes = (i8)k; World.Sys_UI.keycodeEntry = World.Sys_UI.keycodeOnes + World.Sys_UI.keycodeTens*10 + World.Sys_UI.keycodeHuns*100; }
     }
     else if (k==10) { if (s->keycodeHuns>=0) { s->keycodeOnes=s->keycodeTens; s->keycodeTens=s->keycodeHuns; s->keycodeHuns=-1; s->keycodeEntry=s->keycodeOnes+s->keycodeTens*10; return; } else if (s->keycodeTens>=0) { s->keycodeOnes=s->keycodeTens; s->keycodeTens=-1; s->keycodeEntry=s->keycodeOnes; return; } else if (s->keycodeOnes>=0) { s->keycodeOnes=-1; s->keycodeEntry=-1; return; } else return;/*empty backspace leaves the preloaded easy-difficulty value intact*/ }
     else if (k==11) { s->keycodeHuns=s->keycodeTens=s->keycodeOnes=-1; s->keycodeEntry=-1; }
@@ -511,7 +509,7 @@ void InputProcessing() {
         if (Sys_Input.keyStates[KEY_F6].pressed && (get_time() - World.justSavedTimeStamp) > 0.2f) { Sys_Input.keyStates[KEY_F6].pressed = false; if (!World.menuActive) { bool wasPaused=World.paused; World.paused=false; SaveGame(7,"quicksave"); if (wasPaused) World.paused=true; } return; }
         if (Sys_Input.keyStates[KEY_F9].pressed && (get_time() - World.justSavedTimeStamp) > 0.2f) { Sys_Input.keyStates[KEY_F9].pressed = false; LoadGame(7); return; }
         if (GetKeyPressed(41)/*Console`~*/ && !rebindCaptureActive) ToggleConsole();
-        if (GetKeyPressed(25)/*Menu*/) { if (!World.menuActive && !editFieldEditing) { World.paused = !World.paused; return; } else if (!rebindCaptureActive && ((curMenuPg != MPG_INTRO && curMenuPg != MPG_CREDS && curMenuPg != MPG_DEATH) ? true : vidMenuKeyArmed)) { MenuGoBack(); return; } }
+        if (GetKeyPressed(25)/*Menu*/) { if (!World.menuActive && !editFieldEditing) { World.paused = !World.paused; return; } else if (!rebindCaptureActive && ((curMenuPg != MPG_INTRO && curMenuPg != MPG_CREDS && curMenuPg != MPG_DEATH) || vidMenuKeyArmed)) { MenuGoBack(); return; } }
         if (World.paused || World.menuActive || Cheats.consoleActive || World.invP1.ressurectingFinished > World.pauseRelativeTime) return; // Pause/Menu barrier <<<<<<<
         if (Sys_Input.keyStates[KEY_1].pressed) { debugWepOffset.x += 0.05f; } else if (Sys_Input.keyStates[KEY_2].pressed) { debugWepOffset.x -= 0.05f; } // Debug weapon offset adjustment hooks TEMP TODO DELETE ME ONCE PIPE AND RAPIER OFFSETS ARE FIXED!!
         if (Sys_Input.keyStates[KEY_3].pressed) { debugWepOffset.y += 0.05f; } else if (Sys_Input.keyStates[KEY_4].pressed) { debugWepOffset.y -= 0.05f; }
@@ -1489,11 +1487,7 @@ static __attribute__((hot)) void Render(bool camView, u8 camViewIdx) {
     if (wvi > 0 && wvi < INSTANCE_CNT) {
         int wep16 = Get16WeaponIndexFromConstIndex(World.instances[wvi].index);
         if (wep16 >= 0 && wep16 < 16 && World.instances[wvi].modelIndex < MAX_MDLS) { // Offset in player-local space (right,down,forward), rotated into world by the player view; reload/swap dip added on Y.  Pivot = player position, weapon stays locked to view.
-            V3 weaponViewOffset=vWepOfs[wep16];
-            weaponViewOffset.y += wfx.reloadContainerPos.y;
-            weaponViewOffset = V3Add(weaponViewOffset, debugWepOffset);
-            World.position[wvi] = V3Add(World.position[PLAYER1], quat_rot_v3(World.rotation[PLAYER1], weaponViewOffset));
-            World.rotation[wvi] = quat_multiply(World.rotation[PLAYER1], vWepRot[wep16]); // view orientation + per-model correction
+            UpdateWeaponViewModel();
             u16 curN = U16_MAX, curT = U16_MAX, curG = U16_MAX, curS = U16_MAX, curM = U16_MAX; float curV = -1.0f;
             DrawEntity(&World.instances[wvi], wvi, World.instances[wvi].index, World.instances[wvi].texIndex, &curN, &curT, &curG, &curS, &curM, &curV, false);
         }
@@ -1689,7 +1683,7 @@ __attribute__((cold)) void NewGame() { // Reset World States
     for (u16 i=INSTS_1ST_IDX;i<World.instCount;++i) { if (IdxIsPortalBlockingDoor(World.instances[i].index)) { AddDoorPortal(World.instances[i].index,i); } }
     double newGameCvxStart = get_timed();
     World.invP1.curCrouchRatio = 1.0f;
-    for (u32 m=0; m<mdlsCnt; ++m) { if (mdlPersistentSet[m]) continue; if (World.curLev < MAX_LEVELS && MdlIsWinMemberSet((u16)m,World.curLev)) continue; if (physPos[m] || modelTriangles[m] || modelVertexCounts[m]) { MdlSwapWindowDisposeData((u16)m); } }
+    for (u32 m=0; m<mdlsCnt; ++m) { if (mdlPersistentSet[m]) continue; if (MdlIsWinMemberSet((u16)m,World.curLev)) continue; if (physPos[m] || modelTriangles[m] || modelVertexCounts[m]) { MdlSwapWindowDisposeData((u16)m); } }
     World.lev1SecCode = World.lev2SecCode = World.lev3SecCode = World.lev4SecCode = World.lev5SecCode = World.lev6SecCode = -1; World.missionBits = 0;
     mset(World.questNotesActive,0,sizeof(World.questNotesActive)); mset(World.questNotesChecked,0,sizeof(World.questNotesChecked)); if (World.diffMis) World.questNotesActive[6] = true;
     AutomapNewGame();
@@ -1718,10 +1712,10 @@ void EnsureReflectionResources() {
         if (!modelVBO || !mdlsCnt) { return; }
         double startTime = get_timed();
         RenderLoading("Loading raytracing data...");
-        u32 nodeWords = rtCapNodeWords, triWords = rtCapTriWords; u32 triSec = (nodeWords + 3u) & ~3u; rtTriSec = triSec; u32 totalWords = triSec + ((triWords + 3u) & ~3u); size_t geomBytes = (size_t)totalWords * sizeof(u32); u32 nodeOff = 0, triOff = 0, orderAcc = 0;
+        u32 triSec = (rtCapNodeWords + 3u) & ~3u; rtTriSec = triSec; u32 totalWords = triSec + ((rtCapTriWords + 3u) & ~3u); size_t geomBytes = (size_t)totalWords * sizeof(u32); u32 nodeOff = 0, triOff = 0;
         for (u32 m=0; m<mdlsCnt; ++m) {
             if (!mdlPersistentSet[m] || !BvhHasBVH((u16)m) || mdlVboOfs[m] == 0xFFFFFFFFu) { rtModelInfo[m].nodeBase = 0xFFFFFFFFu; rtModelInfo[m].triBase = rtModelInfo[m].vtxBase = rtModelInfo[m].uvBase = 0; rtModelInfo[m].orderBase = 0; continue; }
-            rtModelInfo[m].orderBase = (orderAcc + 1u) & ~1u; orderAcc = rtModelInfo[m].orderBase + modelBVHTriOrderCounts[m]; rtModelInfo[m].nodeBase = nodeOff * 4u; rtModelInfo[m].triBase = triSec + triOff * 2u; rtModelInfo[m].vtxBase = mdlVboOfs[m] / VRT_ATT_SZ; rtModelInfo[m].uvBase = 0; nodeOff += modelBVHNodeCounts[m]; triOff += modelBVHTriOrderCounts[m];
+            rtModelInfo[m].nodeBase = nodeOff * 4u; rtModelInfo[m].triBase = triSec + triOff * 2u; rtModelInfo[m].vtxBase = mdlVboOfs[m] / VRT_ATT_SZ; rtModelInfo[m].uvBase = 0; nodeOff += modelBVHNodeCounts[m]; triOff += modelBVHTriOrderCounts[m];
         }
         rtGeomID = MakeSSBO(&rtGeomID, 16, geomBytes, NULL, GL_STATIC_DRAW);
         u32* nodes = (u32*)glMapBufferRange(GL_SSBO,0,(size_t)rtPersistNodeWords * sizeof(u32),0x2/*GL_MAP_WRITE_BIT*/|0x4/*GL_MAP_INVALIDATE_RANGE_BIT*/);
@@ -1742,7 +1736,7 @@ void EnsureReflectionResources() {
 }
 void RtSwapPatchModels() {
     if (!rtAccelBuilt) return;
-    u8 lev = mdlSwapLev; static u16 rtPatchList[MAX_MDLS]; static u16 rtPatchStamp[MAX_MDLS]; u32 patchCnt = 0; if (lev < MAX_LEVELS) { u32 cnt = 0; for (u32 m=0; m<mdlsCnt; ++m) { if (!(MdlIsWinMemberSet((u16)m,lev) && m < mdlsCnt && modelVertexCounts[m] && rtSrcVertCounts[m])) continue; if (cnt < MAX_MDLS) rtPatchList[cnt] = (u16)m; ++cnt; } patchCnt = cnt; }
+    u8 lev = mdlSwapLev; static u16 rtPatchList[MAX_MDLS]; static u16 rtPatchStamp[MAX_MDLS]; u32 patchCnt = 0; if (lev < MAX_LEVELS) { u32 cnt = 0; for (u32 m=0; m<mdlsCnt; ++m) { if (!(MdlIsWinMemberSet((u16)m,lev) && modelVertexCounts[m] && rtSrcVertCounts[m])) continue; if (cnt < MAX_MDLS) rtPatchList[cnt] = (u16)m; ++cnt; } patchCnt = cnt; }
     mset(rtPatchStamp, 0, (size_t)mdlsCnt * sizeof(u16));
     for (u32 k=0;k<patchCnt;++k) { rtPatchStamp[rtPatchList[k]] = 1; }
     u32 nodeOff = rtPersistNodeWords / 16u, triOff = rtPersistTriWords / 2u, orderAcc = rtPersistOrderU16;

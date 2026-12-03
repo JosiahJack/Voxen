@@ -39,16 +39,15 @@ void AddDoorPortal(u16 entIdx, u16 parent) {
     float obj_x=World.position[parent].x, obj_z=World.position[parent].z; u16 cellCurrent=(PosGetCellCoordZ(obj_z)*WORLDX) + PosGetCellCoordX(obj_x), cellIndexUp=PosGetCellCoordZ(obj_z + nudgeAmount), cellIndexDn=PosGetCellCoordZ(obj_z - nudgeAmount), cellIndexRight=PosGetCellCoordX(obj_x + nudgeAmount), cellIndexLeft=PosGetCellCoordX(obj_x - nudgeAmount);
     u16 cellN_idx = PosGetCellCoords(obj_x,obj_z + nudgeAmount), cellS_idx = PosGetCellCoords(obj_x,obj_z - nudgeAmount), cellE_idx = PosGetCellCoords(obj_x + nudgeAmount,obj_z), cellW_idx = PosGetCellCoords(obj_x - nudgeAmount,obj_z);
     bool isNS = (cellN_idx != cellCurrent || cellS_idx != cellCurrent);
+    PortalCell cellA, cellB;
     if (isNS) { // Portal is a North     /\
                 //             South pair\/
-        PortalCell cellN = (PortalCell){PosGetCellCoordX(obj_x), (cellN_idx != cellCurrent) ? cellIndexUp : PosGetCellCoordZ(obj_z)}; // Ensure that cellA is always the north cell of the pair
-        PortalCell cellS = (PortalCell){                cellN.x, (cellS_idx != cellCurrent) ? cellIndexDn : PosGetCellCoordZ(obj_z)};
-        activePortals[World.numActivePortals] = (Portal){ .cellA=cellN, .cellB=cellS, .portalNS=true, .open=isOpen, .dirty=true, .lev=World.curLev, .owner=parent };
+        cellA = (PortalCell){PosGetCellCoordX(obj_x), (cellN_idx != cellCurrent) ? cellIndexUp : PosGetCellCoordZ(obj_z)}; // Ensure that cellA is always the north cell of the pair
+        cellB = (PortalCell){                cellA.x, (cellS_idx != cellCurrent) ? cellIndexDn : PosGetCellCoordZ(obj_z)};
     } else { // Portal is an East<>West pair
-        PortalCell cellE = (PortalCell){(cellE_idx != cellCurrent) ? cellIndexRight : PosGetCellCoordX(obj_x), PosGetCellCoordZ(obj_z)}; // Ensure that cellA is always the east cell of the pair
-        PortalCell cellW = (PortalCell){(cellW_idx != cellCurrent) ?  cellIndexLeft : PosGetCellCoordX(obj_x), cellE.z};
-        activePortals[World.numActivePortals] = (Portal){ .cellA=cellE, .cellB=cellW, .portalNS=false, .open=isOpen, .dirty=true, .lev=World.curLev, .owner=parent };
-    } World.numActivePortals++;
+        cellA = (PortalCell){(cellE_idx != cellCurrent) ? cellIndexRight : PosGetCellCoordX(obj_x), PosGetCellCoordZ(obj_z)}; // Ensure that cellA is always the east cell of the pair
+        cellB = (PortalCell){(cellW_idx != cellCurrent) ?  cellIndexLeft : PosGetCellCoordX(obj_x), cellA.z};
+    } activePortals[World.numActivePortals] = (Portal){ .cellA=cellA, .cellB=cellB, .portalNS=isNS, .open=isOpen, .dirty=true, .lev=World.curLev, .owner=parent }; World.numActivePortals++;
 }
 bool ToggleDoorPortal(u32 p, u16 dr, u16 closedMdx) { if (p >= World.numActivePortals || activePortals[p].owner != dr) return false; Portal* prt=&activePortals[p]; bool open=World.instances[dr].modelIndex!=closedMdx; if (prt->open==open) return false; prt->open=open; prt->dirty=true; return true; }
 void ForceDoorPortalOpen(u16 p) { if (p >= World.numActivePortals) {return;} activePortals[p].open = true; activePortals[p].dirty = true; } // Used at load for doors that start open/ajar. Bounds-checked so non-portal doors (portalIndex==0 default) can't corrupt portal 0.
@@ -60,9 +59,8 @@ i32 CastRayCellCheck(u16 x, u16 z, u16 lastX, u16 lastZ, u32* cs) {
             else if (dx == 0) { /*Pure vertical*/ if (((dz > 0)  && (cell & CELL_CLOSEDNORTH)) || ((dz < 0)  && (cell & CELL_CLOSEDSOUTH))) return -1; }
             else { /*Diagonal — check cell + two axis-adjacent neighbors*/
                 u32 cf_ew = (dx > 0) ? CELL_CLOSEDEAST  : CELL_CLOSEDWEST, cf_ns = (dz > 0) ? CELL_CLOSEDNORTH : CELL_CLOSEDSOUTH; /*Which closed-edge flags to test depends on direction quadrant*/ bool c_ew = (cell & cf_ew) != 0, c_ns = (cell & cf_ns) != 0, n_ew = false, n_ns = false;
-                u32 nf_ew = (dx > 0) ? CELL_CLOSEDEAST  : CELL_CLOSEDWEST, nf_ns = (dz > 0) ? CELL_CLOSEDNORTH : CELL_CLOSEDSOUTH; /*Neighbor sees the opposite face, same face on neighbor in NS direction same face on neighbor in EW direction*/
-                u16 ni_ns_coord_x = lastX, ni_ns_coord_z = lastZ + dz; if (XZPairInBounds(ni_ns_coord_x,ni_ns_coord_z)) { u32 nsN = cs[ni_ns_coord_z * WORLDX + ni_ns_coord_x]; n_ew = (nsN & nf_ew) != 0 && (nsN & CELL_OPEN); }
-                u16 ni_ew_coord_x = lastX + dx, ni_ew_coord_z = lastZ; if (XZPairInBounds(ni_ew_coord_x,ni_ew_coord_z)) { u32 ewN = cs[ni_ew_coord_z * WORLDX + ni_ew_coord_x]; n_ns = (ewN & nf_ns) != 0 && (ewN & CELL_OPEN); }
+                if (XZPairInBounds(lastX,lastZ + dz)) { u32 nsN = cs[(lastZ + dz) * WORLDX + lastX]; n_ew = (nsN & cf_ew) != 0 && (nsN & CELL_OPEN); }
+                if (XZPairInBounds(lastX + dx,lastZ)) { u32 ewN = cs[lastZ * WORLDX + lastX + dx]; n_ns = (ewN & cf_ns) != 0 && (ewN & CELL_OPEN); }
                 if ((c_ns || n_ew) && (c_ew || n_ns)) return -1;
             }
         }
@@ -80,8 +78,8 @@ i32 CastStraight(u16 px, u16 pz, i32 sign, bool isX, u32* cs) {
 void CastRay(i32 x0, i32 z0, i32 x1, i32 z1, u32* cs) {
     i32 dx=vabs(x1 - x0), dz=vabs(z1 - z0); i32 sx = (x0 < x1) ? 1 : -1, sz = (z0 < z1) ? 1 : -1; i32 x=x0, z=z0; i32 lastX=x, lastZ=z; i32 err=dx - dz; i32 iter=dx > dz ? dx : dz; while(iter >= 0){if(!XZPairInBounds(x,z) || !XZPairInBounds(lastX,lastZ)){--iter; continue;} if(CastRayCellCheck(x,z,lastX,lastZ,cs) == -1){return;} lastX=x; lastZ=z; i32 e2=2*err; if(e2 > -dz){err-=dz; x+=sx;} if(e2 < dx){err+=dx; z+=sz;} --iter;}
 }
-void CircleFanRays(i32 x0, i32 z0, u32* cs) { if (!XZPairInBounds(x0,z0)) {return;} if (!(cs[(z0 * WORLDX) + x0] & CELL_VISIBLE)) {return;} i32 x,z,max=WORLDX,min=0; for (x=min;x<max;x++) {CastRay(x0,z0,x,min,cs);} for (x=min;x<max;x++) {CastRay(x0,z0,x,max,cs);} for (z=min;z<max;z++) {CastRay(x0,z0,min,z,cs);} for (z=min;z<max;z++) {CastRay(x0,z0,max,z,cs);} } // Cast fan out to every cell around map perimeter.
-static void MarchAxis(i32 st, i32 end, i32 step, i32 ox, i32 oz, i32 sign, bool isX, u32* cs){for(i32 m=st;step>0 ? m < end : m>=end;m+=step){i32 x=isX ? m : ox,z=isX ? oz : m; if(XZPairInBounds(x,z) && (cs[(z * WORLDX) + x] & CELL_VISIBLE))m=CastStraight(isX ? m : ox,isX ? oz : m,sign,isX,cs);}}
+void CircleFanRays(i32 x0, i32 z0, u32* cs) { if (!XZPairInBounds(x0,z0)) {return;} if (!(cs[(z0 * WORLDX) + x0] & CELL_VISIBLE)) {return;} i32 x,z,max=WORLDX,min=0; for (x=min;x<max;x++) {CastRay(x0,z0,x,min,cs); CastRay(x0,z0,x,max,cs);} for (z=min;z<max;z++) {CastRay(x0,z0,min,z,cs); CastRay(x0,z0,max,z,cs);} } // Cast fan out to every cell around map perimeter.
+static void MarchAxis(i32 st, i32 end, i32 step, i32 ox, i32 oz, i32 sign, bool isX, u32* cs){for(i32 m=st;step>0 ? m < end : m>=end;m+=step){i32 x=isX ? m : ox,z=isX ? oz : m; if(XZPairInBounds(x,z) && (cs[(z * WORLDX) + x] & CELL_VISIBLE))m=CastStraight(x,z,sign,isX,cs);}}
 void DetermineVisibleCells(i32 startX, i32 startZ, u32* cs) {
     if (!XZPairInBounds(startX,startZ)) { return; }
     for (i32 x=0;x<WORLDX;x++) { for (i32 z=0;z<WORLDZ;z++) { i32 subCellIdx = (z * WORLDX) + x; cs[subCellIdx] &= ~CELL_VISIBLE; } /*Clear all to not visible.*/ }
@@ -115,15 +113,14 @@ void PortalCulling() { // Called just once at end of animation loop for the fram
     if (cullVisibilityValid && previousCell==cell && previousLevel==World.curLev && !dirty) return;
     cullVisibilityValid=true; previousCell=cell; previousLevel=World.curLev;
     bool previousLightVisible[LIGHT_CNT]; mset(previousLightVisible,false,LIGHT_CNT * sizeof(bool));
-    for (u16 i=0;i<World.loadedLights;++i) { i32 lcell = PosGetCellCoords(World.lights[i].pos.x, World.lights[i].pos.z); if (lcell >= 0 && lcell < ARRSIZE && (gridCellStates[lcell] & CELL_VISIBLE)) {previousLightVisible[i]=true;} }
+    for (u16 i=0;i<World.loadedLights;++i) { i32 lcell = PosGetCellCoords(World.lights[i].pos.x, World.lights[i].pos.z); if ((gridCellStates[lcell] & CELL_VISIBLE)) {previousLightVisible[i]=true;} }
     for (u32 portalIdx=0;portalIdx<World.numActivePortals;++portalIdx) {
         Portal* prt = &activePortals[portalIdx]; if (!prt->dirty || prt->lev != World.curLev) continue;
         prt->dirty = false; u16 cellIdxA = (prt->cellA.z * WORLDX) + prt->cellA.x; u16 cellIdxB = (prt->cellB.z * WORLDX) + prt->cellB.x; // Guaranteed order at level load.  A = N or E, B = S or W
-        if (prt->open) { if (prt->portalNS) { gridCellStates[cellIdxA] &= ~(CELL_CLOSEDSOUTH); gridCellStates[cellIdxB] &= ~(CELL_CLOSEDNORTH); } else { gridCellStates[cellIdxA] &= ~(CELL_CLOSEDWEST);  gridCellStates[cellIdxB] &= ~(CELL_CLOSEDEAST); } }
-        else { if (prt->portalNS) { gridCellStates[cellIdxA] |= CELL_CLOSEDSOUTH; gridCellStates[cellIdxB] |= CELL_CLOSEDNORTH; } else { gridCellStates[cellIdxA] |= CELL_CLOSEDWEST;  gridCellStates[cellIdxB] |= CELL_CLOSEDEAST; } }
+        u32 aEdge = prt->portalNS ? CELL_CLOSEDSOUTH : CELL_CLOSEDWEST, bEdge = prt->portalNS ? CELL_CLOSEDNORTH : CELL_CLOSEDEAST; if (prt->open) { gridCellStates[cellIdxA] &= ~aEdge; gridCellStates[cellIdxB] &= ~bEdge; } else { gridCellStates[cellIdxA] |= aEdge; gridCellStates[cellIdxB] |= bEdge; }
     }
     DetermineVisibleCells(PosGetCellCoordX(World.position[PLAYER1].x),PosGetCellCoordZ(World.position[PLAYER1].z),gridCellStates); // Recompute full PVS with new closed edges for all portal states.  So much for the precomputed set.
-    for (u16 i=0;i<World.loadedLights;++i) { i32 lcell=PosGetCellCoords(World.lights[i].pos.x, World.lights[i].pos.z); if (lcell >= 0 && lcell < ARRSIZE && !previousLightVisible[i] && (gridCellStates[lcell] & CELL_VISIBLE)) {flag_set(&World.lights[i].lflags,LDIRTY,true);} }
+    for (u16 i=0;i<World.loadedLights;++i) { i32 lcell=PosGetCellCoords(World.lights[i].pos.x, World.lights[i].pos.z); if (!previousLightVisible[i] && (gridCellStates[lcell] & CELL_VISIBLE)) {flag_set(&World.lights[i].lflags,LDIRTY,true);} }
     glBindBuffer(GL_SSBO,cellVisibleDataID); glBufferSubData(GL_SSBO,0,ARRSIZE * sizeof(u32), gridCellStates);
 }
 void CullCore() {
@@ -140,11 +137,12 @@ static void ApplyOpenPortalEdges() {
 static void MarkSkyVisibleChunks() { for (u16 i = INSTS_1ST_IDX; i < World.instCount; ++i) { if (World.instances[i].index != 93/*chunk_grove1_1, the grove ceiling grate window*/) {continue;} u32 cell = (u32)PosGetCellCoords(World.position[i].x, World.position[i].z); gridCellStates[cell] |= CELL_SEES_SKYBOX|CELL_SEES_SUN; } }
 INLINE void BakeRowFromStates(u32* row, const u32* cs) { for (u32 w=0; w<(ARRSIZE>>5); ++w) { const u32* s = cs + (w<<5); u32 acc = 0; for (u32 b=0;b<32;++b) acc |= (s[b] & 1u) << b; row[w] = acc; } }
 typedef struct { u32 workerIdx, workerCnt; u32* cs; } CullBakeJob;
+static void CullBakeLev10Fixup(u32 cell) { /*HacK! Fix up problem cells at odd angles.*/ i32 x = (i32)(cell % WORLDX), z = (i32)(cell / WORLDX); if ((x == 15 || x == 16) && z == 23) set_cull_bit(precomputedVisibleCellsFromHere,(size_t)(cell * ARRSIZE) + ((11 * WORLDX) + 12),true); }
 static void* CullBakeWorker(void* arg) {
     CullBakeJob* j = (CullBakeJob*)arg;
     const bool lev10 = (World.curLev == 10);
     for (u32 cell=j->workerIdx;cell<(u32)ARRSIZE;cell+=j->workerCnt) {
-        DetermineVisibleCells((i32)(cell % WORLDX),(i32)(cell / WORLDX),j->cs); BakeRowFromStates(precomputedVisibleCellsFromHere + (size_t)cell * (ARRSIZE>>5),j->cs); if (lev10) { /*HacK! Fix up problem cells at odd angles.*/ i32 x = (i32)(cell % WORLDX), z = (i32)(cell / WORLDX); if ((x == 15 || x == 16) && z == 23) { size_t flat = (size_t)(cell * ARRSIZE) + ((11 * WORLDX) + 12); set_cull_bit(precomputedVisibleCellsFromHere,flat,true); } }
+        DetermineVisibleCells((i32)(cell % WORLDX),(i32)(cell / WORLDX),j->cs); BakeRowFromStates(precomputedVisibleCellsFromHere + (size_t)cell * (ARRSIZE>>5),j->cs); if (lev10) CullBakeLev10Fixup(cell);
     } return NULL;
 }
 void CullInit() {
@@ -168,9 +166,10 @@ void CullInit() {
         BakeRowFromStates(precomputedVisibleCellsFromHere + (size_t)(ARRSIZE-1) * (ARRSIZE>>5), gridCellStates);
         OS_Free(scratch, (size_t)workerCnt * ARRSIZE * sizeof(u32));
     } else {
+        const bool lev10 = (World.curLev == 10);
         for (i32 z=0;z<WORLDZ;z++) {
             for (i32 x=0;x<WORLDX;x++) {
-                DetermineVisibleCells(x,z,gridCellStates); i32 cell = (z * WORLDX) + x; BakeRowFromStates(precomputedVisibleCellsFromHere + (size_t)cell * (ARRSIZE>>5), gridCellStates); if (World.curLev == 10) { /*HacK! Fix up problem cells at odd angles.*/ if ((x == 15 || x == 16) && z == 23) { size_t flat = (size_t)(cell * ARRSIZE) + ((11 * WORLDX) + 12); set_cull_bit(precomputedVisibleCellsFromHere,flat,true); } }
+                DetermineVisibleCells(x,z,gridCellStates); i32 cell = (z * WORLDX) + x; BakeRowFromStates(precomputedVisibleCellsFromHere + (size_t)cell * (ARRSIZE>>5), gridCellStates); if (lev10) CullBakeLev10Fixup((u32)cell);
             }
         }
     }

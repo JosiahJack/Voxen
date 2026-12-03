@@ -66,7 +66,7 @@ void InitNPC(u16 i) {
     if (npcID == 20 && !World.instances[i].textureAnimating) { TextureSequenceStart(i, 47); }
     if ((World.instances[i].entflags & EF_WANDERING) && !(World.instances[i].entflags & EF_ASLEEP) && (random_range(0.0f,1.0f) < 0.5f)) { World.instances[i].currentState = AIState_Walk; } else { flag_set(&World.instances[i].entflags,EF_WANDERING, false); }
     World.instances[i].clip = World.instances[i].currentState; World.instances[i].frame = mdlAnimClips[World.instances[i].animationNum][World.instances[i].currentState].frameStart; /*Only A_DYING index that doesn't match the AIState_Dying, only dead, idle, walk are the 3 at init.*/
-    if (npcCountInWorldPerType[npcID] < U16_MAX) npcCountInWorldPerType[npcID]++; World.instances[i].npcNumber = npcCountInWorldPerType[npcID]; if (npcTable[npcID].type == NPCType_Cyber) { if (World.instances[i].cyberHealth <= 0.0f) { World.instances[i].cyberHealth = npcTable[npcID].healthCyb; } } else if (World.instances[i].health <= 0.0f) { World.instances[i].health = npcTable[npcID].health; }
+    npcCountInWorldPerType[npcID]++; World.instances[i].npcNumber = npcCountInWorldPerType[npcID]; if (npcTable[npcID].type == NPCType_Cyber) { if (World.instances[i].cyberHealth <= 0.0f) { World.instances[i].cyberHealth = npcTable[npcID].healthCyb; } } else if (World.instances[i].health <= 0.0f) { World.instances[i].health = npcTable[npcID].health; }
     if (npcTable[npcID].type == NPCType_Cyber) AICyberBodyFxSpawn(i);
 }
 float Tranquilize(u16 i, float amount, bool energy) { const NPCTable* npc = &npcTable[World.instances[i].index - 419]; if(npc->type == NPCType_Robot && !energy){return 0.0f;} float tranqSecs = (amount < 3.0f) ? npc->timeForTranq : amount; World.instances[i].tranquilizeFinished = vmax(World.pauseRelativeTime + tranqSecs, World.instances[i].tranquilizeFinished + tranqSecs); return tranqSecs; }
@@ -137,7 +137,7 @@ bool AICheckIfEnemyInSight(u16 idx) {
     if (hit.hit) {
         if (hit.hitInstanceIndex == eidx) { flag_set(&World.instances[idx].entflags, EF_ENEM_IN_LOS, true); return true; }
         NPCType t = npc->type;
-        if (t != NPCType_Mutant && t != NPCType_Supermutant && t != NPCType_Cyber) { /*Smart npcs open doors btw them and player.*/ 
+        if (t != NPCType_Mutant && t != NPCType_Supermutant) { /*Smart npcs open doors btw them and player.*/ 
             u16 hi = hit.hitInstanceIndex;
             if (hi && V3_SqDist(hit.point,spos) < 4.0f && IdxIsDoor(World.instances[hi].index)) { Entity* dr = &World.instances[hi]; if ((dr->doorOpen == DoorState_Closed || (dr->doorOpen == DoorState_Closing && World.diffCbt > 2)) && !(dr->entflags & EF_LOCKED) && GetCurrentLevelSecurity() <= UsableOrDef((float)dr->secThreshold,100.0f) && (dr->requiredAccessCard == ACC_None || (World.invP1.accessCardOwned & (1u << dr->requiredAccessCard)))) DoorActuate(hi); }
         }
@@ -238,19 +238,18 @@ static void AIHunt(Entity* self) {
     self->currentDestination = cyber ? World.position[eidx] : AIGetSearchPoint(self);
     if ((npc->moveType == AIMoveType_None) || (self->entflags & EF_ACT_AS_TURRET) || (npc->runSpeed <= 0.0f) || (V3_SqDist(ai_sight_pos(self), self->currentDestination) <= AI_STOP_DIST_SQ) || (!AIWithinAngleToTarget(self))){return;}
     float rs=npc->runSpeed;
-    World.velocity[sidx]= self->hasGrav ? (V3){self->forward.x*rs,World.velocity[sidx].y,self->forward.z*rs} : (V3){self->forward.x*rs,self->forward.y*rs,self->forward.z*rs};
+    World.velocity[sidx]= (V3){self->forward.x*rs,self->hasGrav ? World.velocity[sidx].y : self->forward.y*rs,self->forward.z*rs};
 }
-static float DistToEnemy(u16 self, u16 enem) { if(self >= World.instCount){return 100000.0f;} if(enem >= World.instCount){return 100000.0f;} V3 d = V3_AsubB(ai_sight_pos(&World.instances[self]),World.position[enem]); return V3_dot(d,d); }
+static float DistToEnemy(u16 self, u16 enem) { if (self >= World.instCount || enem >= World.instCount) { return 100000.0f; } V3 d = V3_AsubB(ai_sight_pos(&World.instances[self]),World.position[enem]); return V3_dot(d,d); }
 static bool AICanAttack(u16 selfIdx, float dsq, u8 type, float dsqToEnemy) {
-    Entity* self = &World.instances[selfIdx]; const NPCTable* npc = &npcTable[self->index - 419]; bool cyber = npc->type == NPCType_Cyber; if (dsqToEnemy >= dsq) return false; AttType att = type == 3 ? npc->attack[2].type : (type == 2 ? npc->attack[1].type : npc->attack[0].type); if (att == Att_None) return false;
+    Entity* self = &World.instances[selfIdx]; const NPCTable* npc = &npcTable[self->index - 419]; bool cyber = npc->type == NPCType_Cyber; if (dsqToEnemy >= dsq) return false; AttType att = npc->attack[type - 1].type; if (att == Att_None) return false;
     if (type == 3) { if (dsqToEnemy < 49.0f && att == Att_Ball) { i32 p = npc->attack[2].projectilePrefab; if(p == 370 || p == 372 || p == 387 || p == 404){return false;} } } if (cyber/*Cyber enemies are dumb but aggressive.*/) return true;
     if ((!(self->entflags & EF_ENEM_IN_FRONT)) || (type >= 2 && !(self->entflags & EF_ENEM_IN_FOV))){return false;} float wait = type == 3 ? self->randWaitAtt3Finished : (type == 2 ? self->randWaitAtt2Finished : self->randWaitAtt1Finished); return wait < World.pauseRelativeTime;
 }
 static void AIBrakingMovement(Entity* self) { u16 sidx=(u16)(self - World.instances); u8 ni=self->index-419; if (ni == 1 || (ni >= 3 && ni <= 9) || (ni >= 11 && ni <= 13) || ni == 17 || ni == 23) { World.velocity[sidx].x *= 0.15f; World.velocity[sidx].z *= 0.15f; } }
 static void AIStartAttack(Entity* self, i32 n) {
-    AIBrakingMovement(self); const NPCTable* npc = &npcTable[self->index - 419]; float between,toActual; switch (n) { case 1: between = npc->attack[0].timeBetween; toActual = npc->attack[0].timeToActual; break; case 2: between = npc->attack[1].timeBetween; toActual = npc->attack[1].timeToActual; break; default: between = npc->attack[2].timeBetween; toActual = npc->attack[2].timeToActual; break; }
-    float dur = between + toActual;
-    self->attackFinished = World.pauseRelativeTime + dur; self->gracePeriodFinished = World.pauseRelativeTime + toActual; self->currentState = (AIState)(AIState_Attack1 + (n - 1));
+    AIBrakingMovement(self); const NPCAttack* a = &npcTable[self->index - 419].attack[n - 1];
+    self->attackFinished = World.pauseRelativeTime + a->timeBetween + a->timeToActual; self->gracePeriodFinished = World.pauseRelativeTime + a->timeToActual; self->currentState = (AIState)(AIState_Attack1 + (n - 1));
 }
 static void AIRun(u16 selfIdx) {
     Entity* self = &World.instances[selfIdx]; const NPCTable* npc = &npcTable[self->index - 419]; bool cyber = npc->type == NPCType_Cyber; if ((AICheckPain(selfIdx)) || (self->entflags & EF_ASLEEP)) { return; } if (!self->enemy) { self->currentState = AIState_Idle; return; } if (self->tranquilizeFinished >= World.pauseRelativeTime && !cyber ) { return; }
@@ -259,7 +258,7 @@ static void AIRun(u16 selfIdx) {
         if(dToLast < 0.48f && dToEn > AI_STOP_DIST && !(self->entflags & EF_WANDERING)){self->wanderFinished = World.pauseRelativeTime + 5.0f;/*Same search time as Quake 1*/ flag_set(&self->entflags,EF_WANDERING,true); self->currentDestination=AIGetSearchPoint(self);} else {flag_set(&self->entflags,EF_WANDERING,false);}
     }
     if (!(self->entflags & EF_ENEM_IN_SIGHT)) { if (self->huntFinished > World.pauseRelativeTime) { AIHunt(self); } else { self->enemy = 0; flag_set(&self->entflags,EF_WANDERING,true); self->wanderFinished = World.pauseRelativeTime + 1.0f; self->currentState = AIState_Walk; } return; }
-    if (self->enemy && !(self->entflags & EF_WANDERING)) { self->targettingPosition=V3Add(V3Add(World.position[self->enemy],World.colliderCenter[self->enemy]),(V3){0.0f,AI_TARGET_OFFSET_Y,0.0f}); self->currentDestination=self->targettingPosition; }
+    if (!(self->entflags & EF_WANDERING)) { self->targettingPosition=V3Add(V3Add(World.position[self->enemy],World.colliderCenter[self->enemy]),(V3){0.0f,AI_TARGET_OFFSET_Y,0.0f}); self->currentDestination=self->targettingPosition; }
     flag_set(&self->entflags,EF_SHOT_FIRED,false); AISetHuntFinished(selfIdx); float nr = npc->attack[0].range, near = nr * nr, mr = npc->attack[1].range, mid  = mr * mr, fr = npc->attack[2].range, far  = fr * fr, rangeToEnemy = DistToEnemy(selfIdx,self->enemy);/*computed once for all three checks: the target can't move within the same think tick*/
     if (AICanAttack(selfIdx,near,1,rangeToEnemy)) { AIStartAttack(self,1); return; } if (AICanAttack(selfIdx, mid,2,rangeToEnemy)) { AIStartAttack(self,2); return; } if (AICanAttack(selfIdx, far,3,rangeToEnemy)) { AIStartAttack(self,3); return; }
     if (npc->moveType != AIMoveType_None && rangeToEnemy > AI_STOP_DIST_SQ) { if (AIWithinAngleToTarget(self)) { if (npc->hops && !(World.instances[selfIdx].entflags & EF_ACT_AS_TURRET)){ AIHopMove(selfIdx,true); } else { AIRunMove(selfIdx); } } else if (World.diffCbt >= 2 && random_range(0.0f,1.0f) < 0.5f) { AIFace(self,self->currentDestination); } }
@@ -298,7 +297,7 @@ static void AIDying(u16 i) {
     if (!(World.instances[i].entflags & EF_DYING_SETUP)) {
         World.instances[i].enemy = 0;
         const NPCTable* npc = &npcTable[npcID];
-        bool gibs = npcID < NUM_AI_TYPES && npcGibRanges[npcID].first != 0;
+        bool gibs = npcGibRanges[npcID].first != 0;
         const float deathBurstTimer[NUM_AI_TYPES] = {0.0f,0.0f, 0.1f,0.0f,0.1f,0.1f,0.2f,0.1f,0.1f,0.1f,0.0f,0.45f,0.75f,0.1f,0.0f,0.0f,0.1f,0.224f,1.05f,0.0f,0.1f,0.1f,0.1f,0.2f,0.1f,0.1f,0.1f,0.1f,0.1f};
         float dbt = deathBurstTimer[npcID];
         if (dbt > 0.0f) { World.instances[i].deathBurstFinished = World.pauseRelativeTime + dbt; }
@@ -328,7 +327,7 @@ static void AIDead(u16 idx) {
     if (World.instances[idx].entflags & EF_TELEPORT_ON_DEATH) { World.instances[idx].hasGrav = true; DeleteInstance(idx); /* TeleportAway not yet fully implemented; keep delete for now */ }
     else if (npcTable[npcID].type == NPCType_Cyber) { World.instances[idx].hasGrav = false; DeleteInstance(idx); /* Gib effect: spawn basic debris using deathBurst index if defined */ }
     else if (World.instances[idx].index == 419) { DeleteInstance(idx); } /*Autobomb removes self*/
-    else if (npcID < NUM_AI_TYPES && npcGibRanges[npcID].first != 0) {
+    else if (npcGibRanges[npcID].first != 0) {
         NPCGibRange range = npcGibRanges[npcID]; V3 gibPos = World.position[idx]; Quaternion gibRot = World.rotation[idx];
         if (World.instances[idx].index == 437) { float servHalf = (200.0f + -99.0f/*gibs are oriented different from the parent*/) * (PI / 180.0f) * 0.5f; Quaternion servYaw = {0.0f,vsinf(servHalf),0.0f,vcosf(servHalf)}; gibRot = quat_multiply(servYaw,gibRot); V3 servGibMean = {0.0f,0.0f,0.0f}; for (u16 gc = range.first; gc <= range.last; ++gc) { u16 gm = EDefs[gc].modelIndex; servGibMean = V3Add(servGibMean, V3_ScaleByF(V3Add(modelMin[gm], modelMax[gm]), 0.5f)); } servGibMean = V3_ScaleByF(servGibMean, 1.0f / (float)(range.last - range.first + 1)); gibPos = V3_AsubB(gibPos, quat_rot_v3(gibRot, servGibMean)); }
         for (u16 gibConst=range.first;gibConst<=range.last;++gibConst) {
@@ -340,16 +339,16 @@ static void AIDead(u16 idx) {
     } else { World.layer[idx] = L_Corpse | L_CorpseSearchable; if (ai_has_search_collider(npcID)) { World.instances[idx].health = 50.0f; } World.velocity[idx].x = World.velocity[idx].z = 0.0f; if (World.instances[idx].index != 433) World.instances[idx].hasGrav = true; }
     flag_set(&World.instances[idx].entflags, EF_DEAD_CHECKS_DONE, true);
 }
-static DamageData SetNPCData(Entity* self, i32 n) { const NPCAttack* a=&npcTable[self->index-419].attack[n==1 ? 0 : n==2 ? 1 : 2]; return (DamageData){.owner=(u16)(self-World.instances),.damage=a->damage,.attackType=a->type}; }
+static DamageData SetNPCData(Entity* self, i32 n) { const NPCAttack* a=&npcTable[self->index-419].attack[n - 1]; return (DamageData){.owner=(u16)(self-World.instances),.damage=a->damage,.attackType=a->type}; }
 static void ai_apply_damage(DamageData dd, u16 hitIdx) {
-    if(!hitIdx || hitIdx >= INSTANCE_CNT || hitIdx >= World.instCount){return;} if(hitIdx == dd.owner){return;} if(!(World.instances[hitIdx].entflags & EF_ACTIVE)){return;} bool hitPlayer = (hitIdx == PLAYER1); dd.isOtherNPC=!hitPlayer && IdxIsNPC(World.instances[hitIdx].index); if (dd.isOtherNPC) { const NPCTable* nt = &npcTable[World.instances[hitIdx].index - 419]; dd.defense = nt->def; } dd.damage = GetDamageTakeAmount(&dd); TakeDamage(hitIdx, dd);
+    if(!hitIdx || hitIdx >= World.instCount){return;} if(hitIdx == dd.owner){return;} if(!(World.instances[hitIdx].entflags & EF_ACTIVE)){return;} bool hitPlayer = (hitIdx == PLAYER1); dd.isOtherNPC=!hitPlayer && IdxIsNPC(World.instances[hitIdx].index); if (dd.isOtherNPC) { const NPCTable* nt = &npcTable[World.instances[hitIdx].index - 419]; dd.defense = nt->def; } dd.damage = GetDamageTakeAmount(&dd); TakeDamage(hitIdx, dd);
 }
 static void AIApplyAttackMovement(Entity* self, float speed) {
     u16 eidx = self->enemy; if (!eidx) return; if (self->entflags & EF_ACT_AS_TURRET) { self->currentDestination = ai_sight_pos(self); return; } if (speed <= 0 || self->tranquilizeFinished >= World.pauseRelativeTime) return; self->currentDestination=World.position[eidx]; if(V3_SqDist(ai_sight_pos(self),self->currentDestination)<=AI_STOP_DIST_SQ)return; if(!AIWithinAngleToTarget(self))return;
     AddForce((u16)(self-World.instances),V3_ScaleByF(self->forward,speed),false);
 }
 static void AITransitionAttackToRun(Entity* self, i32 n) {
-    flag_set(&self->entflags,EF_GO_INTO_PAIN,false); self->currentState = AIState_Run; const NPCTable* npc = &npcTable[self->index - 419]; const NPCAttack* a = &npc->attack[n == 1 ? 0 : n == 2 ? 1 : 2]; float* w = n == 1 ? &self->randWaitAtt1Finished : n == 2 ? &self->randWaitAtt2Finished : &self->randWaitAtt3Finished;
+    flag_set(&self->entflags,EF_GO_INTO_PAIN,false); self->currentState = AIState_Run; const NPCTable* npc = &npcTable[self->index - 419]; const NPCAttack* a = &npc->attack[n - 1]; float* w = n == 1 ? &self->randWaitAtt1Finished : n == 2 ? &self->randWaitAtt2Finished : &self->randWaitAtt3Finished;
     *w = random_range(0.0f,1.0f) < a->waitChance ? World.pauseRelativeTime + random_range(a->waitMin,a->waitMax) : World.pauseRelativeTime;
 }
 void SpawnTargetingLaser(V3 from, V3 to) { SpawnBeamTrail(167,from,to,(Color){1.0f,0.15f,0.18f,1.0f}); }
@@ -372,14 +371,14 @@ static void ProjectileLaunched(Entity* self, i32 n) {
     u16 sidx=(u16)(self - World.instances); const NPCTable* npc = &npcTable[self->index - 419]; i32 masterIdx = npc->attack[n-1].projectilePrefab; float launchSpd=npc->attack[n-1].projectileSpeed;
     DamageData dd = SetNPCData(self,n); dd.attackType=Att_Ball;
     V3 spos=n==1?ai_sight_pos(self):ai_gun_pos(self,n); u16 eidx=self->enemy; V3 targ=eidx ? self->targettingPosition : (V3){spos.x + self->forward.x*20.0f,spos.y,spos.z + self->forward.z*20.0f}; V3 dir=V3_Normalize(V3_AsubB(targ,spos)); u16 bb = SpawnDynamicObject(masterIdx>0?masterIdx:370);
-    if (!EntIdxIsValid(bb)) bb=SpawnDynamicObject(370); if (!EntIdxIsValid(bb)) return; Entity* proj=&World.instances[bb]; World.layer[bb]=L_NPCBullet; World.position[bb]=spos; proj->forward=dir; World.rotation[bb]=(masterIdx==489 && vabs(dir.y)<0.999f)?quat_look_rotation(dir,(V3){0.0f,1.0f,0.0f}):QuatFromToRotation((V3){0.0f,0.0f,1.0f},dir);
+    if (!EntIdxIsValid(bb)) return; Entity* proj=&World.instances[bb]; World.layer[bb]=L_NPCBullet; World.position[bb]=spos; proj->forward=dir; World.rotation[bb]=(masterIdx==489 && vabs(dir.y)<0.999f)?quat_look_rotation(dir,(V3){0.0f,1.0f,0.0f}):QuatFromToRotation((V3){0.0f,0.0f,1.0f},dir);
     if (IsLiveGrenade(proj->index)) GrenadeInit(bb); else { proj->damage=dd.damage; proj->strength=dd.penetration; proj->speed=dd.offense; } proj->attackType=dd.attackType; proj->recentMostActivator=sidx; ProjectileEffectImpactInitAfterLoad(bb);
     if (masterIdx == 490) { const PSysDef* r0=PSysTypeGet(154); if (r0) { PSysDef d=*r0; d.pos=World.position[bb]; PSysAddInternal(&d,U16_MAX,bb); } const PSysDef* r1=PSysTypeGet(155); if (r1) { PSysDef d=*r1; d.pos=World.position[bb]; PSysAddInternal(&d,U16_MAX,bb); } }
     V3 shove = V3_ScaleByF(dir, launchSpd); if (World.instances[sidx].hasGrav) { shove.x += World.velocity[sidx].x; shove.z += World.velocity[sidx].z; } World.velocity[bb] = (V3){0}; AddForce(bb,shove,true); flag_set(&proj->entflags,EF_ACTIVE | EF_RIGIDBODY,true);
     if (proj->index == 491) { const PSysDef* root = &particleTypeDefs[158]; PSysDef d = *root; d.pos = World.position[bb]; PSysAddInternal(&d,U16_MAX,bb); const PSysDef* ch = &particleTypeDefs[157]; PSysDef dc = *ch; dc.pos = World.position[bb]; PSysAddInternal(&dc,U16_MAX,bb); }
 }
-static void AIExplodeAttack(Entity* self) { u16 selfIdx=(u16)(self - World.instances); float radius = npcTable[self->index - 419].attack3Radius; V3 epos = ai_sight_pos(self); DamageData dd = SetNPCData(self, 3); dd.damage = GetDamageTakeAmount(&dd); ApplyImpactForceSphere(&dd, epos, radius, dd.damage * 0.15f); DamageData selfdd = SetNPCData(self, 3); TakeDamage(selfIdx, selfdd); }
-static void AIMakeAttack(Entity* self, AttType att, i32 ind) { if (ind < 1 || ind > 3){ind=1;/*Melee hitscan by default.*/} switch (att) { case Att_Melee:ProjectileRaycast(self,ind); break; case Att_HitS: case Att_PjBm:ProjectileRaycast(self,ind); World.fogFac += 1; break; case Att_Ball:ProjectileLaunched(self,ind); World.fogFac += 1; break; default: break; } }
+static void AIExplodeAttack(Entity* self) { u16 selfIdx=(u16)(self - World.instances); float radius = npcTable[self->index - 419].attack3Radius; V3 epos = ai_sight_pos(self); DamageData dd = SetNPCData(self, 3); dd.damage = GetDamageTakeAmount(&dd); ApplyImpactForceSphere(&dd, epos, radius, dd.damage * 0.15f); TakeDamage(selfIdx, SetNPCData(self, 3)); }
+static void AIMakeAttack(Entity* self, AttType att, i32 ind) { if (ind < 1 || ind > 3){ind=1;/*Melee hitscan by default.*/} switch (att) { case Att_Melee:ProjectileRaycast(self,ind); return; case Att_HitS: case Att_PjBm:ProjectileRaycast(self,ind); break; case Att_Ball:ProjectileLaunched(self,ind); break; default: return; } World.fogFac += 1; }
 static void AIAttack(Entity* self, i32 slot) {
     if (self->entflags & EF_ASLEEP) { return; }
     u16 sidx = (u16)(self - World.instances); const NPCTable* npc = &npcTable[self->index - 419]; if (slot == 3 && self->index == 427 && self->enemy) { SpawnTargetingLaser(ai_sight_pos(self),V3Add(World.position[self->enemy],World.colliderCenter[self->enemy])); } if (slot == 3 && npc->explodeOnAttack3) { World.fogFac += 5; AIExplodeAttack(self); return; } AIApplyAttackMovement(self, npc->attack[slot-1].speed);

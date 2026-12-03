@@ -39,7 +39,7 @@ static void MgDrawText(i32 x, i32 baselineY, u8 r, u8 g, u8 b, const char* s) {
         const u8* bmp = NULL;
         i32 gw = 0, gh = 0;
         float xoff = 0.0f, yoff = 0.0f, xadv = 0.0f;
-        if (Font0CacheGet(cp, &bmp, &gw, &gh, &xoff, &yoff, &xadv) && bmp && gw > 0 && gh > 0) {
+        if (Font0CacheGet(cp, &bmp, &gw, &gh, &xoff, &yoff, &xadv) && bmp) {
             i32 ox = (i32)(penX + xoff + 0.5f), oy = (i32)((float)baselineY + yoff + 0.5f);
             for (i32 yy = 0; yy < gh; ++yy) {
                 i32 py = oy + yy;
@@ -83,12 +83,9 @@ static void Mg15Render() {
     if (mgSliding) Mg15DrawTile((i32)(mgSlideX + 0.5f), (i32)(mgSlideY + 0.5f), mg15num[mgSlideTo], false); 
     mgDirty = false;
 }
-static i32 Mg15EmptyNeighbor(i32 cell) { i32 lt = cell - 1, rt = cell + 1, up = cell - 4, dn = cell + 4; i32 lti = 0, rti = 0, upi = 0, dni = 0; if (lt > 0 && lt < 17) lti = mg15num[lt]; if (rt > 0 && rt < 17) rti = mg15num[rt]; if (up > 0 && up < 17) upi = mg15num[up]; if (dn > 0 && dn < 17) dni = mg15num[dn]; if (lti == 16) return lt; if (rti == 16) return rt; if (upi == 16) return up; if (dni == 16) return dn; return 0; }
+static i32 Mg15EmptyNeighbor(i32 cell) { i32 lt = cell - 1, rt = cell + 1, up = cell - 4, dn = cell + 4; if (lt >= 1 && mg15num[lt] == 16) return lt; if (rt <= 16 && mg15num[rt] == 16) return rt; if (up >= 1 && mg15num[up] == 16) return up; if (dn <= 16 && mg15num[dn] == 16) return dn; return 0; }
 static void Mg15Slide(i32 from, i32 to, bool resetting) {
-    if (from < 1 || to < 1 || from > 16 || to > 16) return;
-    i32 fromNum = mg15num[from], toNum = mg15num[to];
-    mg15num[to] = fromNum;
-    mg15num[from] = toNum;
+    u8 t = mg15num[from]; mg15num[from] = mg15num[to]; mg15num[to] = t;
     if (resetting) return;
     i32 fx = 0, fy = 0, tx = 0, ty = 0;
     Mg15CellXY(from, &fx, &fy);
@@ -116,11 +113,7 @@ static i32 Mg15CellAt(i32 lx, i32 ly) { if (lx < 96 || ly < 36 || lx >= 224 || l
 void Mg15Click(bool rh, i32 x, i32 y) { i32 vx = 0, vy = 0, vw = 0, vh = 0; MgViewRect(rh, &vx, &vy, &vw, &vh); i32 lx = x - vx, ly = y - vy; if (lx < 0 || ly < 0 || lx >= vw || ly >= vh) return; if (mg15solved) { Mg15Reset(); return; } if (mgSliding) return; i32 cell = Mg15CellAt(lx, ly); if (!cell) return; i32 emp = Mg15EmptyNeighbor(cell); if (emp) Mg15Slide(cell, emp, false); Mg15Evaluate(); }
 void MinigameTick() {
     if (World.Sys_UI.mg_current != 1 || !mgSliding || World.pauseRelativeTime < mgSlideTick) return;
-    float tdiff = World.pauseRelativeTime - mgSlideTick; float shift = (float)(tdiff / 0.04f) * 12.0f; mgSlideTick = World.pauseRelativeTime + 0.04f; mgSlideX += mgSlideDirX * shift; mgSlideY += mgSlideDirY * shift; bool done = false;
-    if (mgSlideDirX > 0.0f && mgSlideX >= mgSlideToX) done = true;
-    if (mgSlideDirX < 0.0f && mgSlideX <= mgSlideToX) done = true;
-    if (mgSlideDirY > 0.0f && mgSlideY >= mgSlideToY) done = true;
-    if (mgSlideDirY < 0.0f && mgSlideY <= mgSlideToY) done = true;
+    float shift = (float)((World.pauseRelativeTime - mgSlideTick) / 0.04f) * 12.0f; mgSlideTick = World.pauseRelativeTime + 0.04f; mgSlideX += mgSlideDirX * shift; mgSlideY += mgSlideDirY * shift; bool done = (mgSlideDirX > 0.0f && mgSlideX >= mgSlideToX) || (mgSlideDirX < 0.0f && mgSlideX <= mgSlideToX) || (mgSlideDirY > 0.0f && mgSlideY >= mgSlideToY) || (mgSlideDirY < 0.0f && mgSlideY <= mgSlideToY);
     if (done) { mgSlideX = mgSlideToX; mgSlideY = mgSlideToY; mgSliding = false; }
     mgDirty = true;
 }

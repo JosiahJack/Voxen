@@ -2,15 +2,10 @@
 #include "common.h"
 __attribute__((used, visibility("default"))) AutoSplitterData autoSplitter = {0x1337133713371337,0,false,0}; /*Must be always visible for AutoSplitter tools to find it.*/
 void PatchDisableAll(),BiomonitorEnergyPulse(float),BioMonitorClearGraphs(),TextureSequenceInit(u16,char*),TextureSequenceStart(u16,u8),MFD_OpenAudioLog(int),WeaponsUpdate(),TextureSequenceUpdate(u16),AIAnimationControllerUpdate(u16),AIControllerUpdate(u16),SndClearAll(),ChangeMenuPage(u8),UI_CloseReader(),UI_CloseReaderStopAudio();
+INLINE V3 ScreenPointToRayOffset(V3 f,V3 r,float dx,float dy);
 float lerp(float min, float max, float val) { return min + (max - min) * vclamp(val,0.0f,1.0f); }
 extern V3 cuedLevPos; extern u8 cuedLevToLoad,magazinePitchCountForWeapon[16],magazinePitchCountForWeapon2[16]; extern u16 editModeSelection,editModeLightSelection; extern const TextureAnimClip textureAnimClips[NUM_TEXTURE_CLIPS]; extern const u16 vmailStartFrames[6]; extern bool editFieldEditing,returnToPause,vidMenuKeyArmed; extern const V3 sightPointOffsets[NUM_AI_TYPES];
-V3 ScreenPointToRay(V3 fwd, V3 rt) {
-    float px=World.inventoryMode?(float)World.cursorPos_x:(float)UI_W*0.5f, py=World.inventoryMode?(float)World.cursorPos_y:(float)UI_H*0.5f;
-    float tanFov=vtan((float)Sys_Settings.FOV*0.5f*PI/180.0f),aspect=(float)Sys_Settings.ScreenWidth/(float)Sys_Settings.ScreenHeight;
-    float ndcX=(px-(float)UI_W*0.5f)/((float)UI_W*0.5f),ndcY=((float)UI_H*0.5f-py)/((float)UI_H*0.5f);
-    V3 view=V3_Normalize((V3){ndcX*aspect*tanFov,ndcY*tanFov,-1.0f}),flipForward=(V3){-fwd.x,-fwd.y,-fwd.z}; V3 up=V3_Normalize(V3_Cross(rt,flipForward));
-    return (V3){view.x*rt.x+view.y*up.x+view.z*flipForward.x,view.x*rt.y+view.y*up.y+view.z*flipForward.y,view.x*rt.z+view.y*up.z+view.z*flipForward.z};
-}
+V3 ScreenPointToRay(V3 fwd, V3 rt) { return ScreenPointToRayOffset(fwd,rt,0.0f,0.0f); }
 static i16 GrenadeTypeFromConst(u16 idx) { switch(idx) { case 370:return 7; case 372:return 8; case 387:return 9; case 389:return 10; case 402:return 11; case 403:return 12; case 404:return 13; case 363:return 14;/*Special value for plastique.*/ default:return -1; } }
 bool IsLiveGrenade(u16 idx) { return GrenadeTypeFromConst(idx) >= 7; }
 static const float grenadeDamage[7]={150,325,80,375,230,200,150},grenadePenetration[7]={20,35,100,50,35,25,100},grenadeOffense[7]={3,6,3,6,5,3,3},grenadeRadius[7]={4,7,6,7.5f,5.1f,5.12f,4}; static const AttType grenadeAttackType[7]={Att_HitS,Att_HitS,Att_Magn,Att_HitS,Att_HitS,Att_HitS,Att_Gas};
@@ -53,7 +48,7 @@ void AddAccessCardToInventory(int index) {
 }
 void AddHardwareToInventory(int index,int hwversion) {
     if (!World.Sys_UI.firstHardware){World.Sys_UI.firstHardware=true; World.Sys_UI.mfdTab[0]=2;} if((int)World.invP1.hwVers[index]==0 && index==1){*(World.Sys_UI.lastAutomapSideRH?&World.Sys_UI.mfdTab[2]:&World.Sys_UI.mfdTab[1])=3;} if (hwversion > 0 && hwversion <= (int)World.invP1.hwVers[index]) { CenterStatusPrint("%s",Sys_Text.stringTable[46]);/*THAT WARE IS OBSOLETE. DISCARDED.*/ return; }
-    static const u8 textIdx[12] = {21,22,23,24,25,26,27,28,29,30,31,32}; World.invP1.hasHardware |= (u16)(1u << index); World.invP1.hwVers[index] = (u8)hwversion; World.invP1.hwVersSetting[index]= hwversion > 0 ? (u8)(hwversion - 1) : 0; CenterStatusPrint("%s v%d",Sys_Text.stringTable[textIdx[index] + 326],hwversion);
+    World.invP1.hasHardware |= (u16)(1u << index); World.invP1.hwVers[index] = (u8)hwversion; World.invP1.hwVersSetting[index]= hwversion > 0 ? (u8)(hwversion - 1) : 0; CenterStatusPrint("%s v%d",Sys_Text.stringTable[347 + index],hwversion);
 }
 bool AddGeneralObjectToInventory(int index, int custIdx){
     if (!World.Sys_UI.firstGeneral){World.Sys_UI.firstGeneral=true; World.Sys_UI.mfdTab[0]=3;}
@@ -147,7 +142,7 @@ void CyberTimerUpdate(u16 self) { if (World.curLev != LEVEL_CYBERSPACE) { return
 float cyberWallFade[INSTANCE_CNT]; static u8 cyberWallWasTouching[INSTANCE_CNT];
 typedef struct { V3 ctr, tip, base; float rad, bound; u8 isCap; } CyberWallToucher; static CyberWallToucher cyberWallTouchers[128]; static u16 cyberWallToucherCount;
 static void CyberWallTouchersBuild() { cyberWallToucherCount = 0; for (u16 i = INSTS_1ST_IDX; i < World.instCount && cyberWallToucherCount < 128; ++i) { Entity* e = &World.instances[i]; if (!(e->entflags & EF_ACTIVE) || (e->entflags & EF_DEAD)) continue; u16 ci = e->index; if (!IdxIsNPC(ci) && !(World.layer[i] & L_NPCBullet) && !((World.layer[i] & L_PlayerBullets) && (ci == 492 || ci == 495))) continue; CyberWallToucher* t = &cyberWallTouchers[cyberWallToucherCount++]; ShapeSphere sph = Entity_GetSph(i); t->ctr = sph.ctr; t->rad = sph.rad; t->bound = World.radius[i] + 0.06f; t->isCap = (World.col[i] == CT_CAP); if (t->isCap) { ShapeCapsule cap = Entity_GetCap(i); t->tip = cap.tip; t->base = cap.base; } } }
-static bool CyberWallToucherTouches(CyberWallToucher* t, ShapeBox panelBox, V3 panelPos, float panelRadius) { float reach = panelRadius + t->bound; if (V3_SqDist(panelPos, t->ctr) >= reach * reach) return false; if (t->isCap) return CapsuleTouchesOBB(t->tip, t->rad + 0.06f, panelBox) || CapsuleTouchesOBB(t->base, t->rad + 0.06f, panelBox) || CapsuleTouchesOBB(t->ctr, t->rad + 0.06f, panelBox); return CapsuleTouchesOBB(t->ctr, t->rad + 0.06f, panelBox); }
+static bool CyberWallToucherTouches(CyberWallToucher* t, ShapeBox panelBox, V3 panelPos, float panelRadius) { float reach = panelRadius + t->bound; if (V3_SqDist(panelPos, t->ctr) >= reach * reach) return false; return CapsuleTouchesOBB(t->ctr, t->rad + 0.06f, panelBox) || (t->isCap && (CapsuleTouchesOBB(t->tip, t->rad + 0.06f, panelBox) || CapsuleTouchesOBB(t->base, t->rad + 0.06f, panelBox))); }
 static u8 cyberGolOpen[ARRSIZE],cyberGolCur[ARRSIZE],cyberGolNext[ARRSIZE]; u8 cyberGolBuilt;
 static float cyberGolTimer;
 static bool CyberGolIsPlanar(u16 self) { V3 wn = quat_rot_v3(World.rotation[self], (V3){0.0f, -1.0f, 0.0f}); return vabs(wn.y) > 0.95f; }
@@ -161,8 +156,8 @@ static void CyberGolStep() {
 static void CyberGolUpdate() { if (!cyberGolBuilt) CyberGolOpenBuild(); cyberGolTimer += vclamp(World.dt, 0.0f, 0.1f); if (cyberGolTimer >= 1.0f) { cyberGolTimer -= 1.0f; CyberGolStep(); } }
 void CyberWallUpdate(u16 s) {
     Entity* e = &World.instances[s]; if (!(e->entflags & EF_ACTIVE)) return; bool gol = false; u32 cell = 0; if (cyberGolBuilt) { if (CyberGolIsPlanar(s)) { cell = PosGetCellCoords(World.position[s].x, World.position[s].z); gol = cyberGolOpen[cell] != 0; } }
-    if (gol) { float target = cyberGolCur[cell] ? 1.0f : 0.02f; float step = 0.49f * vclamp(World.dt,0.0f,0.1f); if (cyberWallFade[s] < target) { cyberWallFade[s] += step; if (cyberWallFade[s] > target) cyberWallFade[s] = target; } else if (cyberWallFade[s] > target) { cyberWallFade[s] -= step; if (cyberWallFade[s] < target) cyberWallFade[s] = target; } }
-    else if (cyberWallFade[s] > 0.02f) { cyberWallFade[s] -= 0.49f * vclamp(World.dt, 0.0f, 0.1f); if (cyberWallFade[s] < 0.02f) cyberWallFade[s] = 0.02f; }
+    float target = gol ? (cyberGolCur[cell] ? 1.0f : 0.02f) : 0.02f;
+    if (gol || cyberWallFade[s] > target) { float step = 0.49f * vclamp(World.dt,0.0f,0.1f); if (cyberWallFade[s] < target) { cyberWallFade[s] += step; if (cyberWallFade[s] > target) cyberWallFade[s] = target; } else if (cyberWallFade[s] > target) { cyberWallFade[s] -= step; if (cyberWallFade[s] < target) cyberWallFade[s] = target; } }
     ShapeBox panelBox = Entity_GetBox(s); ShapeSphere sph = Entity_GetSph(PLAYER1); float reach = World.radius[s] + 1.86f; bool touching = false; if (V3_SqDist(World.position[s], sph.ctr) < reach * reach) touching = CapsuleTouchesOBB(sph.ctr, sph.rad + 0.06f, panelBox); for (u16 k = 0; k < cyberWallToucherCount && !touching; ++k) touching = CyberWallToucherTouches(&cyberWallTouchers[k], panelBox, World.position[s], World.radius[s]);
     if (touching && !cyberWallWasTouching[s]) { cyberWallFade[s] = 1.0f; if (gol) cyberGolCur[cell] = 1; } cyberWallWasTouching[s] = touching;
 }
@@ -187,10 +182,9 @@ void ForceBridgeDeactivate(u16 self, bool silent) { Entity* e = &World.instances
 void ForceBridgeToggle(u16 self) { if (World.instances[self].active) {ForceBridgeDeactivate(self,false); } else {ForceBridgeActivate(self,false);} }
 void ForceBridgeUpdate(u16 self) {
     Entity* e = &World.instances[self]; if(e->tickFinished >= World.pauseRelativeTime){return;} e->tickFinished = World.pauseRelativeTime + 0.05f;
-    if (e->active) {
-        if (!e->lerping) return; float sx=e->forceFieldDirectionX ? lerp(World.scale[self].x,e->activatedScale.x,0.1f) : World.scale[self].x, sy=e->forceFieldDirectionY ? lerp(World.scale[self].y,e->activatedScale.y,0.1f) : World.scale[self].y, sz=e->forceFieldDirectionZ ? lerp(World.scale[self].z,e->activatedScale.z,0.1f) : World.scale[self].z; 
-        World.scale[self]=(V3){sx,sy,sz}; if(vabs(e->activatedScale.x - sx) < 0.08f && vabs(e->activatedScale.y - sy) < 0.08f && vabs(e->activatedScale.z - sz) < 0.08f){World.scale[self]=e->activatedScale; e->lerping=false;}
-    } else if (e->lerping) {float sx=e->forceFieldDirectionX ? lerp(World.scale[self].x,0.0f,0.1f) : World.scale[self].x, sy=e->forceFieldDirectionY ? lerp(World.scale[self].y,0.0f,0.1f) : World.scale[self].y, sz=e->forceFieldDirectionZ ? lerp(World.scale[self].z,0.0f,0.1f) : World.scale[self].z; World.scale[self]=(V3){sx,sy,sz}; if (sx < 0.08f || sy < 0.08f || sz < 0.08f) { e->modelIndex = MAX_MDLS; World.col[self] = CT_NONE; e->lerping=false;}}
+    if (!e->lerping) return; V3 tgt = e->active ? e->activatedScale : (V3){0.0f,0.0f,0.0f};
+    float sx=e->forceFieldDirectionX ? lerp(World.scale[self].x,tgt.x,0.1f) : World.scale[self].x, sy=e->forceFieldDirectionY ? lerp(World.scale[self].y,tgt.y,0.1f) : World.scale[self].y, sz=e->forceFieldDirectionZ ? lerp(World.scale[self].z,tgt.z,0.1f) : World.scale[self].z; World.scale[self]=(V3){sx,sy,sz};
+    if (e->active) { if(vabs(e->activatedScale.x - sx) < 0.08f && vabs(e->activatedScale.y - sy) < 0.08f && vabs(e->activatedScale.z - sz) < 0.08f){World.scale[self]=e->activatedScale; e->lerping=false;} } else if (sx < 0.08f || sy < 0.08f || sz < 0.08f) { e->modelIndex = MAX_MDLS; World.col[self] = CT_NONE; e->lerping=false; }
 }
 void TriggerCounterTarget(u16 self, u16 activator) { UseTargets(activator,World.instances[self].targetIdx); }
 void TriggerCounterDelayedTarget(u16 self, u16 act) { Entity* e=&World.instances[self]; e->recentMostActivator = act; e->delayFinished = World.pauseRelativeTime + e->delay; e->deferredIoflags = World.targetIOActive ? World.targetIOActivatorIoflags : (act<World.instCount?World.instances[act].ioflags:0u); e->deferredIoflagsHi = World.targetIOActive ? World.targetIOActivatorIoflagsHi : (act<World.instCount?World.instances[act].ioflagsHi:0u); }/*Capture the activating bits now, while the activator is still resolvable.*/
@@ -206,7 +200,7 @@ void SpawnManagerUpdate(u16 self) {
     u16 levelNpcs = 0, count = 0;
     for (u16 i=INSTS_1ST_IDX;i<World.instCount;++i) { Entity* n = &World.instances[i]; if (!IdxIsNPC(n->index)) { continue; } ++levelNpcs; if(!(n->entflags&EF_ACTIVE) || (n->health <= 0.0f && n->cyberHealth <= 0.0f)) { continue; } if(e->countOnlySameIndex && n->index!=e->spawnIndex) { continue; } ++count; }
     if (levelNpcs > 300) { return; }
-    if (e->numberActive != count) {e->numberActive = count;} if (e->numberActive >= e->numberToSpawn) { return; }
+    e->numberActive = count; if (e->numberActive >= e->numberToSpawn) { return; }
     if (e->delayFinished >= World.pauseRelativeTime) { return; }
     e->delayFinished = World.pauseRelativeTime + random_range(e->minDelayBetweenSpawns, e->maxDelayBetweenSpawns);
     if (World.diffCbt == 0) { return; }
@@ -303,7 +297,7 @@ void GiveEnergy(float give, EnerTyp type) { World.invP1.energy += give; if (Worl
 bool PlayerIsMoving() { return V3_dot(World.velocity[PLAYER1],World.velocity[PLAYER1]) > 0.1f; }
 void PlayerEnergyUpdate() {
     if (World.invP1.energyDrainTickFinished > World.pauseRelativeTime) return; World.invP1.energyDrainTickFinished = World.pauseRelativeTime + 0.1f; bool anyDrain = false; u8 ver; World.invP1.drainJPM = 0;
-    for (int hw=3;hw<=11;++hw) { u16 bit=(u16)(1u << hw); if (!(World.invP1.hardwareIsActive & bit) || hw == 4 || hw == 8 || hw == 10) { continue;/*No energy usage*/ } if (hw==9 && World.invP1.ladderState>0) { continue; } if (hw==9 && !PlayerIsMoving()) { continue; } ver=World.invP1.hwVersSetting[hw]; float drain = hwDrain[hw][ver];  World.invP1.drainJPM += hwDrainJPM[hw][ver]; if (drain > 0.0f) { TakeEnergy(drain); anyDrain = true; } }
+    for (int hw=3;hw<=11;++hw) { u16 bit=(u16)(1u << hw); if (!(World.invP1.hardwareIsActive & bit) || hw == 4 || hw == 8 || hw == 10) { continue;/*No energy usage*/ } if (hw==9 && (World.invP1.ladderState>0 || !PlayerIsMoving())) { continue; } ver=World.invP1.hwVersSetting[hw]; float drain = hwDrain[hw][ver];  World.invP1.drainJPM += hwDrainJPM[hw][ver]; if (drain > 0.0f) { TakeEnergy(drain); anyDrain = true; } }
     if (anyDrain && World.invP1.energy <= 0.0f) { DeactivateHardwareOnEnergyDepleted(); World.invP1.drainJPM = 0; } /*Depleted*/
 }
 void ChargeStationUse(u16 self, u16 owner) {
@@ -311,7 +305,7 @@ void ChargeStationUse(u16 self, u16 owner) {
     if (e->rechargeFinished < World.pauseRelativeTime) {
         if (World.invP1.energy >= 255.0f) { CenterStatusPrint("%s",Sys_Text.stringTable[303]); return; }
         GiveEnergy(UsableOrDef(e->amount,170.0f),EnerTyp_ChargeStation); chargeFlashFinished = World.pauseRelativeTime + 0.10f;
-        if (e->damage > 0.0f) { DamageData dd={0}; dd.damage = vmin(e->damage,World.instances[PLAYER1].health - 1.0f); /*zap, never lethal*/ if (dd.damage > 0.0f) TakeDamage(PLAYER1,dd); } if (e->usedMsgLingdex < T_LOGSTR_CNT) { CenterStatusPrint("%s",Sys_Text.stringTable[e->usedMsgLingdex]); } if (e->requireRecharge) { e->rechargeFinished = World.pauseRelativeTime + UsableOrDef(150.0f,150.0f); } UseTargets(owner,e->targetIdx);
+        if (e->damage > 0.0f) { DamageData dd={0}; dd.damage = vmin(e->damage,World.instances[PLAYER1].health - 1.0f); /*zap, never lethal*/ if (dd.damage > 0.0f) TakeDamage(PLAYER1,dd); } if (e->usedMsgLingdex < T_LOGSTR_CNT) { CenterStatusPrint("%s",Sys_Text.stringTable[e->usedMsgLingdex]); } if (e->requireRecharge) { e->rechargeFinished = World.pauseRelativeTime + 150.0f; } UseTargets(owner,e->targetIdx);
     } else if (e->rechargeMsgLingdex < T_LOGSTR_CNT) CenterStatusPrint("%s",Sys_Text.stringTable[e->rechargeMsgLingdex]);
 }
 static bool GrenadeIsNPCMine(u16 self) { return World.layer[self] != L_PlayerBullets; }
@@ -326,7 +320,7 @@ void ApplyImpactForceSphere(DamageData* dd, V3 center, float radius, float baseV
     for (u16 i = PLAYER1; i < World.instCount; i++) {
         Entity* e = &World.instances[i]; if (!(e->entflags & EF_ACTIVE) || (e->entflags & EF_DEAD)) { if (!IdxIsNPC(e->index) || !(World.layer[i] & L_Corpse)) continue; } if (!(e->entflags & EF_RIGIDBODY) && !IdxIsNPC(e->index) && i != PLAYER1 && !IsDamageable(e)) { continue; } float sqd = V3_SqDist(World.position[i], center); if (sqd > r2) { continue; }
         float dist = vsqrtf(sqd); if (dist >= 4.0f) { RaycastHit sight = Raycast(center, V3_ScaleByF(V3_AsubB(World.position[i],center), 1.0f / dist), radius + 0.02f, LMASK_EXPLOSION); if (!(sight.hit && sight.hitInstanceIndex == i)) continue; }
-        float distPenalty = (radius - dist) / radius; if (distPenalty < 0.0f) distPenalty = 0.0f; V3 normal; if(dist > 0.0001f){normal=V3_ScaleByF(V3_AsubB(World.position[i],center), 1.0f / dist);}else{normal = (V3){0.0f,1.0f,0.0f};} float impactVel = baseVel * distPenalty;
+        float distPenalty = (radius - dist) / radius; V3 normal; if(dist > 0.0001f){normal=V3_ScaleByF(V3_AsubB(World.position[i],center), 1.0f / dist);}else{normal = (V3){0.0f,1.0f,0.0f};} float impactVel = baseVel * distPenalty;
         if (dd && origDamage > 0.0f) { DamageData splash=*dd; if (i == PLAYER1 || i == dd->owner) { splash.damage *= 0.5f;/*halve for self*/ } splash.damage *= distPenalty; float saturation = origDamage * 0.33f; if (splash.damage < saturation) { splash.damage = saturation; } splash.impactVelocity = impactVel; splash.hitpoint = World.position[i]; splash.attacknormal = normal; TakeDamage(i,splash); }
         if (World.layer[i] & L_NPC) { impactVel *= 0.5f; } ApplyImpactForce(i,vmin(impactVel,(0.5f + 5.0f * EntMass(i)) * damageScale),normal,World.position[i]);
     }
@@ -358,7 +352,7 @@ void GrenadeUpdate(u16 self) {
     }
 }
 void GrenadeOnCollision(u16 self) { i16 idx=GrenadeTypeFromConst(World.instances[self].index); if ((idx >= 7 && idx <= 9) || idx == 13) GrenadeExplode(self); }
-float GetDamageTakeAmount(DamageData* dd) { if (!dd) { return 0.0f; } float take = dd->damage; if (take <= 0.0f) { return 0.0f; } if (dd->isOtherNPC) { float crit = dd->offense - dd->defense; if (crit > 0.0f && random_range(0.0f, 1.0f) < (crit / 6.0f) && random_range(0.0f, 1.0f) < 0.2f) { take *= (1.0f + crit); } } take *= random_range(0.9f, 1.1f); if (dd->berserkActive) { take *= 4.0f/*Quad Damage!*/; } if (take < 0.0f) { take = 0.0f; } return take; }
+float GetDamageTakeAmount(DamageData* dd) { if (!dd) { return 0.0f; } float take = dd->damage; if (take <= 0.0f) { return 0.0f; } if (dd->isOtherNPC) { float crit = dd->offense - dd->defense; if (crit > 0.0f && random_range(0.0f, 1.0f) < (crit / 6.0f) && random_range(0.0f, 1.0f) < 0.2f) { take *= (1.0f + crit); } } take *= random_range(0.9f, 1.1f); if (dd->berserkActive) { take *= 4.0f/*Quad Damage!*/; } return take; }
 void SpawnImpactEffect(u16 impactType, V3 pos) { if (impactType == 0 || impactType == U16_MAX) return; u16 fx = SpawnDynamicObject(impactType); if (!EntIdxIsValid(fx)) return; World.position[fx] = pos; Entity* e = &World.instances[fx]; flag_set(&e->entflags, EF_ACTIVE, true); e->isImpactFX = true; e->delayFinished = World.pauseRelativeTime + 1.0f; }
 void ReduceCurrentLevelSecurity(SecurityType stype) {
     static const u32 score[3]={4u,10u,27u}; u8 lev = World.curLev; if (lev >= MAX_LEVELS || stype == SecurityType_None) return;
@@ -366,7 +360,7 @@ void ReduceCurrentLevelSecurity(SecurityType stype) {
     u8* dcd[3] = { &World.levCamDestroyedCnt[lev], &World.levSmNodeDestroyedCnt[lev], &World.levNodeDestroyedCnt[lev]};
     u32 t = (u32)stype - 1u, total=0u, dead=0u; if (*dcd[t] < 255u) { (*dcd[t])++; } 
     for (u32 i=0u;i<3u;++i) { total += (u32)*tot[i]*score[i]; dead += (u32)*dcd[i]*score[i]; }    if (!total) { return; }
-    u8 before = World.levelSecurity[lev], after; after = dead >= total ? 0u : (u8)(((total - dead)*100u + total - 1u) / total); if (after > 100u) after = 100u; if (after >= before && before) after = before > 1u ? (u8)(before - 1u) : before; World.levelSecurity[lev] = after;
+    u8 before = World.levelSecurity[lev], after; after = dead >= total ? 0u : (u8)(((total - dead)*100u + total - 1u) / total); if (after >= before && before) after = before > 1u ? (u8)(before - 1u) : before; World.levelSecurity[lev] = after;
     CenterStatusPrint("%s%d%s", Sys_Text.stringTable[306], (int)World.levelSecurity[lev], Sys_Text.stringTable[307]);
     if (World.levelLargeNodeCount[lev] > 0 && World.levNodeDestroyedCnt[lev] == World.levelLargeNodeCount[lev]) QuestLogNoteNodesDestroyed(lev);
 }
@@ -381,12 +375,11 @@ void ProjectileEffectImpactOnCollision(u16 self,u16 hitIdx, V3 hitPos,V3 hitNorm
     SpawnProjectileImpactParticles(e->index,hitPos,hitNormal);
     bool hostIsNPC=e->recentMostActivator<World.instCount&&IdxIsNPC(World.instances[e->recentMostActivator].index);
     if (hit->health > 0.0f || hit->cyberHealth > 0.0f) {
-        if (e->counter < e->countToTrigger) dd.damage *= 0.85f;/*per-hit falloff*/ dd.impactVelocity = dd.damage * 1.5f; if (e->counter > 0) dd.impactVelocity /= 3.0f; float dmgFinal = TakeDamage(hitIdx,dd); float tranq=-1.0f;
+        if (e->counter < e->countToTrigger) dd.damage *= 0.85f;/*per-hit falloff*/ dd.impactVelocity = dd.damage * 1.5f / 3.0f; float dmgFinal = TakeDamage(hitIdx,dd); float tranq=-1.0f;
         if (dd.isOtherNPC) {
             if (!(hit->entflags & EF_ASLEEP)) { World.invP1.justFired = World.pauseRelativeTime; }
             if (dd.attackType == Att_Trnq) { float stunAmount = vclamp(3.0f + (World.invP1.weaponEnergySetting[15] / 100.0f) * 7.0f, 3.0f, 10.0f); tranq = Tranquilize(hitIdx, stunAmount, true); }
         }
-        if (dmgFinal < 0.0f) { dmgFinal = 0.0f; }
         CreateTargetIDInstance(dmgFinal, hitIdx, tranq);
     }
     if (World.curLev != LEVEL_CYBERSPACE && !hostIsNPC) { ApplyImpactForceWithSound(hitIdx,dd.impactVelocity,dd.attacknormal,hitPos); } if (e->countToTrigger<1)e->countToTrigger=1; if (e->counter >= e->countToTrigger) { if (e->despawnInstead) { DeleteInstance(self); } else { flag_set(&e->entflags,EF_ACTIVE,false); } }
@@ -423,7 +416,7 @@ INLINE bool IsGrenade(u16 i) { return ((i >= 314 && i <= 320) || i == 370 || i =
 static bool CanVaporize(u16 self) { Entity* e=&World.instances[self]; if (e->index == 477/*sec_camera*/ || IsGrenade(e->index)) {return false;} if (IdxIsNPC(e->index)) {return ai_has_search_collider((u16)(e->index - 419));} return true; }
 static void VaporizeCorpse(u16 self,bool energyVaporized) {
     Entity* e=&World.instances[self]; if (!CanVaporize(self)) { return; } DropSearchables(self); V3 pos = World.position[self]; if (World.col[self] != CT_NONE) { pos = V3Add(pos,World.colliderCenter[self]); }
-    if (e->deathBurst != 0 && IdxInBounds((int)e->deathBurst) && !IdxIsGeometry((int)e->deathBurst)) { CreateDeathEffects(self,e->deathBurst); } else { static const u8 npcDeathFX[NUM_AI_TYPES] = { [14]=35, [16]=185, [17]=185, [23]=184 }; u16 npcID = e->index - 419; u16 fx = energyVaporized ? 188 : (IdxIsNPC(e->index) && npcID < NUM_AI_TYPES && npcDeathFX[npcID] ? npcDeathFX[npcID] : 187); SpawnDeathEffectAt(fx, pos); }
+    if (e->deathBurst != 0 && IdxInBounds((int)e->deathBurst) && !IdxIsGeometry((int)e->deathBurst)) { CreateDeathEffects(self,e->deathBurst); } else { static const u8 npcDeathFX[NUM_AI_TYPES] = { [14]=35, [16]=185, [17]=185, [23]=184 }; u16 npcID = e->index - 419; u16 fx = energyVaporized ? 188 : (IdxIsNPC(e->index) && npcDeathFX[npcID] ? npcDeathFX[npcID] : 187); SpawnDeathEffectAt(fx, pos); }
     e->modelIndex=MAX_MDLS; if (IdxIsNPC(e->index) || IdxIsSearchable(e->index)) DeleteInstance(self);
 }
 static void Death(u16 self,bool energyVaporized) {
@@ -491,7 +484,7 @@ void PatchUpdate() {
     } else { World.invP1.mediPatchPulseFinished = 0.0f; World.invP1.mediPatchPulseCount = 0; }
     if (World.invP1.patchActive & PATCH_REFLEX) {
         if (World.invP1.reflexFinishedTime < World.pauseRelativeTime && World.invP1.reflexFinishedTime != -1.0f) { World.invP1.patchActive -= PATCH_REFLEX; World.invP1.reflexFinishedTime = -1.0; World.timeScale = 1.0f; } else { World.timeScale = 0.25f; }
-    } else { if (World.timeScale != 1.0f) { World.timeScale = 1.0f; } }
+    } else { World.timeScale = 1.0f; }
     if (World.invP1.patchActive & PATCH_BERSERK) { // Berserk
         if (World.invP1.berserkFinished < World.pauseRelativeTime) { World.invP1.berserkIncrement = 0; World.invP1.patchActive -= PATCH_BERSERK; } else if (World.invP1.berserkIncTime < World.pauseRelativeTime) { World.invP1.berserkIncrement++; if (World.invP1.berserkIncrement > 6) World.invP1.berserkIncrement = 6; World.invP1.berserkIncTime = World.pauseRelativeTime + 4.0f; }
     }
@@ -505,7 +498,7 @@ void PatchUpdate() {
 // Quest Bits / Mission I/O — side effects on quest notes checklist when bits change
 static void QuestNoteMarkNew() { World.invP1.hasNewNotes = true; for (int i=0;i<18;++i) if (World.questNotesActive[i] && !World.questNotesChecked[i]) World.Sys_UI.highlightStatus[MM_NOTES] = true; }
 void QuestLogNoteLevelChanged(u8 lev) {
-    if (lev < 1 || lev > 9 || lev == 1) return;
+    if (lev <= 1 || lev > 9) return;
     World.questNotesActive[6] = true; World.questNotesChecked[6] = true;
     switch (lev) {
         case 2: World.questNotesActive[1] = true; break;
@@ -649,7 +642,7 @@ void Targetted(u16 activator, u16 self) {
     if (aioflagsHi & TARG_IOFLAGHI_CYBORG_CONVERSION) CyborgConversionToggleTargetted();
     if ((aioflags & TARG_IOFLAGS_ENEMY_ALERT) && IdxIsNPC(e->index)) AIAlert(self);
 }
-extern char ioNames[MAX_IO_NAMES][TARG_STRLEN]; INLINE V3 ScreenPointToRayOffset(V3 f,V3 r,float dx,float dy); extern u16 ioNameCount;
+extern char ioNames[MAX_IO_NAMES][TARG_STRLEN]; extern u16 ioNameCount;
 void TargetLight(u16 activator, u16 lightIdx) {
     if (!World.lightTargetnames || lightIdx >= World.loadedLights) { return; }
     u32 aioflags = World.targetIOActive ? World.targetIOActivatorIoflags : World.instances[activator].ioflags; u32 a = aioflags & (TARG_IOFLAGS_LIGHT_ON|TARG_IOFLAGS_LIGHT_OFF|TARG_IOFLAGS_LIGHT_TOGGLE); if (!a) { return; }
@@ -692,8 +685,7 @@ static const GridPuzzleDef gridPuzzleDefs[] = {/*0 R.ReactorLevel     teal  levR
 static const GridPuzzleDef* GridPuzzleDefFor(V3 pos) { for (u32 i=0;i<sizeof(gridPuzzleDefs)/sizeof(gridPuzzleDefs[0]);++i) { const GridPuzzleDef* d=&gridPuzzleDefs[i]; if (vabs(pos.x-d->pos.x)<0.05f && vabs(pos.y-d->pos.y)<0.05f && vabs(pos.z-d->pos.z)<0.05f) return d; } return NULL; }
 static void GridLoadInstance(u16 self) {
     Entity* e=&World.instances[self]; const GridPuzzleDef* def=GridPuzzleDefFor(World.position[self]); World.Sys_UI.pg_width=7; World.Sys_UI.pg_height=5; World.Sys_UI.pg_source=14; World.Sys_UI.pg_output=20;
-    if (def) { if (def->target) e->targetIdx=IOInternName(def->target); e->secThreshold=def->security; }
-    if (def) { World.Sys_UI.pg_gridType=(PuzzleGridType)def->gridType; World.Sys_UI.pg_theme=def->theme; mcpy(World.Sys_UI.pg_type,def->cellType,sizeof(def->cellType)); }
+    if (def) { if (def->target) e->targetIdx=IOInternName(def->target); e->secThreshold=def->security; World.Sys_UI.pg_gridType=(PuzzleGridType)def->gridType; World.Sys_UI.pg_theme=def->theme; mcpy(World.Sys_UI.pg_type,def->cellType,sizeof(def->cellType)); }
     else     { World.Sys_UI.pg_gridType=PuzzleGridType_King; World.Sys_UI.pg_theme=HUDColor_Gray; mset(World.Sys_UI.pg_type,PuzzleCellType_Standard,sizeof(World.Sys_UI.pg_type)); }
     for (int k=0;k<35;++k) World.Sys_UI.pg_cell[k]=Entity_GetGridCell(e,k);
     World.Sys_UI.pg_solved=e->puzzleSolved; World.Sys_UI.pg_fired=e->puzzleFired; PGEvalPuzzle();
@@ -769,14 +761,15 @@ bool FrobHeldItemIntoPanel(V3 p, V3 f, V3 r) {
             PGEvalPuzzle(); s->pg_solved = true;
             for (int k=0;k<35;++k) if (s->pg_type[k]==PuzzleCellType_Standard) s->pg_powered[k] = true;
             for (int k=0;k<35;++k) Entity_SetGridCell(e,k,s->pg_cell[k]);
-            e->puzzleSolved = s->pg_fired = e->puzzleFired = true; play_wav("buttons/keycard_success",AppliedFXVol(1.0f),(V3){0},false); UseTargets(idx,e->targetIdx); if (e->messageLingdex) { CenterStatusPrint("%s",Sys_Text.stringTable[e->messageLingdex]); }
-        } else { if (e->puzzleSolved) { return true; } World.Sys_UI.pw_solved = true; e->puzzleSolved = true; play_wav("buttons/keycard_success",AppliedFXVol(1.0f),(V3){0},false); UseTargets(idx,e->targetIdx); if (e->messageLingdex) { CenterStatusPrint("%s",Sys_Text.stringTable[e->messageLingdex]); } }
+            e->puzzleSolved = s->pg_fired = e->puzzleFired = true;
+        } else { if (e->puzzleSolved) { return true; } World.Sys_UI.pw_solved = true; e->puzzleSolved = true; }
+        play_wav("buttons/keycard_success",AppliedFXVol(1.0f),(V3){0},false); UseTargets(idx,e->targetIdx); if (e->messageLingdex) { CenterStatusPrint("%s",Sys_Text.stringTable[e->messageLingdex]); }
         ResetHeldItem(); return true;
     }
     if (World.instances[idx].index!=614 && World.instances[idx].index!=602) return false;
     RelayPanelUse(idx); return true;
 }
-static u8 ElevLabelToLevel(i8 labelIdx) { if (labelIdx>=1 && labelIdx<=9) return (u8)labelIdx; if (labelIdx==10) return 10; if (labelIdx==11) return 11; if (labelIdx==12) return 12; if (labelIdx==0) return 0;/*R*/ return 255; }
+static u8 ElevLabelToLevel(i8 labelIdx) { if (labelIdx>=0 && labelIdx<=12) return (u8)labelIdx;/*R*/ return 255; }
 bool PlayerInElevatorCell() {
     V3 pp=World.position[PLAYER1]; pp.y-=PLYR_CAM_OFS_Y;
     for (u32 i=INSTS_1ST_IDX;i<World.instCount;++i) { 
@@ -869,7 +862,6 @@ void UseEntity(u16 i) {
     else if (ent->index==608) { KeycodePanelUse(i); }
     else if (IsPuzzleGridPanel(ent->index)||IsPuzzleWirePanel(ent->index)) { PuzzlePanelUse(i); }
     else if (ent->index==603) { PaperLogUse(i); }
-    else if (IdxIsGeometry(ent->index)) { int t = UseNameTableIndex(ent->index); const char* sec = UseSecretText(ent->index,i); CenterStatusPrint("%s%s", Sys_Text.stringTable[29], sec ? sec : (t >= 0 ? Sys_Text.stringTable[t] : "")); }
     else if (IdxIsUsableObject(ent->index)) {
         World.invP1.holdingObject = true; World.invP1.heldObjIdx = ent->index; World.invP1.heldObjCustIdx = ent->customIndex; World.invP1.heldAmmo = ent->ammo; World.invP1.heldAmmo2 = ent->ammo2; World.invP1.heldObjectLoadedAlternate = ent->heldObjectLoadedAlternate;
         if (Sys_Settings.QuickItemPickup) { AddItemToInventory(ent->index,ent->customIndex); ResetHeldItem(); } else { CenterStatusPrint("%s%s", Sys_Text.stringTable[World.invP1.heldObjIdx - 307 + 326], Sys_Text.stringTable[319]); /* picked up.*/ ForceInventoryMode(); }
@@ -895,7 +887,7 @@ static void Frob(V3 p,V3 f,V3 r){
     if (World.Sys_UI.vmailActive) { World.Sys_UI.vmailActive = 0; return; } if (World.invP1.holdingObject) { if (FrobHeldItemIntoPanel(p,f,r)) { return; } DropHeldItem(); return; }
     if (TargetIDFrob(p,f,r)) { return; } float o=(float)UI_H*0.02f; RaycastHit fh={0},bh = {0}; bool ok = false; V3 d0 = ScreenPointToRayOffset(f,r,0,0); fh = Raycast(p,d0,FROB_DISTANCE,LMASK_PLAYER_FROB); bh = fh; ok = FrobRayIsFrobable(fh);float ox[8]={0,0,o,-o,o,-o,-o,o},oy[8]={-o,o,0,0,o,-o,o,-o};
     for (int i=0;i<8&&!ok;++i) { V3 d = ScreenPointToRayOffset(f,r,ox[i],oy[i]); RaycastHit th = Raycast(p,d,FROB_DISTANCE,LMASK_PLAYER_FROB); if(FrobRayIsFrobable(th)) { bh = th; ok = true; } } 
-    if (Cheats.showPhys) { World.debugLine_start = p; World.debugLineFinished = World.pauseRelativeTime + 3.0f; V3 dbg = ok ? ScreenPointToRayOffset(f,r,0,0) : d0; RaycastHit dh = ok ? bh : fh; World.debugLine_end = dh.hit ? dh.point : (V3){dbg.x*FROB_DISTANCE+p.x,dbg.y*FROB_DISTANCE+p.y,dbg.z*FROB_DISTANCE+p.z}; }
+    if (Cheats.showPhys) { World.debugLine_start = p; World.debugLineFinished = World.pauseRelativeTime + 3.0f; V3 dbg = d0; RaycastHit dh = ok ? bh : fh; World.debugLine_end = dh.hit ? dh.point : (V3){dbg.x*FROB_DISTANCE+p.x,dbg.y*FROB_DISTANCE+p.y,dbg.z*FROB_DISTANCE+p.z}; }
     if (!ok) { if (fh.hit) { u16 idx = fh.hitInstanceIndex; if (idx < World.instCount) { u16 ei = World.instances[idx].index; if (IdxIsGeometry(ei) || IdxIsDoor(ei) || World.instances[idx].index >= 595) { int t = UseNameTableIndex(ei); const char* sec = UseSecretText(ei,idx); CenterStatusPrint("%s%s",Sys_Text.stringTable[29],sec?sec:(t >= 0 ? Sys_Text.stringTable[t] : "")); return; } } } CenterStatusPrint("%s",Sys_Text.stringTable[30]); }
     else UseEntity(bh.hitInstanceIndex);
 }
@@ -905,7 +897,7 @@ void DrawAIDebug(u16 i) {
     V3 sightPt = V3Add(World.position[i],quat_rot_v3(World.rotation[i],sightPointOffsets[npcIdx])); DrawLine(sightPt,V3Add(sightPt,V3_ScaleByF(fwd,0.6f)),(Color){1.0f,1.0f,0.0f,1.0f}); V3 enemPt = World.position[PLAYER1]; enemPt.y -= 0.24f;
     RaycastHit hit = Raycast(sightPt,V3_AsubB(enemPt,sightPt),20.0f,LMASK_NPC_SIGHT); if (hit.hit && hit.hitInstanceIndex == PLAYER1) { DrawLine(sightPt,hit.point,(Color){1.0f,0.0f,0.0f,1.0f}); } else {DrawLine(sightPt,enemPt,(Color){0.0f,1.0f,1.0f,1.0f});} Entity* e = &World.instances[i]; Color dbgCol;
     if (e->currentState == AIState_Idle) dbgCol = (Color){0.0f,1.0f,0.0f,1.0f}; else if (e->currentState == AIState_Walk || e->currentState == AIState_Run) { if (e->entflags & EF_ENEM_IN_SIGHT) dbgCol = (Color){1.0f,0.0f,0.0f,1.0f}; else dbgCol = (Color){1.0f,1.0f,0.0f,1.0f}; }
-    else if (e->currentState == AIState_Attack1 || e->currentState == AIState_Attack2 || e->currentState == AIState_Attack3) dbgCol = (Color){1.0f,0.0f,1.0f,1.0f}; else if (e->currentState == AIState_Pain) dbgCol = (Color){1.0f,0.0f,1.0f,1.0f}; else if (e->currentState == AIState_Dead) dbgCol = (Color){0.5f,0.5f,0.5f,1.0f}; else { dbgCol = (Color){1.0f,0.9f,0.8f,1.0f}; }
+    else if (e->currentState == AIState_Attack1 || e->currentState == AIState_Attack2 || e->currentState == AIState_Attack3 || e->currentState == AIState_Pain) dbgCol = (Color){1.0f,0.0f,1.0f,1.0f}; else if (e->currentState == AIState_Dead) dbgCol = (Color){0.5f,0.5f,0.5f,1.0f}; else { dbgCol = (Color){1.0f,0.9f,0.8f,1.0f}; }
     DrawSphereWireframe(dbgCol, (ShapeSphere){sightPt, 0.32f});
 }
 INLINE float CamYawFromQuat(Quaternion q) { float d = __builtin_atan2f(2.0f * (q.x*q.z + q.y*q.w), 1.0f - 2.0f * (q.x*q.x + q.y*q.y)) * (180.0f / 3.14159265f); if (d < 0.0f) d += 360.0f; return d; }

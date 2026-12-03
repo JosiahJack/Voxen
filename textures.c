@@ -46,7 +46,7 @@ u32 VideoFrameTexIndex(u32 texIdx) {
             glBindBuffer(GL_SSBO,texPalID);       glBufferSubData(GL_SSBO,g_vidPalOffs[r]*sizeof(u32),s->palSize*sizeof(u32),s->pal); g_vidSizesCPU[r*2] = (i32)s->w; g_vidSizesCPU[r*2 + 1] = (i32)s->h;
             glBindBuffer(GL_SSBO,textureSizesID); glBufferSubData(GL_SSBO,(size_t)g_vidSlotTex[r]*2*sizeof(i32),2*sizeof(i32),&g_vidSizesCPU[r*2]); __atomic_store_n(&s->state, 2u, __ATOMIC_RELEASE);
         } if (s->frameTexIdx == texIdx) best = g_vidSlotTex[r];
-    } if (best == 0xFFFFFFFFu) return 0xFFFFFFFFu; return best;
+    } return best;
 }
 typedef struct { u32 img_x,img_y; i32 img_n,img_out_n; u8 img_depth, img_color_type, img_error; u16 img_palette_count; PngPalEntry img_palette[256]; u8 img_trns[256],*img_buffer,*img_buffer_end; } PngContext;    typedef struct { u8* indices; u32* palette,palSize; i32 w,h; u8* cpuRgba; } TexResult;    typedef struct TextureParseTask { u32 texCnt; _Atomic u32* shared_idx; const TextureDataParser* parser; TexResult* results; int tid; } TextureParseTask;
 typedef struct { PngContext* s; u8* idata, *expanded, *out; } PngData;    typedef struct { u16 fast[1 << 9], firstcode[16], firstsymbol[16], value[288]; i32 maxcode[17]; } PngHuffman;    typedef struct { u8 *zbuffer,*zbuffer_end,*zout,*zout_start; i32 num_bits; u32 code_buffer; PngHuffman z_length,z_distance; } pngzbuf;
@@ -62,9 +62,10 @@ static i32 PngHuf(PngHuffman* z, const u8* sl, i32 num) {
     for (i=0;i<num;++i) { int s = (num == 32) ? 5 : sl[i]; if (!s) { continue; } int c = nc[s] - z->firstcode[s] + z->firstsymbol[s]; u16 fv = (u16)((s << 9) | i); z->value[c] = (u16)i; if(s <= 9){ int j=BitReverse(nc[s],s); while (j < (1 << 9)) { z->fast[j] = fv; j += (1 << s); } } ++nc[s]; }
     return 1;
 }
-INLINE u32 PngZReceive(pngzbuf* z, int n) { if (z->num_bits < 16 && z->zbuffer < z->zbuffer_end) { do { z->code_buffer |= (u32)(*z->zbuffer++) << z->num_bits; z->num_bits += 8; } while (z->num_bits <= 24 && z->zbuffer < z->zbuffer_end); } u32 k=z->code_buffer&((1u<<n)-1); z->code_buffer>>=n; z->num_bits-=n; return k; }
+INLINE void PngZRefill(pngzbuf* z) { if (z->num_bits < 16 && z->zbuffer < z->zbuffer_end) { do { z->code_buffer |= (u32)(*z->zbuffer++) << z->num_bits; z->num_bits += 8; } while (z->num_bits <= 24 && z->zbuffer < z->zbuffer_end); } }
+INLINE u32 PngZReceive(pngzbuf* z, int n) { PngZRefill(z); u32 k=z->code_buffer&((1u<<n)-1); z->code_buffer>>=n; z->num_bits-=n; return k; }
 INLINE u32 PngHuffman_decode(pngzbuf* a, PngHuffman* z) {
-    if (a->num_bits < 16 && a->zbuffer < a->zbuffer_end) { do { a->code_buffer |= (u32)(*a->zbuffer++) << a->num_bits; a->num_bits += 8; } while (a->num_bits <= 24 && a->zbuffer < a->zbuffer_end); } int b = z->fast[a->code_buffer&511], s; if (b) { s = b >> 9; a->code_buffer >>= s; a->num_bits -= s; return b & 511; } int k = BitReverse(a->code_buffer,16); for (s=10;s<16 && k >= z->maxcode[s];++s) { }; if (s >= 16) { return 0; }
+    PngZRefill(a); int b = z->fast[a->code_buffer&511], s; if (b) { s = b >> 9; a->code_buffer >>= s; a->num_bits -= s; return b & 511; } int k = BitReverse(a->code_buffer,16); for (s=10;s<16 && k >= z->maxcode[s];++s) { }; if (s >= 16) { return 0; }
     b = (k >> (16 - s)) - z->firstcode[s] + z->firstsymbol[s]; if (b < 0 || ((u32)b) >= 288) return 0; a->code_buffer>>=s; a->num_bits -= s; return z->value[b];
 }
 static u8 PngZDefLen(int i) { return (i < 144) ? 8 : ((i < 256) ? 9 : ((i<280) ? 7 : 8)); }
@@ -94,7 +95,7 @@ static i32 CreatePngImageArena(PngArena* arena, PngData* a, u8* raw, u32 raw_len
     u32 i, j, stride = x * out_n, w_bytes = (img_n * x * 8 + 7) >> 3; i32 k, f; if (raw_len < (w_bytes + 1) * y) return 0; a->out = (u8*)PngArenaAlloc(arena, (size_t)x * y * out_n);
     for (j = 0; j < y; ++j) {
         u8 *cur=a->out+stride*j; u8 *prior=(j > 0) ? cur - stride : a->out; if ((f = *raw++) > 4) return 0; if (j == 0)f=first_row_filter[f];
-        switch (f) { case PNGFMT_NONE:case PNGFMT_SUB:for(k=0;k<img_n;++k)cur[k]=raw[k]; break; case PNGFMT_UP:for(k=0;k<img_n;++k)cur[k]=raw[k]+prior[k]; break; case PNGFMT_AVG:for(k=0;k<img_n;++k)cur[k]=raw[k]+(prior[k]>>1); break; case PNGFMT_PAETH:for(k=0;k<img_n;++k)cur[k]=raw[k]+PngPaeth(0,prior[k],0); break; case PNGFMT_AVG_1ST:for (k=0;k<img_n;++k)cur[k]=raw[k]+(0>>1); break; default:return 0;}
+        switch (f) { case PNGFMT_NONE:case PNGFMT_SUB:case PNGFMT_AVG_1ST:for(k=0;k<img_n;++k)cur[k]=raw[k]; break; case PNGFMT_UP:for(k=0;k<img_n;++k)cur[k]=raw[k]+prior[k]; break; case PNGFMT_AVG:for(k=0;k<img_n;++k)cur[k]=raw[k]+(prior[k]>>1); break; case PNGFMT_PAETH:for(k=0;k<img_n;++k)cur[k]=raw[k]+PngPaeth(0,prior[k],0); break; default:return 0;}
         if (img_n != out_n) cur[img_n] = 255; raw += img_n; cur += out_n; prior += out_n; 
         switch (f) {/*Remaining pixels in the row*/
             case PNGFMT_NONE:for(i=x-1;i>=1;--i,cur[img_n]=(img_n!=out_n ? 255 : cur[img_n]),raw+=img_n,cur+=out_n,prior+=out_n){for(k=0;k<img_n;++k)cur[k]=raw[k];} break; case PNGFMT_SUB:for (i = x - 1; i >= 1; --i, cur[img_n] = (img_n != out_n ? 255 : cur[img_n]), raw += img_n, cur += out_n, prior += out_n) { for (k = 0; k < img_n; ++k) cur[k] = raw[k] + cur[k - out_n]; } break;
@@ -116,7 +117,7 @@ static u8* LoadPng(const u8* buffer, int len, int* x, int* y, PngArena* arena, u
             case 0x49444154:if (!z.idata) { z.idata = (u8*)PngArenaAlloc(arena, len + 16); ioff = 0; } mcpy(z.idata + ioff, s.img_buffer, length); s.img_buffer += length; ioff += length; break;
             case 0x49454E44:{/*IEND*/
                 if (s.img_error){goto Label_parsesuccess;} u32 bpp = (u32)s.img_n * s.img_depth; u32 row_bytes = (s.img_x * bpp + 7) / 8; u32 rL = row_bytes * s.img_y + s.img_y; z.expanded = (u8*)PngDecode(z.idata,ioff,rL,(i32*)(&rL),arena); if (!z.expanded){z.out=NULL; PngGet32be(&s); goto Label_parsesuccess;} i32 ok;
-                if (s.img_depth < 8) { ok = CreatePngImageArena(arena,&z,z.expanded,rL,1,row_bytes,s.img_y, 1); if(ok){u32 nP=s.img_x*s.img_y; u8* samples=(u8*)PngArenaAlloc(arena,nP); if(!samples){ok=0;}else{u8 maxv=(u8)((1u<<s.img_depth)-1); for(u32 row=0;row<s.img_y;++row){u8* rp=z.out+row*row_bytes; for(u32 col=0;col<s.img_x;++col){u32 bit=col*s.img_depth; samples[row*s.img_x+col]=(rp[bit>>3]>>(8-s.img_depth-(u8)(bit&7)))&maxv;}} z.out=samples;}}}
+                if (s.img_depth < 8) { ok = CreatePngImageArena(arena,&z,z.expanded,rL,1,row_bytes,s.img_y, 1); if(ok){u32 nP=s.img_x*s.img_y; u8* samples=(u8*)PngArenaAlloc(arena,nP); u8 maxv=(u8)((1u<<s.img_depth)-1); for(u32 row=0;row<s.img_y;++row){u8* rp=z.out+row*row_bytes; for(u32 col=0;col<s.img_x;++col){u32 bit=col*s.img_depth; samples[row*s.img_x+col]=(rp[bit>>3]>>(8-s.img_depth-(u8)(bit&7)))&maxv;}} z.out=samples;}}
                 else { s.img_out_n = (s.img_color_type == 3) ? 1 : ((s.img_n + 1 == 4) ? 4 : s.img_n); ok = CreatePngImageArena(arena,&z,z.expanded, rL,s.img_out_n,s.img_x,s.img_y,s.img_n); }
                 if (ok && s.img_color_type==3 && pal && s.img_palette_count && s.img_palette_count<=256) {
                     for (u32 p=0;p<s.img_palette_count;++p) pal[p]=(u32)s.img_palette[p].r | (u32)s.img_palette[p].g<<8 | (u32)s.img_palette[p].b<<16 | (u32)s.img_trns[p]<<24;
@@ -125,12 +126,10 @@ static u8* LoadPng(const u8* buffer, int len, int* x, int* y, PngArena* arena, u
                 } else if (ok && (s.img_color_type==2 || s.img_color_type==6)) { /*Already RGBA, including promoted RGB.*/
                 } else if (ok) {
                     u32 nP = s.img_x * s.img_y; u8* rgba = (u8*)PngArenaAlloc(arena, (size_t)nP * 4);
-                    if (rgba) {
                         if (s.img_color_type == 3) { for (u32 p = 0; p < nP; ++p) {u8 idx=z.out[p]; if (idx>=s.img_palette_count){idx=0;} PngPalEntry* e=&s.img_palette[idx]; rgba[p*4+0]=e->r; rgba[p*4+1]=e->g; rgba[p*4+2]=e->b; rgba[p*4+3]=s.img_trns[idx];} }  // indexed -> palette lookup (z.out is 1 index byte/pixel, any depth)
                         else if (s.img_color_type == 0) {/*grayscale -> replicate into RGB, alpha 255 (no tRNS gray-key support)*/ u8 scale=s.img_depth<8 ? (u8)(255 / ((1u << s.img_depth) - 1)) : 1; for (u32 p = 0; p < nP; ++p) { u8 g = (s.img_depth < 8) ? (u8)(z.out[p] * scale) : z.out[p]; rgba[p*4+0]=g; rgba[p*4+1]=g; rgba[p*4+2]=g; rgba[p*4+3]=255;}}
                         else if (s.img_color_type == 4) {/*grayscale+alpha -> replicate into RGB, keep alpha*/ for (u32 p=0; p<nP;++p){u8 g=z.out[p*2],a=z.out[p*2+1]; rgba[p*4+0]=g; rgba[p*4+1]=g; rgba[p*4+2]=g; rgba[p*4+3]=a;}}
                         z.out = rgba;
-                    } else z.out = NULL;
                 } else z.out = NULL; 
                 PngGet32be(&s); goto Label_parsesuccess;
             } default: s.img_buffer += length; break;
@@ -141,7 +140,7 @@ u8* PngLoad(const u8* buffer, int len, int* x, int* y, PngArena* arena) { return
 static void* TextureParsingWorker(void* arg) {
     TextureParseTask* t = (TextureParseTask*)arg; PalScratch* sc = (PalScratch*)OS_Alloc(sizeof(PalScratch)); u32 i;
     while ((i = __atomic_fetch_add((u32*)t->shared_idx,1,0)) < t->texCnt) {
-        if (i>=t->parser->count || t->parser->entries[i].index==U16_MAX) continue;
+        if (t->parser->entries[i].index==U16_MAX) continue;
         doubleSidedTexture[i]   = t->parser->entries[i].doublesided;
         transparentTexture[i]   = t->parser->entries[i].transparent;
         particleBlendTexture[i] = t->parser->entries[i].blend;
@@ -258,7 +257,7 @@ const TextureAnimClip textureAnimClips[NUM_TEXTURE_CLIPS] = {
 void TextureSequenceInit(u16 self, char* trimmed_value) {
     Entity* e=&World.instances[self]; if (trimmed_value[0] == '\0') { e->textureAnimating = false; e->modelIndex = EDefs[e->index].modelIndex; return;} e->textureAnimating = true; e->texAnimLight = e->texAnimLight2 = U16_MAX; e->texFrame = e->texGlowFrame = 0;
     size_t vlen = slen(trimmed_value); size_t d = vlen; while (d > 0 && trimmed_value[d - 1] >= '0' && trimmed_value[d - 1] <= '9') { --d; } if(vlen - d >= 1 && vlen - d <= 2 && d >= 7 && sCompUpToLen(trimmed_value + d - 7,"CamView",7) == 0) { int cvn = 0; for (size_t k=d;k<vlen;++k) { cvn = cvn * 10 + (trimmed_value[k] - '0'); } if (cvn >= 1 && cvn <= 64) { e->textureAnimating = false; e->camView = (u8)(cvn - 1); return;} }
-    for (int i=0;i<NUM_TEXTURE_CLIPS;++i) { if (sEqual(trimmed_value,textureAnimClips[i].name)) { World.instances[self].texAnimClip = i; return; } } e->textureAnimating = false; /*Couldn't find match, just don't animate.*/
+    for (int i=0;i<NUM_TEXTURE_CLIPS;++i) { if (sEqual(trimmed_value,textureAnimClips[i].name)) { e->texAnimClip = i; return; } } e->textureAnimating = false; /*Couldn't find match, just don't animate.*/
 }
 void TextureSequenceStart(u16 self, u8 clipIndex) {
     Entity* e = &World.instances[self]; if (clipIndex >= NUM_TEXTURE_CLIPS) return; 

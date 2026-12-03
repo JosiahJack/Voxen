@@ -345,7 +345,7 @@ static void OwnedMinigameNames(char* out, size_t n) {
 }
 static void SysUIDataClose() { MFD_CloseData(); World.Sys_UI.objectInUsePos=(V3){999.0f,999.0f,999.0f}; }
 void UI_KeycodeClose() { World.Sys_UI.mouseClickHeldOverGUI=true; World.Sys_UI.tetheredKeypadKeycode=U16_MAX; World.Sys_UI.keycodeValid=false; World.Sys_UI.keycodeHuns=World.Sys_UI.keycodeTens=World.Sys_UI.keycodeOnes=-1; World.Sys_UI.keycodeEntry=-1; World.Sys_UI.keycodeValue=0; World.Sys_UI.keycodeSolved=false; SysUIDataClose(); }
-void UI_ElevFloorClick(i32 btn) { World.Sys_UI.mouseClickHeldOverGUI = true; if (btn < 0 || btn > 7) return;
+void UI_ElevFloorClick(i32 btn) { World.Sys_UI.mouseClickHeldOverGUI = true;
     if (World.Sys_UI.linkedElevatorDoor==U16_MAX) { CenterStatusPrint("%s",Sys_Text.stringTable[6]); return; }/*Too far away from that.*/
     Entity* door=&World.instances[World.Sys_UI.linkedElevatorDoor]; bool doorClosed=door->doorOpen==DoorState_Closed;
     if (!PlayerInElevatorCell()) { CenterStatusPrint("%s",Sys_Text.stringTable[6]); return; }/*Must be inside the elevator.*/
@@ -412,7 +412,7 @@ void PGEvalPuzzle() {
     i32 out = (i32)s->pg_output; if (out >= 0 && out < n && s->pg_powered[out]) s->pg_solved = true;
 }
 void UI_PuzzleGridCell(i32 cell) {
-    World.Sys_UI.mouseClickHeldOverGUI = true; if (World.Sys_UI.tetheredPGP == U16_MAX || World.Sys_UI.pg_solved) { return; } i32 n = (i32)(World.Sys_UI.pg_width * World.Sys_UI.pg_height); if (n <= 0 || cell < 0 || cell >= n) { return; } if (World.Sys_UI.pg_type[cell] != PuzzleCellType_Standard) { return; }    
+    World.Sys_UI.mouseClickHeldOverGUI = true; if (World.Sys_UI.tetheredPGP == U16_MAX || World.Sys_UI.pg_solved) { return; } i32 n = (i32)(World.Sys_UI.pg_width * World.Sys_UI.pg_height); if (cell >= n) { return; } if (World.Sys_UI.pg_type[cell] != PuzzleCellType_Standard) { return; }
     PuzzleGridType gt = (World.diffPuz == 1) ? (PuzzleGridType)PuzzleGridType_King : (PuzzleGridType)World.Sys_UI.pg_gridType;
     switch (gt) {
         case PuzzleGridType_King:   PGFlipperKing(cell);   break;
@@ -442,13 +442,13 @@ static void PWClickEnd(i32 spot,bool colRH) {
 static float PWMatchValue() { float match=0.0f; for (i8 w=0;w<7;++w) { if (!World.Sys_UI.pw_wireOn[w]) { continue; } i8 l = PWFindCol(World.Sys_UI.pw_curL,w), r = PWFindCol(World.Sys_UI.pw_curR,w); if (l>=0 && l==World.Sys_UI.pw_tgtL[w]) match += 0.19f; if (r>=0 && r==World.Sys_UI.pw_tgtR[w]) match += 0.19f; } if (World.diffPuz==1) { match += 0.19f; } return match; }
 static void PWEval() { float match=PWMatchValue(); bool all=true; for (i8 w=0;w<7;++w) { if (!World.Sys_UI.pw_wireOn[w]) continue; i8 l=PWFindCol(World.Sys_UI.pw_curL,w),r=PWFindCol(World.Sys_UI.pw_curR,w); if (!(l>=0 && l==World.Sys_UI.pw_tgtL[w] && r>=0 && r==World.Sys_UI.pw_tgtR[w])) all=false; } World.Sys_UI.pw_solved=(match>0.92f || all); }
 void UI_WireNodeClick(i32 node) {
-    World.Sys_UI.mouseClickHeldOverGUI = true; if (World.Sys_UI.tetheredPWP == U16_MAX || World.Sys_UI.pw_solved || node < 0 || node > 13) { return; } if (!World.Sys_UI.pw_rowActive[node%7]) { return; }
+    World.Sys_UI.mouseClickHeldOverGUI = true; if (World.Sys_UI.tetheredPWP == U16_MAX || World.Sys_UI.pw_solved) { return; } if (!World.Sys_UI.pw_rowActive[node%7]) { return; }
     PWClickEnd(node % 7, node >= 7); PWEval(); if (World.Sys_UI.pw_solved) { u16 pw=World.Sys_UI.tetheredPWP; if (pw>=INSTS_1ST_IDX && pw<World.instCount) { UseTargets(pw,World.instances[pw].targetIdx); if (World.instances[pw].messageLingdex) CenterStatusPrint("%s",Sys_Text.stringTable[World.instances[pw].messageLingdex]); } }
 }
 void UI_WireClose() { World.Sys_UI.mouseClickHeldOverGUI=true; World.Sys_UI.tetheredPWP=U16_MAX; World.Sys_UI.pw_solved=false; World.Sys_UI.pw_selectedWire=-1; SysUIDataClose(); }
 void UI_BlockedClose() { World.Sys_UI.mouseClickHeldOverGUI=true; SysUIDataClose(); }
 void UI_SysAnalyzerClose() { World.Sys_UI.mouseClickHeldOverGUI=true; MFD_CloseData(); }
-void UI_MinigameStart(bool rh, i32 game) { World.Sys_UI.mouseClickHeldOverGUI=true; World.Sys_UI.lastMinigameSideRH=rh; if (game<0||game>8) return; if (!World.invP1.hasMinigame) return; World.Sys_UI.mg_current=(i8)game; World.Sys_UI.mg_running[rh?1:0]=true; if (game==1) Mg15Reset(); CenterStatusPrint("%s %s",Sys_Text.stringTable[1021],mgName[game]); play_wav("hud/tab",AppliedFXVol(1.0f),(V3){0},false); }
+void UI_MinigameStart(bool rh, i32 game) { World.Sys_UI.mouseClickHeldOverGUI=true; World.Sys_UI.lastMinigameSideRH=rh; if (!World.invP1.hasMinigame) return; World.Sys_UI.mg_current=(i8)game; World.Sys_UI.mg_running[rh?1:0]=true; if (game==1) Mg15Reset(); CenterStatusPrint("%s %s",Sys_Text.stringTable[1021],mgName[game]); play_wav("hud/tab",AppliedFXVol(1.0f),(V3){0},false); }
 void UI_MinigameInput(bool rh, i32 x, i32 y) { World.Sys_UI.mouseClickHeldOverGUI=true; if (World.Sys_UI.mg_current==1) Mg15Click(rh,x,y); }
 void UI_MinigameBack(bool rh) { World.Sys_UI.mouseClickHeldOverGUI=true; if (World.Sys_UI.mg_current<0) return; World.Sys_UI.mg_current=-1; World.Sys_UI.mg_running[rh?1:0]=false; play_wav("hud/tab",AppliedFXVol(1.0f),(V3){0},false); }
 static i32 UILogWrap(char* out, i32 outSz, i32 startChar, i32 maxLines) {/*word-wraps the whole log; emits lines starting at or after startChar (up to maxLines) into out joined by \n; returns the total wrapped line count*/
@@ -484,19 +484,19 @@ static void UIOpenEntryAndRead(i32 idx, bool playable) {
     if (idx<0||idx>=LOGCNT) return; World.Sys_UI.logReferenceIndex=(u16)idx; World.Sys_UI.MFD_ReaderView=MFD_READER_TEXT; World.Sys_UI.logReaderPage=0;
     if (playable && (World.invP1.hasHardware&HW_ERD) && audioLogs[idx] && audioLogs[idx][0]) PlayLog(idx); World.invP1.readLog[idx]=true; CheckForUnreadLogs(); if (!World.invP1.hasNewEmail && !World.invP1.hasNewLogs && !World.invP1.hasNewNotes) World.Sys_UI.highlightStatus[MM_EMAIL_TABLE]=World.Sys_UI.highlightStatus[MM_LOG_TABLE]=World.Sys_UI.highlightStatus[MM_DATA_TABLE]=false;
 }
-void UI_LogTableClick(i32 level) { World.Sys_UI.mouseClickHeldOverGUI=true; if (level<0||level>9) return; World.invP1.hardwareIsActive|=HW_ERD; World.Sys_UI.logFolderCount=0; World.Sys_UI.MFD_ReaderView=MFD_READER_FOLDER; for (i32 i=0;i<LOGCNT && World.Sys_UI.logFolderCount<15;++i) if (World.invP1.hasLog[i] && Sys_Text.audioLogLevelFound[i]==(u8)level) { World.Sys_UI.logFolderList[World.Sys_UI.logFolderCount]=(i16)i; World.Sys_UI.logFolderCount++; } play_wav("hud/tab",AppliedFXVol(1.0f),(V3){0},false); }
-void UI_LogEntryClick(i32 entry) { World.Sys_UI.mouseClickHeldOverGUI=true; if (entry<0||entry >= (i32)World.Sys_UI.logFolderCount) return; UIOpenEntryAndRead((i32)World.Sys_UI.logFolderList[entry],true); }
+void UI_LogTableClick(i32 level) { World.Sys_UI.mouseClickHeldOverGUI=true; World.invP1.hardwareIsActive|=HW_ERD; World.Sys_UI.logFolderCount=0; World.Sys_UI.MFD_ReaderView=MFD_READER_FOLDER; for (i32 i=0;i<LOGCNT && World.Sys_UI.logFolderCount<15;++i) if (World.invP1.hasLog[i] && Sys_Text.audioLogLevelFound[i]==(u8)level) { World.Sys_UI.logFolderList[World.Sys_UI.logFolderCount]=(i16)i; World.Sys_UI.logFolderCount++; } play_wav("hud/tab",AppliedFXVol(1.0f),(V3){0},false); }
+void UI_LogEntryClick(i32 entry) { World.Sys_UI.mouseClickHeldOverGUI=true; if (entry >= (i32)World.Sys_UI.logFolderCount) return; UIOpenEntryAndRead((i32)World.Sys_UI.logFolderList[entry],true); }
 static i32 UIEmailRefAt(i32 pos) { i32 c = 0; for (i32 i=0;i<LOGCNT;++i) if (World.invP1.hasLog[i] && Sys_Text.audioLogType[i] ==  AudioLogType_Email) { if (c == pos) return i; ++c; } return -1; }
 static i32 UIDataRefAt(i32 pos ) { i32 c = 0; for (i32 i=0;i<LOGCNT;++i) if (World.invP1.hasLog[i] && Sys_Text.audioLogType[i] == AudioLogType_Papers) { if (c == pos) return i; ++c; } return -1; }
-void UI_EmailEntryClick(i32 entry) { World.Sys_UI.mouseClickHeldOverGUI = true; if (entry < 0 || entry > 14) return; i32 idx = UIEmailRefAt(entry); if (idx < 0) return; UIOpenEntryAndRead(idx,false); }/*emails have no voice track*/
-void UI_DataEntryClick(i32 entry)  { World.Sys_UI.mouseClickHeldOverGUI = true; if (entry < 0 || entry > 12) return; i32 idx =  UIDataRefAt(entry); if (idx < 0) return; UIOpenEntryAndRead(idx,false); }
+void UI_EmailEntryClick(i32 entry) { World.Sys_UI.mouseClickHeldOverGUI = true; i32 idx = UIEmailRefAt(entry); if (idx < 0) return; UIOpenEntryAndRead(idx,false); }/*emails have no voice track*/
+void UI_DataEntryClick(i32 entry)  { World.Sys_UI.mouseClickHeldOverGUI = true; i32 idx =  UIDataRefAt(entry); if (idx < 0) return; UIOpenEntryAndRead(idx,false); }
 void UI_CloseReader() { World.Sys_UI.vmailActive=0; World.Sys_UI.logReaderPage=0; MFD_CloseData(); if (World.Sys_UI.mfdTab[0]==5) World.Sys_UI.mfdTab[0]=World.Sys_UI.mfdSelected[0]=World.Sys_UI.mfdReturnTab[0]; World.Sys_UI.MFD_ReaderView=MFD_READER_CONTENTS; }
 void UI_CloseReaderStopAudio() { stop_message(); World.Sys_UI.logActive=false; UI_CloseReader(); }
 void UI_LogMore() { World.Sys_UI.mouseClickHeldOverGUI=true; if (World.Sys_UI.MFD_ReaderView!=MFD_READER_TEXT) return; if (UILogHasMore()) { World.Sys_UI.logReaderPage++; return; }/*[MORE]*/ UI_CloseReader(); }
 void UI_LogBack() { World.Sys_UI.mouseClickHeldOverGUI=true; if (World.Sys_UI.MFD_ReaderView==MFD_READER_TEXT) { if (World.Sys_UI.logReaderPage>0) { World.Sys_UI.logReaderPage--; return; } return; } if (World.Sys_UI.MFD_ReaderView==MFD_READER_FOLDER) World.Sys_UI.MFD_ReaderView=MFD_READER_CONTENTS; }
-void UI_HardwareRowClick(i32 idx) { World.Sys_UI.mouseClickHeldOverGUI=true; if (idx<0||idx>=HW_COUNT) return; World.invP1.hardwareInvCurrent=idx; play_wav("hud/tab",AppliedFXVol(1.0f),(V3){0},false); bool rh=World.Sys_UI.lastItemSideRH; World.Sys_UI.mfdHardwareItem=true; World.Sys_UI.mfdGeneralItem=false; softwareInvCurrent=-1; World.Sys_UI.mfdConsumable=0; World.Sys_UI.mfdItemReader[0]=World.Sys_UI.mfdItemReader[1]=false; if (idx==HW_SYS_IDX) { MFD_OpenData(World.Sys_UI.lastDataSideRH,7); return; } World.Sys_UI.mfdTab[1+!!rh]=2; }
+void UI_HardwareRowClick(i32 idx) { World.Sys_UI.mouseClickHeldOverGUI=true; World.invP1.hardwareInvCurrent=idx; play_wav("hud/tab",AppliedFXVol(1.0f),(V3){0},false); bool rh=World.Sys_UI.lastItemSideRH; World.Sys_UI.mfdHardwareItem=true; World.Sys_UI.mfdGeneralItem=false; softwareInvCurrent=-1; World.Sys_UI.mfdConsumable=0; World.Sys_UI.mfdItemReader[0]=World.Sys_UI.mfdItemReader[1]=false; if (idx==HW_SYS_IDX) { MFD_OpenData(World.Sys_UI.lastDataSideRH,7); return; } World.Sys_UI.mfdTab[1+!!rh]=2; }
 void UI_SoftwareRowClick(i32 idx,bool dbl) {
-    World.Sys_UI.mouseClickHeldOverGUI=true; if (idx<0||idx>6) return; bool cyber = World.curLev == LEVEL_CYBERSPACE;/*row 0 ICE Drill, 1 Pulser, 2 Cyber Shield, 3 Turbo, 4 Decoy, 5 Recall, 6 Games*/
+    World.Sys_UI.mouseClickHeldOverGUI=true; bool cyber = World.curLev == LEVEL_CYBERSPACE;/*row 0 ICE Drill, 1 Pulser, 2 Cyber Shield, 3 Turbo, 4 Decoy, 5 Recall, 6 Games*/
     softwareInvCurrent=(i8)idx; play_wav("hud/tab",AppliedFXVol(1.0f),(V3){0},false); bool rh=World.Sys_UI.lastItemSideRH; World.Sys_UI.mfdHardwareItem=false; World.Sys_UI.mfdGeneralItem=false; World.Sys_UI.mfdConsumable=0; World.Sys_UI.mfdItemReader[0]=World.Sys_UI.mfdItemReader[1]=false; World.Sys_UI.mfdTab[1+!!rh]=2; if (idx==SW_GAMES) { if (World.invP1.hasMinigame) { if (!cyber) { World.Sys_UI.mg_current=-1; MFD_OpenData(World.Sys_UI.lastMinigameSideRH,9);/*games are a data-tab view, so they open on the last-used games side (left by default)*/ } CenterStatusPrint("%s",Sys_Text.stringTable[cyber ? 443 : 309]); play_wav("hud/tab",AppliedFXVol(1.0f),(V3){0},false); } return; } if (!dbl) return;
     if (idx==SW_DRILL)  { World.invP1.isPulserNotDrill = false; play_wav("hud/changeweapon",AppliedFXVol(1.0f),(V3){0},false);/*changeweapon*/ return; }
     if (idx==SW_PULSER) { World.invP1.isPulserNotDrill = true;  play_wav("hud/changeweapon",AppliedFXVol(1.0f),(V3){0},false);/*changeweapon*/ return; }
@@ -535,7 +535,7 @@ static const u16 lfOffsets[LF_LAST]={__builtin_offsetof(Light,pos.x),__builtin_o
 static void LightFieldValueText(u8 slot, u16 li, char* out, size_t n) { if (slot >= LF_LAST) { if (n) out[0] = 0; return; } sFormat(out,n,(slot >= LF_COLR && slot <= LF_COLB) || slot >= LF_SDIRX ? "%.3f" : "%.2f",(double)(*(float*)((u8*)&World.lights[li]+lfOffsets[slot]))); }
 static void LightFieldWrite(u16 li, float f) { Light* L = &World.lights[li]; if (editFieldSlot>=LF_LAST) return; *(float*)((u8*)L+lfOffsets[editFieldSlot])=f; if(editFieldSlot<=LF_POSZ){World.lightsNewPosition[li]=L->pos;flag_set(&L->lflags,LDIRTY,true);} if(editFieldSlot>=LF_SDIRX&&editFieldSlot<=LF_SDIRW)L->spotDir=quat_normalize(L->spotDir); }
 static void LightFieldCommitLive() { if (!EditLightSelIsActive()) return; float f = 0; {const char* p = editFieldBuffer; f = fast_atof(&p); } LightFieldWrite(editModeLightSelection,f); }
-static void LightFieldStep(float delta) { if (!editFieldEditing || !EditLightSelIsActive()) return; float cur; {const char* p = editFieldBuffer; cur = fast_atof(&p); } i32 steps = delta > 0 ? (i32)(delta + 0.5f) : -(i32)((-delta) + 0.5f); cur += steps*0.01f; i32 prec = ((editFieldSlot >= LF_COLR && editFieldSlot <= LF_COLB) || (editFieldSlot >= LF_SDIRX && editFieldSlot <= LF_SDIRW)) ? 3 : 2; sFormat(editFieldBuffer,40,prec == 3 ? "%.3f" : "%.2f",(double)cur); LightFieldCommitLive();}
+static void LightFieldStep(float delta) { if (!editFieldEditing || !EditLightSelIsActive()) return; float cur; {const char* p = editFieldBuffer; cur = fast_atof(&p); } i32 steps = (i32)vround(delta); cur += steps*0.01f; i32 prec = ((editFieldSlot >= LF_COLR && editFieldSlot <= LF_COLB) || (editFieldSlot >= LF_SDIRX && editFieldSlot <= LF_SDIRW)) ? 3 : 2; sFormat(editFieldBuffer,40,prec == 3 ? "%.3f" : "%.2f",(double)cur); LightFieldCommitLive();}
 static void LightTypeCycle() { if (!EditLightSelIsActive()) return; Light* L = &World.lights[editModeLightSelection]; bool spot = !(L->lflags & LSPOT); flag_set(&L->lflags,LSPOT,spot); flag_set(&L->lflags,LDIR,false); }
 static const Quaternion lfDirQuat[6] = {{0,0,0,1},{0,0.70710678f,0,0.70710678f},{0,1,0,0},{0,-0.70710678f,0,0.70710678f},{-0.70710678f,0,0,0.70710678f},{0.70710678f,0,0,0.70710678f}};/*N,E,S,W,Up,Dn*/
 static void LightDirSet(u8 d) { if (!EditLightSelIsActive()||d>=6) return; World.lights[editModeLightSelection].spotDir = lfDirQuat[d]; }
@@ -546,15 +546,15 @@ static void EditFieldWrite(u16 s,float f,i32 iv) { void* p = EditFieldPtr(editFi
 static void EditFieldCommitLive() { if(EditLightSelIsActive()){LightFieldCommitLive();return;}if(!EditSelIsActive())return;u16 s=editModeSelection;float f=0;{const char* p=editFieldBuffer;f=fast_atof(&p);}EditFieldWrite(s,f,s2i32(editFieldBuffer)); }
 static void EditFieldStep(float delta) {
     if (!editFieldEditing) return; if (EditLightSelIsActive()) { LightFieldStep(delta); return; } if (!EditSelIsActive()) return; float cur; { const char* p = editFieldBuffer; cur = fast_atof(&p); }
-    if (editFieldSlot < EF_TEX) { i32 steps = delta > 0 ? (i32)(delta + 0.5f) : -(i32)((-delta) + 0.5f); cur += steps*0.01f; i32 prec = (editFieldSlot >= EF_ROTX && editFieldSlot <= EF_ROTW) ? 3 : 2; sFormat(editFieldBuffer,40,prec == 3 ? "%.3f" : "%.2f",(double)cur); }
-    else { i32 steps = delta > 0 ? (i32)(delta + 0.5f) : -(i32)((-delta) + 0.5f); i32 iv = (i32)cur + steps; iv = vclamp(iv,0,(editFieldSlot == EF_MODEL?MAX_MDLS - 1 : MAXTEX - 1)); sFormat(editFieldBuffer,40,"%d",iv); }
+    if (editFieldSlot < EF_TEX) { i32 steps = (i32)vround(delta); cur += steps*0.01f; i32 prec = (editFieldSlot >= EF_ROTX && editFieldSlot <= EF_ROTW) ? 3 : 2; sFormat(editFieldBuffer,40,prec == 3 ? "%.3f" : "%.2f",(double)cur); }
+    else { i32 steps = (i32)vround(delta); i32 iv = (i32)cur + steps; iv = vclamp(iv,0,(editFieldSlot == EF_MODEL?MAX_MDLS - 1 : MAXTEX - 1)); sFormat(editFieldBuffer,40,"%d",iv); }
     EditFieldCommitLive();
 }
 void EditFieldKey(i32 keycode){
     if(!editFieldEditing)return; if(keycode==KEY_ESCAPE){EditStop();return;} if(keycode==KEY_ENTER||keycode==KEY_KP_ENTER){EditStop();return;}
     size_t len=slen(editFieldBuffer); bool changed = false, isTopRow = (keycode >= KEY_0 && keycode <= KEY_9);
          if ((isTopRow || (keycode >= KEY_KP_0 && keycode <= KEY_KP_9)) && len < 39) { i32 base = isTopRow ? KEY_0 : KEY_KP_0; editFieldBuffer[len] = (char)('0' + (keycode - base)); editFieldBuffer[len + 1] = '\0'; changed = true; }
-    else if ((keycode == KEY_MINUS || keycode == KEY_KP_SUBTRACT) && len == 0 && len < 39) { editFieldBuffer[len] = '-'; editFieldBuffer[len + 1] = '\0'; changed = true; }
+    else if ((keycode == KEY_MINUS || keycode == KEY_KP_SUBTRACT) && len == 0) { editFieldBuffer[len] = '-'; editFieldBuffer[len + 1] = '\0'; changed = true; }
     else if (keycode == KEY_PERIOD || keycode == KEY_KP_DECIMAL) { bool hasdot = false; for(size_t k=0;k<len&&!hasdot;++k)if(editFieldBuffer[k]=='.')hasdot=true;if(!hasdot&&len<39){editFieldBuffer[len]='.';editFieldBuffer[len+1]='\0';changed=true;}}
     else if (keycode == KEY_BACKSPACE) { if(len>0){editFieldBuffer[len-1]='\0';changed=true;}}
     if(changed)EditFieldCommitLive();
@@ -615,7 +615,7 @@ void RenderGeneralItem(bool isRH) {
 void RenderSearchFX() {
     for (int side=0;side<2;++side) {
         if (!World.Sys_UI.searchFXActive[side]) continue; float elapsed = World.pauseRelativeTime - World.Sys_UI.searchFXStartTime[side]; if (elapsed >= 1.0f) { World.Sys_UI.searchFXActive[side] = false; continue; } if (Cheats.noHUD || (World.Sys_UI.mfdTab[1+!!side])!=4 || World.Sys_UI.MFD_Data!=5 || World.Sys_UI.tetheredSearchable==U16_MAX) continue;
-        float t = elapsed / 1.0f; if (t > 1.0f) t = 1.0f;
+        float t = elapsed;
         float p = t < 0.4f ? t / 0.4f : 1.0f;/*scale up first 0.4s, hold*/
         float ep = 1.0f - (1.0f - p) * (1.0f - p) * (1.0f - p);/*ease-out cubic*/
         float scale = 40.0f + ep * (263.0f - 40.0f), w = scale, h = scale * 240.0f / 263.0f;
@@ -762,10 +762,10 @@ void SideMFD(bool isRH) { // 320x240
             UIRText(MID(isRH,MEDIA_HEADER),x+6,540,T_YELLOW,FONT_NORMAL,0.8f,260,Sys_Text.stringTable[349]);
             for(u8 section=0;section<4;++section){if(section==MM_NOTES && !World.diffMis)continue; bool sectionSelected=World.Sys_UI.MFD_MediaTab==section,unread=World.Sys_UI.highlightStatus[section]; UIRImg(MID(isRH,MEDIA_TAB_0)+section,(i16)(x+65*section),718,65,40,sectionSelected||unread?1087:1086); RenderTextL(x+65*section,718,sectionSelected?T_GREEN_MENU:T_GREEN_MENU_SHADOW,FONT_NORMAL,0.8,"%s",Sys_Text.stringTable[labels[section]]);}
         } else if (tab == 3 && World.curLev < LEVEL_CYBERSPACE && !Cheats.noHUD) {
-            u8 aside=isRH?1:0;
-            if (World.Sys_UI.autoSide[aside]) { i16 x = (i16)(24 + (isRH ? (1022 - 24) : 0) + (320 - 71)/2), y = (i16)(524 + (200 - 71) / 2); RenderUIImage(x,y,71,71,(u16)(2153 + World.curLev));/*Side Map*/ }
+            u8 aside=isRH?1:0; i16 bx = isRH ? 1022 : 24;
+            if (World.Sys_UI.autoSide[aside]) { i16 x = bx + (320 - 71)/2, y = (i16)(524 + (200 - 71) / 2); RenderUIImage(x,y,71,71,(u16)(2153 + World.curLev));/*Side Map*/ }
             else { glBindFramebuffer(GL_READ_FRAMEBUFFER,amFBO); glBindFramebuffer(GL_DRAW_FRAMEBUFFER,uiFBO); for (int side=0;side<2;++side) if ((World.Sys_UI.mfdTab[1 + !!side])==3) { int x = side ? 1022 : 24; glBlitFramebuffer(0,AM_H,AM_W,0,x,UI_H - 524 - 200,x + 320,UI_H - 524,GL_COLOR_BUFFER_BIT,GL_LINEAR); } glBindFramebuffer(GL_READ_FRAMEBUFFER,uiFBO); glBindFramebuffer(GL_DRAW_FRAMEBUFFER,uiFBO); /*Top Map*/ }
-            i16 cx = (i16)(24 + (isRH ? (1022 - 24) : 0) + 320 / 2), fy = 691;
+            i16 cx = bx + 320 / 2, fy = 691;
             UIRImg(MID(isRH,AUTOMAP_ZOOM_OUT),cx - 40,fy,20,14,1087);  RenderTextL(cx -  40,fy,UIOver(MID(isRH,AUTOMAP_ZOOM_OUT)) ? T_YELLOW : T_GREEN,FONT_NORMAL,0.8,"-");
             UIRImg(MID(isRH, AUTOMAP_ZOOM_IN),cx - 65,fy,20,14,1087);  RenderTextL(cx -  65,fy, UIOver(MID(isRH,AUTOMAP_ZOOM_IN)) ? T_YELLOW : T_GREEN,FONT_NORMAL,0.8,"+");
             UIRImg(MID(isRH,    AUTOMAP_FULL),cx + 55,fy,40,14,1087);  RenderTextL(cx +  55,fy,    UIOver(MID(isRH,AUTOMAP_FULL)) ? T_YELLOW : T_GREEN,FONT_NORMAL,0.8,"%s",Sys_Text.stringTable[889]);
@@ -871,9 +871,7 @@ void SideMFD(bool isRH) { // 320x240
                     for (u8 g=0;g<9;++g) { if (!(World.invP1.hasMinigame&(1u<<g))) continue; UIRImg(MID(isRH,MINIGAME_0)+g,(i16)(mgX[g]+dx),mgY[g],115,24,0); RenderTextL((i16)(mgX[g]+5+dx),(i16)(mgY[g]+1),T_GREEN,FONT_NORMAL,0.8,"%s",mgName[g]); }
                     UIR(MID(isRH,MINIGAMES_FOOTER),97+dx,726,(i16)(MeasureLineAdvance("Don't Play on",FONT_NORMAL)*0.8f),(i16)(3*22.0f*0.8f)); RenderTextL(97+dx,726,T_RED,FONT_NORMAL,0.8,"Don't Play on\n\nCompany Time");
                 }
-                if (World.Sys_UI.mg_current<0) { UIRImg(MID(isRH,MINIGAME_CLOSE),closeButtonX+dx,closeButtonY,22,22,899); RenderTextL(closeButtonTextX+dx,closeButtonTextY,T_STOPD_RED,FONT_NORMAL,0.8,"X"); }
-                else if (World.Sys_UI.mg_current==1) { UIRImg(MID(isRH,MINIGAME_BACK),closeButtonX+dx,501,22,22,899); RenderTextL(closeButtonTextX+dx,511,T_STOPD_RED,FONT_NORMAL,0.8,"X"); }
-                else { UIRImg(MID(isRH,MINIGAME_BACK),closeButtonX+dx,closeButtonY,22,22,899); RenderTextL(closeButtonTextX+dx,closeButtonTextY,T_STOPD_RED,FONT_NORMAL,0.8,"X"); }
+                { u32 mgBtn = World.Sys_UI.mg_current<0 ? MID(isRH,MINIGAME_CLOSE) : MID(isRH,MINIGAME_BACK); i16 mgBy = World.Sys_UI.mg_current==1 ? 501 : closeButtonY, mgBty = World.Sys_UI.mg_current==1 ? 511 : closeButtonTextY; UIRImg(mgBtn,closeButtonX+dx,mgBy,22,22,899); RenderTextL(closeButtonTextX+dx,mgBty,T_STOPD_RED,FONT_NORMAL,0.8,"X"); }
                 if (World.Sys_UI.mg_current!=1) { RenderTextL(30+dx,545,T_WHITE,FONT_NORMAL,0.8,"PUZZLE SOLVED!"); RenderTextL(91+dx,710,T_WHITE,FONT_NORMAL,0.8,"YOU LOSE"); }
             }
         }
@@ -1047,7 +1045,7 @@ static void UI_OnRegionClick(u32 id, u8 c) {
         case UI_ID_LMFD_ITEM_TIMER_SLIDER: World.Sys_UI.lastItemSideRH=rh; ConsumableSetTimer(((float)World.cursorPos_x-UIC(MID(rh,ITEM_TIMER_SLIDER)).min.x)/224.0f); return;
         case UI_ID_LMFD_WEAPON_ICON: UI_WeaponIconClick(); return;                  case UI_ID_LMFD_WEAPON_RELOAD: ReloadSecret(false); return;                 case UI_ID_LMFD_WEAPON_UNLOAD: Unload(false); return;
         case UI_ID_LMFD_WEAPON_OVERLOAD: UI_WeaponIconClick(); return;              case UI_ID_LMFD_WEAPON_ENERGY_SLIDER: UI_WeaponEnergySliderSet(rh); return; case UI_ID_LMFD_ELEV_BUTTON_0 ... UI_ID_LMFD_ELEV_BUTTON_7: UI_ElevFloorClick((int)(id-UI_ID_LMFD_ELEV_BUTTON_0)); return;
-        case UI_ID_LMFD_ELEV_CLOSE: UI_ElevClose(); return;                         case UI_ID_LMFD_WIRE_CLOSE: UI_WireClose(); return;                         case UI_ID_LMFD_KEYCODE_0 ... UI_ID_LMFD_KEYCODE_11: { int k = (int)(id-UI_ID_LMFD_KEYCODE_0); World.Sys_UI.mouseClickHeldOverGUI=true; if (k<0||k>11) return; KeycodeKeypress(k); return; }
+        case UI_ID_LMFD_ELEV_CLOSE: UI_ElevClose(); return;                         case UI_ID_LMFD_WIRE_CLOSE: UI_WireClose(); return;                         case UI_ID_LMFD_KEYCODE_0 ... UI_ID_LMFD_KEYCODE_11: { int k = (int)(id-UI_ID_LMFD_KEYCODE_0); World.Sys_UI.mouseClickHeldOverGUI=true; KeycodeKeypress(k); return; }
         case UI_ID_LMFD_KEYCODE_CLOSE: UI_KeycodeClose(); return;                   case UI_ID_LMFD_AUDIOLOG_IMAGE: UI_AudioLogClick(); return;                 case UI_ID_LMFD_PUZZLE_CELL_0 ... UI_ID_LMFD_PUZZLE_CELL_34: UI_PuzzleGridCell((int)(id-UI_ID_LMFD_PUZZLE_CELL_0)); return;
         case UI_ID_LMFD_PUZZLE_CLOSE: UI_PuzzleGridClose(); return;                 case UI_ID_LMFD_SYS_CLOSE: UI_SysAnalyzerClose(); return;                   case UI_ID_LMFD_WIRE_NODE_0 ... UI_ID_LMFD_WIRE_NODE_13: UI_WireNodeClick((int)(id-UI_ID_LMFD_WIRE_NODE_0)); return;
         case UI_ID_LMFD_MINIGAME_BACK: UI_MinigameBack(rh); return;                 case UI_ID_LMFD_SEARCH_CLOSE: CloseSearch(); return;                        case UI_ID_LMFD_MINIGAME_0 ... UI_ID_LMFD_MINIGAME_8: UI_MinigameStart(rh,(int)(id-UI_ID_LMFD_MINIGAME_0)); return;
@@ -1058,8 +1056,8 @@ static void UI_OnRegionClick(u32 id, u8 c) {
 }
 static bool UI_DispatchRegions() {
     for (u32 id=UI_ID_NONE+1;id<UI_ID_COUNT;++id) {
-        if (!UIC(id).active) continue; u8 c = 0u; if (id >= UI_ID_COUNT || id == 0) continue; if (!UIOver(id)) continue; bool l = Sys_Input.mouseButtons[LMB].pressed, r=Sys_Input.mouseButtons[RMB].pressed; if (!l && !r) continue;
-        Sys_Input.mouseButtons[LMB].pressed = Sys_Input.mouseButtons[RMB].pressed = false; World.Sys_UI.mouseClickHeldOverGUI = World.uiIsBlocking = true; float* t = l ? &World.uiComponents[id].lastLMB : &World.uiComponents[id].lastRMB; u8 dbl = (*t > 0.0f && (World.pauseRelativeTime - *t) <= 0.5f) ? 4u : 0u; *t = dbl ? 0.0f : World.pauseRelativeTime; c = (u8)((l ? 1u : 2u) | dbl); if (!c) continue;
+        if (!UIC(id).active) continue; u8 c = 0u; if (!UIOver(id)) continue; bool l = Sys_Input.mouseButtons[LMB].pressed, r=Sys_Input.mouseButtons[RMB].pressed; if (!l && !r) continue;
+        Sys_Input.mouseButtons[LMB].pressed = Sys_Input.mouseButtons[RMB].pressed = false; World.Sys_UI.mouseClickHeldOverGUI = World.uiIsBlocking = true; float* t = l ? &World.uiComponents[id].lastLMB : &World.uiComponents[id].lastRMB; u8 dbl = (*t > 0.0f && (World.pauseRelativeTime - *t) <= 0.5f) ? 4u : 0u; *t = dbl ? 0.0f : World.pauseRelativeTime; c = (u8)((l ? 1u : 2u) | dbl);
         UI_OnRegionClick(id,c); return true;
     } return false;
 }
@@ -1115,11 +1113,11 @@ static void RenderUI() {
                 Entity* e = &World.instances[i]; if (!IdxIsNPC(e->index)) { continue; }
                 V3 tpos = World.position[i]; tpos.y += 1.0f; i16 textIdx = TargetIDGetText(i); bool tid = TargetIDShouldRender(i), hw = (World.invP1.hasHardware&HW_TID) != 0; float targetRange = V3_Dist(tpos,World.position[PLAYER1]); if (!tid || !TargetIDInPlayerPVS(i)) { continue; }
                 float sx,sy; if (!WorldToScreenPoint(V3_AsubB(tpos,World.position[PLAYER1]),&sx,&sy)) { continue; }
-                float imgSz = vclamp(128.0f * (7.68f / vmax(targetRange,0.25f)), 24.0f, 640.0f), imgHalf=imgSz*0.5f; if (tid && hw) { RenderUIImage((i16)(sx - imgHalf),(i16)sy,(i16)(imgSz * 1.2f),(i16)(imgSz * 1.38f),1051); }
+                float imgSz = vclamp(128.0f * (7.68f / vmax(targetRange,0.25f)), 24.0f, 640.0f), imgHalf=imgSz*0.5f; if (hw) { RenderUIImage((i16)(sx - imgHalf),(i16)sy,(i16)(imgSz * 1.2f),(i16)(imgSz * 1.38f),1051); }
                 char label[192] = {0}; size_t used = 0; u8 ver = World.invP1.hwVers[HW_TID_IDX]; float range = targetRange;
                 const char* attitude = (e->entflags & EF_ASLEEP) ? Sys_Text.stringTable[519] : (e->currentState == AIState_Run || e->currentState == AIState_Attack1 || e->currentState == AIState_Attack2 || e->currentState == AIState_Attack3 || e->currentState == AIState_Pain) ? Sys_Text.stringTable[518] : Sys_Text.stringTable[516];
                 const char* status = textIdx >= 0 ? Sys_Text.stringTable[textIdx] : attitude;
-                if(tid&&hw&&textIdx != 511) { /*Two lines, e.g.: "SERV-BOT 4" then "20, 6.3M, Idle". The number is this NPC's 1-based index within its own type.*/
+                if(hw&&textIdx != 511) { /*Two lines, e.g.: "SERV-BOT 4" then "20, 6.3M, Idle". The number is this NPC's 1-based index within its own type.*/
                     if (ver > 1)                                 used += (size_t)sFormat(label + used,sizeof(label) - used,"%s %u",            npcTable[e->index-419].name,e->npcNumber);
                     if (ver > 2 && used < sizeof(label))         used += (size_t)sFormat(label + used,sizeof(label) - used,"%s%.0f, %.1fM, %s",used ? "\n" : "",(double)e->health,(double)range,status);
                     if (!used&&textIdx >= 512 && textIdx <= 515) used += (size_t)sFormat(label + used,sizeof(label) - used,"%s",               status); /*Damage status with v0 hardware*/

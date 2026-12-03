@@ -34,7 +34,7 @@ char* sFindSub(const char* s, const char* sub) { if (sub[0] == '\0') {return (ch
 const char* StringFindLastChar(const char* str, const char c) { const char* lastSeen = NULL; do { if (*str == c) lastSeen = str; } while (*str++); return lastSeen; } // strrchr replacement
 char* StringFindFirstCharWithin(const char *s, char c) { char* stringwalker = (char*)s; while (*stringwalker != c) { if (!*stringwalker) {return NULL;} stringwalker++; } return stringwalker; } // strchr replacement
 void double2str(char* dest, double value, i32 decs, size_t bufsz) {
-    union { double d; u64 u; } bits; bits.d = value; if (((bits.u & 0x7FF0000000000000ULL) == 0x7FF0000000000000ULL) && ((bits.u & 0xFFFFFFFFFFFFFULL) != 0 || (bits.u >> 63))) { dest[0]='n';dest[1]='a';dest[2]='n';dest[3]='\0'; return; } if (((bits.u & 0x7FF0000000000000ULL) == 0x7FF0000000000000ULL)) { dest[0]='i';dest[1]='n';dest[2]='f';dest[3]='\0'; return; } if (decs < 0 || decs > 9) { DualLogError("double2str: too many decimals\n"); OS_Exit(1); }
+    union { double d; u64 u; } bits; bits.d = value; if ((bits.u & 0x7FF0000000000000ULL) == 0x7FF0000000000000ULL) { mcpy(dest, ((bits.u & 0xFFFFFFFFFFFFFULL) || (bits.u >> 63)) ? "nan" : "inf", 4); return; } if (decs < 0 || decs > 9) { DualLogError("double2str: too many decimals\n"); OS_Exit(1); }
     if (value < 0.0) { if (bufsz < 2) {DualLogError("double2str: buffer too small A\n"); OS_Exit(1);} *dest++ = '-'; bufsz--; value = -value; } double scale=1.0; for (i32 i=0;i<decs;++i) scale*=10.0;
     u64 whole=(u64)value,fracs=(u64)((value-whole)*scale+0.5); if (decs && fracs>=(u64)scale) { whole++; fracs-=(u64)scale; }
     char temp[32]; size_t len=0; do { temp[len++]='0'+whole%10; whole/=10; } while (whole); if (len >= bufsz) {DualLogError("double2str: len larger than buffer\n"); OS_Exit(1);}
@@ -93,8 +93,8 @@ void BmpWrite(char const *filename, int x, int y, const void *data) {
     OS_Write(f,fileHeader,14,filename); OS_Write(f,infoHeader,108,filename); const u8 *pixels = (const u8 *)data; for (int j=y-1;j>=0;--j) OS_Write(f,(void*)(pixels + j*x*4),(size_t)x*4,filename); OS_Close(f);
 }
 void Screenshot() {
-    World.screenshotTimeout = World.current_time + 1.0;/*Prevent saving more than 1 per second for sanity purposes.*/ OS_MakeFolder("Screenshots"); u16 w=Sys_Settings.ScreenWidth, h=Sys_Settings.ScreenHeight; u8* pixels = OS_Alloc(w * h * 4 * sizeof(char)); glReadPixels(0,0,w,h,GL_RGBA,GL_UNSIGNED_BYTE,pixels);  
-    char filename[96]; sFormat(filename,sizeof(filename),"Screenshots/%.2f_x%.1f_y%.1f_z%.1f.bmp",get_timed(),(double)World.position[PLAYER1].x,(double)World.position[PLAYER1].y,(double)World.position[PLAYER1].z); BmpWrite(filename,w,h,pixels); CenterStatusPrint("Saved screenshot %s\n",filename); OS_Free(pixels,w * h * 4 * sizeof(char));
+    World.screenshotTimeout = World.current_time + 1.0;/*Prevent saving more than 1 per second for sanity purposes.*/ OS_MakeFolder("Screenshots"); u16 w=Sys_Settings.ScreenWidth, h=Sys_Settings.ScreenHeight; u8* pixels = OS_Alloc(w * h * 4); glReadPixels(0,0,w,h,GL_RGBA,GL_UNSIGNED_BYTE,pixels);  
+    char filename[96]; sFormat(filename,sizeof(filename),"Screenshots/%.2f_x%.1f_y%.1f_z%.1f.bmp",get_timed(),(double)World.position[PLAYER1].x,(double)World.position[PLAYER1].y,(double)World.position[PLAYER1].z); BmpWrite(filename,w,h,pixels); CenterStatusPrint("Saved screenshot %s\n",filename); OS_Free(pixels,w * h * 4);
 }
 size_t g_mmap_live = 0;
 void DebugRAMPeak() { // Kernel high-water mark of RSS over process lifetime

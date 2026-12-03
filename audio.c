@@ -13,7 +13,7 @@ FootStepType GetFootstepTypeForPrefab(i32 pid) {
     static FootStepType table[530]; static i32 initialized = 0;
     if (!initialized) {
         for (i32 i=0;i<530;++i){ table[i] = FSTP_Plastic; }    typedef struct {i32 min,max;FootStepType type;} Range;
-        const Range ranges[]={{0,0,FSTP_None},{21,22,FSTP_None},{2,10,FSTP_Squish},{98,100,FSTP_Squish},{110,110,FSTP_Squish},{13,18,FSTP_Metal2},{82,88,FSTP_Metal2},{23,40,FSTP_Plastic2},{48,49,FSTP_Plastic2},{53,53,FSTP_Plastic2},{41,47,FSTP_Plastic},{149,159,FSTP_Plastic},{64,66,FSTP_Sand},{94,96,FSTP_Grass},{101,109,FSTP_GrittyCrete},{111,111,FSTP_GrittyCrete},{144,148,FSTP_Vent},{131,134,FSTP_Metal},{1,1,FSTP_Glass},{19,19,FSTP_Glass},
+        const Range ranges[]={{0,0,FSTP_None},{21,22,FSTP_None},{2,10,FSTP_Squish},{98,100,FSTP_Squish},{110,110,FSTP_Squish},{13,18,FSTP_Metal2},{82,88,FSTP_Metal2},{23,40,FSTP_Plastic2},{48,49,FSTP_Plastic2},{53,53,FSTP_Plastic2},{64,66,FSTP_Sand},{94,96,FSTP_Grass},{101,109,FSTP_GrittyCrete},{111,111,FSTP_GrittyCrete},{144,148,FSTP_Vent},{131,134,FSTP_Metal},{1,1,FSTP_Glass},{19,19,FSTP_Glass},
                               {77,77,FSTP_Glass},{93,93,FSTP_Glass},{122,122,FSTP_Glass},{126,126,FSTP_Glass},{128,128,FSTP_Glass},{187,187,FSTP_Glass},{221,221,FSTP_Glass},{235,237,FSTP_Glass},{260,261,FSTP_Glass},{270,271,FSTP_Glass},{279,279,FSTP_Glass},{11,11,FSTP_Metpanel},{51,52,FSTP_Metpanel},{56,57,FSTP_Metpanel},{71,71,FSTP_Metpanel},{116,117,FSTP_Metpanel},{120,121,FSTP_Metpanel},{135,136,FSTP_Metpanel},{139,140,FSTP_Metpanel},
                               {204,207,FSTP_Metpanel},{458,460,FSTP_Metpanel},{477,479,FSTP_Metpanel},{12,12,FSTP_Marble},{61,61,FSTP_Marble},{72,73,FSTP_Marble},{76,76,FSTP_Marble},{280,287,FSTP_Marble},{20,20,FSTP_Wood2},{464,464,FSTP_Wood2},{472,476,FSTP_Wood2},{50,50,FSTP_Carpet},{70,70,FSTP_Carpet},{75,75,FSTP_Carpet},{54,55,FSTP_Gravel},{62,63,FSTP_Metal},{78,78,FSTP_Metal},{89,89,FSTP_Metal},{112,112,FSTP_Metal},{127,127,FSTP_Metal},
                               {129,129,FSTP_Metal},{137,138,FSTP_Metal},{141,143,FSTP_Metal},{189,189,FSTP_Metal},{196,196,FSTP_Metal},{208,220,FSTP_Metal},{222,230,FSTP_Metal},{238,240,FSTP_Metal},{292,301,FSTP_Metal},{305,305,FSTP_Metal},{461,461,FSTP_Metal},{463,463,FSTP_Metal},{500,500,FSTP_Metal},{516,516,FSTP_Metal},{525,526,FSTP_Metal},{74,74,FSTP_Plaster},{306,306,FSTP_Plaster},{79,79,FSTP_Grate},{130,130,FSTP_Grate},{231,231,FSTP_Grate},
@@ -23,8 +23,8 @@ FootStepType GetFootstepTypeForPrefab(i32 pid) {
     }
     if (pid<0 || pid>=530) { return FSTP_Plastic; } return table[pid];
 }
-static const char* const fsBase[] = {"","footsteps/Carpet/carpet_%s","footsteps/Concrete/concrete_%s","footsteps/Concrete Gritty/concrete_grit_%s","footsteps/Earth/earth_%s","footsteps/Earth/gravel_%s","footsteps/Earth/rock_%s","footsteps/Glass/glasssolid_%s","footsteps/Marble/marble_%s","footsteps/Metal/metal_%s","footsteps/Metal/metalgrate_%s","footsteps/Metal/metalsolid_%s","footsteps/Metal/metalthin_%s","footsteps/Panel/panel_%s",
-                                     "footsteps/Plaster/plaster_%s","footsteps/Plastic/plastic_%s","footsteps/Plastic/plasticsolid_%s","footsteps/Rubber/rubber_%s","footsteps/Sand/sand_%s","footsteps/Squish/squish_%s","footsteps/Vent/vent_%s","footsteps/Water/water_%s","footsteps/Wood/wood_%s","footsteps/Wood/woodcrate_%s"};
+static const char* const fsBase[] = {"","footsteps/Carpet/carpet_%s","footsteps/Concrete/concrete_%s","footsteps/Concrete Gritty/concrete_grit_%s","footsteps/Earth/earth_%s","footsteps/Earth/gravel_%s","","footsteps/Glass/glasssolid_%s","footsteps/Marble/marble_%s","footsteps/Metal/metal_%s","footsteps/Metal/metalgrate_%s","footsteps/Metal/metalsolid_%s","footsteps/Metal/metalthin_%s","footsteps/Panel/panel_%s",
+                                     "footsteps/Plaster/plaster_%s","footsteps/Plastic/plastic_%s","footsteps/Plastic/plasticsolid_%s","footsteps/Rubber/rubber_%s","footsteps/Sand/sand_%s","footsteps/Squish/squish_%s","footsteps/Vent/vent_%s","footsteps/Water/water_%s","","footsteps/Wood/woodcrate_%s"};
 const char* FsSound(FootStepType fstep, i32 kind) {
     static char buf[4][96]; static u32 n; i32 idx=(i32)fstep; if (idx<=0 || idx>=(i32)(sizeof(fsBase)/sizeof(fsBase[0]))) return "";
     static const char* const kindName[]={"step","jump","land"}; const char* nm = kindName[kind]; u32 first=1, count=(kind==FSK_STEP) ? 8 : 3;
@@ -333,7 +333,7 @@ static i32 audioCacheAcquire(const char* path, bool isMp3, float** outSamples, u
 static void audioCacheRelease(i32 slot) { if (slot < 0 || slot >= 512 || !g_acache[slot].used) { return; } if (g_acache[slot].refs) { g_acache[slot].refs--; } }
 static void audioCachePrune() { float now = World.pauseRelativeTime; bool dropped = false; for (u32 i = 0; i < 512; i++) { if (!g_acache[i].used || g_acache[i].refs) { continue; } if ((now - g_acache[i].lastPlayTime) < 30.0f) { continue; } audioCacheDrop((i32)i); dropped=true; } if (dropped) audioCacheIndexRebuild(); }
 static void WavReleaseSamples(wav_channel_t* w) { if (!w->samples) { return; } if (w->cacheSlot >= 0) { audioCacheRelease(w->cacheSlot); w->cacheSlot = -1; } w->samples = NULL; w->allocSize = 0; } /*samples always live in the static cache pool now; nothing to free*/
-i32 GetFreeWavSlot(){i32 retval=-1; for (u32 i=0;i<wav_count;++i){if(!wav_ch[i].playing){if(wav_ch[i].samples){WavReleaseSamples(&wav_ch[i]);} retval=i; break;}} return retval;}
+i32 GetFreeWavSlot(){i32 retval=-1; for (u32 i=0;i<wav_count;++i){if(!wav_ch[i].playing){if(wav_ch[i].samples){WavReleaseSamples(&wav_ch[i]);} retval=i; break;}} if (retval < 0 && wav_count < MAX_CHANNELS) { retval = (i32)wav_count; wav_count++; } return retval;}
 // Audio Synthesis Engine
 typedef struct SynthVoice SynthVoice;
 typedef float (*SynthFn)(SynthVoice*);
@@ -424,7 +424,7 @@ static void audio_mix_period(i16 *out) {
     } for (u32 i = 0; i < AUDIO_FRAMES * AUDIO_CHANNELS; i++) { float s = mix[i]; s = s > 1.0f ? 1.0f : (s < -1.0f ? -1.0f : s); out[i] = (i16)(s * 32767.0f); }
 }
 void play_wav_ext(const char *path,float volume,V3 pos,bool positional,float pitch) {
-    if (!path || slen(path) < 1) { return; } char p[128]; sFormat(p,sizeof(p),"./Audio/%s.wav",path); bool isMp3=false; if(!OS_FileExists(p)){sFormat(p,sizeof(p),"./Audio/%s.mp3",path); isMp3=true;} i32 slot=GetFreeWavSlot(); if(slot==-1){ if(wav_count < MAX_CHANNELS){ slot=(i32)wav_count; wav_count++; } } if(slot==-1){DualLogWarn("Max WAV channels (%d) reached\n",MAX_CHANNELS); return;}
+    if (!path || slen(path) < 1) { return; } char p[128]; sFormat(p,sizeof(p),"./Audio/%s.wav",path); bool isMp3=false; if(!OS_FileExists(p)){sFormat(p,sizeof(p),"./Audio/%s.mp3",path); isMp3=true;} i32 slot=GetFreeWavSlot(); if(slot==-1){DualLogWarn("Max WAV channels (%d) reached\n",MAX_CHANNELS); return;}
     float *buf=NULL; u32 frames=0; size_t sz=0; i32 cslot=audioCacheAcquire(p,isMp3,&buf,&frames,&sz); if(!buf){DualLogError("Failed to load%s\n",p); return;} wav_ch[slot] = (wav_channel_t){.samples=buf, .allocSize=sz, .frame_count=frames, .frame_pos=0, .volume=volume, .pitch=pitch, .looping=false, .positional=positional, .pos=pos, .playing=true, .cacheSlot=cslot};
 }
 void play_wav(const char *path,float volume,V3 pos,bool positional) { play_wav_ext(path,volume,pos,positional,0.0f);/*default pitch 0 = no adjustment*/ }
@@ -436,10 +436,10 @@ void play_mp3(const char *path, i32 fade_ms) {
     mp3_channel_t *cur=mp3_ch[old]; if(cur){mp3_fade_out_ms[old]=fade_ms; mp3_fade_out_target[old]=cur;} mp3_slot=s; m->src_rate = m->dec.sampleRate; m->total_frames = mp3_get_pcm_frame_count(&m->dec); mp3_seek_to_pcm_frame(&m->dec,0);
     m->frames_decoded=0; m->open=true; float step=(fade_ms > 0) ? (1.0f - 0.0f) / (AUDIO_RATE * fade_ms / 1000.0f) : 0.0f; m->fade_vol=step == 0.0f ? 1.0f : 0.0f; m->fade_target=1.0f; m->fade_step = step; mp3_remaining[s] = (!m->total_frames) ? 1.0f : (float)m->total_frames / (float)(m->src_rate ? m->src_rate : AUDIO_RATE); mp3_ch[s]=m;
 }
-INLINE bool sEndsWith(const char *str, const char *suffix) { size_t slen=0, suflen=0; while(str[slen]){slen++;} while(suffix[suflen]){suflen++;} if(slen < suflen){return false;} for (size_t i=0;i<suflen;i++){ char a=str[slen - suflen + i], b=suffix[i]; if(a >= 'A' && a <= 'Z'){a+=32;} if(b >= 'A' && b <= 'Z'){b+=32;} if(a != b){return false;} } return true; }
+INLINE bool sEndsWith(const char *str, const char *suffix) { size_t n=slen(str), m=slen(suffix); if(n < m){return false;} for (size_t i=0;i<m;i++){ char a=str[n - m + i], b=suffix[i]; if(a >= 'A' && a <= 'Z'){a+=32;} if(b >= 'A' && b <= 'Z'){b+=32;} if(a != b){return false;} } return true; }
 i32 SndInit(const char *path, wav_channel_t *w) { u32 frames; size_t sz=0; bool isMp3=sEndsWith(path,".mp3"); float* buf=NULL; i32 cslot=audioCacheAcquire(path,isMp3,&buf,&frames,&sz); if(!buf){return -1;} w->samples=buf; w->allocSize=sz; w->frame_count=frames; w->frame_pos=0; w->volume=1.0f; w->pitch=0.0f; w->looping=w->positional=false; w->playing=false; w->cacheSlot=cslot; return 0; }
 void PlaySparkSound(V3 pos) { /*prop_sparkingwire: random spark at end of animation loop*/
-    static const char* sparkSnds[3] = {"./Audio/ambient/sparks1.mp3","./Audio/ambient/sparks3.mp3","./Audio/ambient/sparks3.mp3"}; const char* sp = sparkSnds[random_range_u32(0,2)]; i32 slot = GetFreeWavSlot(); if(slot==-1){ if(wav_count < MAX_CHANNELS){ slot=(i32)wav_count; wav_count++; } } if(slot==-1) return; wav_channel_t w; if(SndInit(sp,&w)!=0) return; w.volume=AppliedFXVol(0.7f); w.positional = true; w.pos = pos; w.playing = true; wav_ch[slot] = w;
+    static const char* sparkSnds[3] = {"./Audio/ambient/sparks1.mp3","./Audio/ambient/sparks3.mp3","./Audio/ambient/sparks3.mp3"}; const char* sp = sparkSnds[random_range_u32(0,2)]; i32 slot = GetFreeWavSlot(); if(slot==-1) return; wav_channel_t w; if(SndInit(sp,&w)!=0) return; w.volume=AppliedFXVol(0.7f); w.positional = true; w.pos = pos; w.playing = true; wav_ch[slot] = w;
 }
 i32 SndStart(wav_channel_t* w) { w->frame_pos = 0; w->playing = true; u32 n = ext_count; for (u32 i=0;i<n;++i) if (ext_ch[i] == w) return 0; if (n < MAX_CHANNELS) { ext_ch[n] = w; ext_count = n+1; } return 0; }
 void SndUninit(wav_channel_t* w) { if (w->samples) { WavReleaseSamples(w); } w->playing = false; u32 n = ext_count; for (u32 i=0;i<n;++i) if (ext_ch[i] == w) { ext_ch[i] = ext_ch[n-1]; ext_count = n-1; break; } }
@@ -498,7 +498,7 @@ void MixAmbs() {
         if (d < 7.68f && PositionVisibleFromPlayerCell(World.position[ambReg[i]].x,World.position[ambReg[i]].z)) {
             if (!slot->loaded) { if (!loadsLeft) { continue; } loadsLeft--; SndUninit(&slot->sound); char p[512]; sFormat(p,sizeof(p),"./Audio/ambient/%s.mp3",def->filename); if(SndInit(p,&slot->sound) != 0) { continue; } if (((float)slot->sound.frame_count / (float)AUDIO_RATE) <= 0.0f) { SndUninit(&slot->sound); continue; } slot->sound.looping = true; slot->loaded = 1; }
             if (!slot->sound.playing) { SndStart(&slot->sound); }
-            slot->sound.volume = (def->vol * (d <= 1.0f ? 1.0f : d >= 7.68f ? 0.0f : (7.68f - d) / 6.68f));
+            slot->sound.volume = (def->vol * (d <= 1.0f ? 1.0f : (7.68f - d) / 6.68f));
         } else if (slot->sound.playing) slot->sound.playing = false;
     }
 }

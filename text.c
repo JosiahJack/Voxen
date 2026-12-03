@@ -18,7 +18,7 @@ INLINE const char* DecodeUTF8(const char* p, u32* out_cp) { const u8* s = (const
 static u32 _find_table(u8*d,u32 fs,const char*tag){i32 n=ttUSHORT(d+fs+4);u32 td=fs+12;for(i32 i=0;i<n;++i){u32 l=td+16*i;if(((d+l+0)[0]==(tag[0]) && (d+l+0)[1]==(tag[1]) && (d+l+0)[2]==(tag[2]) && (d+l+0)[3]==(tag[3])))return ttULONG(d+l+8);}return 0;}
 static int font_InitFont_internal(font_fontinfo* info, u8* data, int fs) {
     u32 cmap,t,i,nt; info->data = data; cmap = _find_table(data,fs,"cmap"); info->loca = _find_table(data,fs,"loca"); info->head = _find_table(data,fs,"head"); info->glyf = _find_table(data,fs,"glyf"); info->hhea = _find_table(data,fs,"hhea"); info->hmtx = _find_table(data,fs,"hmtx"); if(!cmap || !info->head || !info->hhea || !info->hmtx) return 0;
-    if (info->glyf) { if (!info->loca) return 0; } else { return 0; }
+    if (!info->glyf || !info->loca) return 0;
     t=_find_table(data,fs,"maxp"); info->numGlyphs = t ? ttUSHORT(data+t+4) : 0xffff; nt=ttUSHORT(data+cmap+2);info->index_map=0; for(i=0;i<nt;++i){u32 er=cmap+4+8*i;switch(ttUSHORT(data+er)){case 3:switch(ttUSHORT(data+er+2)){case 1:case 10:info->index_map=cmap+ttULONG(data+er+4);}break;case 0:info->index_map=cmap+ttULONG(data+er+4);break;}} if(!info->index_map)return 0; info->indexToLocFormat=ttUSHORT(data+info->head+50);return 1;
 }
 int _font_offset(u8*d,int idx){ if(((d)[0]=='1'&&d[1]==0&&d[2]==0&&d[3]==0)||((d)[0]==0&&d[1]==1&&d[2]==0&&d[3]==0)||(d[0]==(u8)'t'&&d[1]==(u8)'r'&&d[2]==(u8)'u'&&d[3]==(u8)'e')){return idx==0?0:-1;} if(d[0]==(u8)'t'&&d[1]==(u8)'t'&&d[2]==(u8)'c'&&d[3]==(u8)'f'&&(ttULONG(d+4)==0x10000||ttULONG(d+4)==0x20000)){i32 n=((i32)d[8]<<24)|((i32)d[9]<<16)|((i32)d[10]<<8)|d[11]; if(idx>=n){return -1;} return ttULONG(d+12+idx*4); } return -1; }
@@ -85,7 +85,7 @@ static void _add_pt(V2*p,int n,float x,float y){if(p){p[n].x=x;p[n].y=y;}}
 static void _tess_c(V2*pts,int*np,float x0,float y0,float x1,float y1,float x2,float y2,float fsq,int n) { float mx = (x0 + 2*x1 + x2) / 4, my = (y0 + 2*y1 + y2) / 4, dx = (x0 + x2) / 2 - mx, dy = (y0 + y2) / 2 - my; if (n > 16 || dx*dx + dy*dy <= fsq) { _add_pt(pts,(*np)++,x2,y2); return; } _tess_c(pts,np,x0,y0,(x0 + x1) / 2,(y0 + y1) / 2,mx,my,fsq,n + 1); _tess_c(pts,np,mx,my,(x1 + x2) / 2,(y1 + y2) / 2,x2,y2,fsq,n + 1); }
 static int edge_compare(const void* a, const void* b) { float ya = ((const font__edge*)a)->y0, yb = ((const font__edge*)b)->y0; return (ya > yb) - (ya < yb); }
 static void font_MakeGlyphBitmapSubpixel(const font_fontinfo* font, u8* dst, int ow, int oh, int ostr, float sx, float sy, int g, int precomputed_ix0, int precomputed_iy0) {
-    font_vertex *v; int ix0 = precomputed_ix0, iy0 = precomputed_iy0, nv = font_GetGlyphShape(font, g, &v); float scale = sx > sy ? sy : sx; int wc = 0; int *wl = NULL; V2 *win = NULL; float flat = 0.35f / scale; float fsq = flat * flat; int n = 0;
+    font_vertex *v; int ix0 = precomputed_ix0, iy0 = precomputed_iy0, nv = font_GetGlyphShape(font, g, &v); float scale = sx > sy ? sy : sx; int wc; int *wl = NULL; V2 *win = NULL; float flat = 0.35f / scale; float fsq = flat * flat; int n = 0;
     for (int i = 0; i < nv; ++i) { if (v[i].type == FONT_vmove) { ++n; } }
     wc = n;
     if (n != 0) {
@@ -145,7 +145,7 @@ static void font_MakeGlyphBitmapSubpixel(const font_fontinfo* font, u8* dst, int
                         }
                     }
                     {float sum=0;for(i=0;i<ow;++i){sum+=sl2[i];float cov=(float)vabs(sl[i]+sum)*255.0f+0.5f;int px=(int)cov;if(px>255)px=255; dst[j*ostr+i]=(u8)px;}} step=&active;while(*step){font__active_edge*z=*step;z->fx+=z->fdx;step=&(*step)->next;}++y;++j;
-                } for(tt_heapchk*c=hh.head,*hp;c;c=hp){hp=c->next;}
+                }
             }
         }
     }
@@ -234,13 +234,13 @@ void BuildAtlasCPU(int* numPacked, font_packedchar* packedChars, float* fixedNum
         font_packedchar* bc = &packedChars[*numPacked]; bc->x0=bc->y0=bc->x1=bc->y1=0;
         int bx0,by0,bx1,by1, x0 = 0, y0 = 0, x1 = 0, y1 = 0, has = 0, g1 = _glyf_off(font,g);
         if (g1 >= 0) { has = 1; x0 = ttSHORT(font->data + g1 + 2); y0 = ttSHORT(font->data + g1 + 4); x1 = ttSHORT(font->data + g1 + 6); y1 = ttSHORT(font->data + g1 + 8);}
-        bx0 = has ? (int)vfloor( x0*sco) : 0; by0 = has ? (int)vfloor(-y1*sco) : 0; bx1 = has ? (int)vceil(  x1*sco) : 0; by1 = has ? (int)vceil( -y0*sco) : 0; if (!has) { int nhm = ttSHORT(font->data + font->hhea + 34); bc->xadvance = sc * ttSHORT(font->data + font->hmtx + 4 * (g < nhm ? g : nhm - 1)); int idx = (*numPacked)++; cpPackedIndex[fontID][cp] = (u16)idx; if (cp >= '0' && cp <= '9') *fixedNumAdv = vmax(*fixedNumAdv, bc->xadvance); continue; }
+        bx0 = has ? (int)vfloor( x0*sco) : 0; by0 = has ? (int)vfloor(-y1*sco) : 0; bx1 = has ? (int)vceil(  x1*sco) : 0; by1 = has ? (int)vceil( -y0*sco) : 0; if (!has) { int nhm = ttSHORT(font->data + font->hhea + 34); bc->xadvance = sc * ttSHORT(font->data + font->hmtx + 4 * (g < nhm ? g : nhm - 1)); } else {
         int rw = bx1 - bx0 + os - 1, rh = by1 - by0 + os - 1;
         if(cx+rw+16 > lim){cx=0;cy=cb;}
         if(cy+rh+16 <= lim) {
             int rx=cx+16, ry=cy+16, nhm=ttUSHORT(font->data+font->hhea+34); u8* dst=bmp+rx+ry*S; cx+=rw+16; if (cy+rh+16 > cb) { cb=cy+rh+16; } font_MakeGlyphBitmapSubpixel(font,dst,bx1-bx0,by1-by0,S,sco,sco,g,bx0,by0); _pre(dst,rw,rh,S,os,0); _pre(dst,rw,rh,S,os,1);
             bc->x0=rx; bc->y0=ry; bc->x1=rx+rw; bc->y1=ry+rh; bc->xadvance = sc*ttSHORT(font->data+font->hmtx+4*(g<nhm?g:nhm-1)); bc->xoff=bx0*rc+sh; bc->yoff=by0*rc+sh; bc->xoff2=(bx0+rw)*rc+sh; bc->yoff2=(by0+rh)*rc+sh;
-        } int idx=(*numPacked)++; cpPackedIndex[fontID][cp]=(u16)idx; if(cp>='0' && cp<='9') *fixedNumAdv=vmax(*fixedNumAdv,bc->xadvance);
+        } } int idx=(*numPacked)++; cpPackedIndex[fontID][cp]=(u16)idx; if(cp>='0' && cp<='9') *fixedNumAdv=vmax(*fixedNumAdv,bc->xadvance);
     }
 }
 typedef struct { u16 cp; u32 off; u8 w, h; float xoff, yoff, xadv; } Font0CacheEntry;
@@ -258,9 +258,7 @@ void Font0CacheBuild(const u16* cps, u32 n) {
         int rw = (int)b->x1 - (int)b->x0, rh = (int)b->y1 - (int)b->y0;
         if (rw < 0) rw = 0;
         if (rh < 0) rh = 0;
-        int w1 = rw / 3, h1 = rh / 3;
-        if (rw % 3) w1++;
-        if (rh % 3) h1++;
+        int w1 = (rw + 2) / 3, h1 = (rh + 2) / 3;
         if (w1 > 64) w1 = 64;
         if (h1 > 64) h1 = 64;
         font0Cache[font0CacheCnt] = (Font0CacheEntry){(u16)cp, total, (u8)w1, (u8)h1, b->xoff, b->yoff, b->xadvance};
@@ -320,7 +318,7 @@ void InitFontAtlasses() {
     LoadTextForLanguage(Sys_Settings.Language); LoadLogTextForLanguage(Sys_Settings.Language);
 }
 // Localization
-size_t utf16le_to_utf8(const u8*src,size_t slen,char*dst,size_t dlen){ size_t dp=0,sp=0; while(sp<slen&&dp<dlen-4){ if(sp+1>=slen)break;u32 c=(u32)src[sp+1]<<8|src[sp];sp+=2; if(c<0x80){dst[dp++]=(char)c;} else if(c<0x800){dst[dp++]=(char)(0xC0|(c>>6));dst[dp++]=(char)(0x80|(c&0x3F));} else if(c<0x10000){dst[dp++]=(char)(0xE0|(c>>12));dst[dp++]=(char)(0x80|((c>>6)&0x3F));dst[dp++]=(char)(0x80|(c&0x3F));} else continue; } dst[dp]='\0';return dp; }
+size_t utf16le_to_utf8(const u8*src,size_t slen,char*dst,size_t dlen){ size_t dp=0,sp=0; while(sp<slen&&dp<dlen-4){ if(sp+1>=slen)break;u32 c=(u32)src[sp+1]<<8|src[sp];sp+=2; if(c<0x80){dst[dp++]=(char)c;} else if(c<0x800){dst[dp++]=(char)(0xC0|(c>>6));dst[dp++]=(char)(0x80|(c&0x3F));} else {dst[dp++]=(char)(0xE0|(c>>12));dst[dp++]=(char)(0x80|((c>>6)&0x3F));dst[dp++]=(char)(0x80|(c&0x3F));} } dst[dp]='\0';return dp; }
 static const char* localizations[8]={"./Data/text_english.txt","./Data/text_espanol.txt","./Data/text_deutsch.txt","./Data/text_francais.txt","./Data/text_nihongo.txt","./Data/text_russkiy.txt","./Data/text_italiano.txt","./Data/text_portugues.txt"};
 u8* LoadTextFile(const char* path, size_t* out_size, size_t* out_dp, int* out_utf16) {
     FHandle dfd = INVALID_FHANDLE; int asz = 0; u8* data = OS_OpenAndAllocateFileBufferReadonly(path, &dfd, &asz); if(!data || asz <= 0) { DualLogError("Failed to load text file: %s\n", path); *out_size = 0; return NULL; } *out_size = (size_t)asz; *out_dp = 0; *out_utf16 = 0;
@@ -343,9 +341,7 @@ void LoadLogTextForLanguage(u8 lang) {
         int li=-1,ilh=-1,irh=-1,lt=0,lf=0,fi=0;char*pos=line; size_t speechLen=0; int speechSeeded=0; speechScratch[0]=0;
         while(*pos&&fi<32){while(*pos==' ')++pos;char*st=pos;int q=(*pos=='"');if(q)++pos;while(*pos){if(*pos==','&&!q)break;if(*pos=='"'&&q){if(pos[1]==','){pos++;break;}if(pos[1]=='"'){pos+=2;continue;}}++pos;}char*en=pos;if(q&&*en=='"')--en;size_t tl=(size_t)(en-st);if(!tl){if(*pos==',')++pos;fi++;continue;}
             switch(fi){
-                case 0:  li=s2i32Len(st,tl); if (li<0||li>=LOGCNT) goto nxt; break;                 case 1:  ilh=s2i32Len(st,tl); break; case 2: irh=s2i32Len(st,tl); break;
-                case 3:  if(li>=0&&li<LOGCNT) World.audiologNames[li]=InternAudioLog(st,tl);    break; case 4: if(li>=0&&li<LOGCNT) World.audiologSenders[li]=InternAudioLog(st,tl); break;
-                case 5:  if(li>=0&&li<LOGCNT) World.audiologSubjects[li]=InternAudioLog(st,tl); break; case 6:  lt=s2i32Len(st,tl); break;    case 7:  lf=s2i32Len(st,tl); break;
+                case 0: li=s2i32Len(st,tl); if (li>=LOGCNT) goto nxt; break; case 1: ilh=s2i32Len(st,tl); break; case 2: irh=s2i32Len(st,tl); break; case 3:  if(li>=0&&li<LOGCNT) World.audiologNames[li]=InternAudioLog(st,tl); break; case 4: if (li>=0&&li<LOGCNT) World.audiologSenders[li]=InternAudioLog(st,tl); break; case 5: if(li>=0&&li<LOGCNT) World.audiologSubjects[li]=InternAudioLog(st,tl); break; case 6: lt=s2i32Len(st,tl); break; case 7: lf=s2i32Len(st,tl); break;
                 default: if(li>=0&&li<LOGCNT){ if(!speechSeeded){ speechSeeded=1; const char* prev=World.audioLogSpeech2Text[li]; size_t pl=slen(prev); if(pl>0&&pl<T_LOGSTR_MAX-2){ mcpy(speechScratch,prev,pl); speechScratch[pl]=0; speechLen=pl; } } size_t cur=speechLen; if(cur>0&&cur<T_LOGSTR_MAX-2){speechScratch[cur++]=',';speechScratch[cur]='\0';} size_t left=T_LOGSTR_MAX-cur-1; if(left>0){size_t cl=tl>left?left:tl;mcpy(speechScratch+cur,st,cl);speechScratch[cur+cl]=0;speechLen=cur+cl;}}break;}
             if (*pos==',')++pos;fi++;}
         if (li>=0&&li<LOGCNT) {Sys_Text.audioLogImagesRefIndicesLH[li]=(u16)ilh;Sys_Text.audioLogImagesRefIndicesRH[li]=(u16)irh;Sys_Text.audioLogType[li]=(u8)lt;Sys_Text.audioLogLevelFound[li]=(u8)lf; World.audioLogSpeech2Text[li]=InternAudioLog(speechScratch,speechLen);}
