@@ -44,6 +44,8 @@ void AddAccessCardToInventory(int index) {
                    default: CenterStatusPrint("BUG: Unmarked access card, defaulting to STD."); card = ACC_Std; break;}
     if (index == 87) { // Command card = STO + SEC + MTN
         if(InventoryHasAccessCard(ACC_Stor) && InventoryHasAccessCard(ACC_Security) && InventoryHasAccessCard(ACC_Maint)){CenterStatusPrint("%s%s",Sys_Text.stringTable[44],AccessCardCodeForType(card)); return;} World.invP1.accessCardOwned|=(1u<<ACC_Stor)|(1u<<ACC_Security)|(1u<<ACC_Maint); CenterStatusPrint("%s%s, %s, %s",Sys_Text.stringTable[45],AccessCardCodeForType(ACC_Stor),AccessCardCodeForType(ACC_Security),AccessCardCodeForType(ACC_Maint)); return;
+    } if (card == ACC_Per1) { // PER-1 also grants MED
+        if (InventoryHasAccessCard(ACC_Per1) && InventoryHasAccessCard(ACC_Med)) { CenterStatusPrint("%s%s",Sys_Text.stringTable[44],AccessCardCodeForType(ACC_Per1)); return; } World.invP1.accessCardOwned |= (1u << ACC_Per1) | (1u << ACC_Med); CenterStatusPrint("%s%s, %s",Sys_Text.stringTable[45],AccessCardCodeForType(ACC_Per1),AccessCardCodeForType(ACC_Med)); return;
     } if (InventoryHasAccessCard(card)) { CenterStatusPrint("%s%s",Sys_Text.stringTable[44],AccessCardCodeForType(card)); return; } World.invP1.accessCardOwned |= (1u << card); CenterStatusPrint("%s%s",Sys_Text.stringTable[45],AccessCardCodeForType(card));
 }
 void AddHardwareToInventory(int index,int hwversion) {

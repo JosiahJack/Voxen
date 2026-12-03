@@ -16,7 +16,7 @@ enum{UI_ID_NONE, /*Menu*/ UI_ID_MENU_SINGLEPLAYER, UI_ID_MENU_MULTIPLAYER, UI_ID
                    UI_ID_CMFD_GENERAL_ROW_0, UI_ID_CMFD_GENERAL_ROW_13 = UI_ID_CMFD_GENERAL_ROW_0 + 13, UI_ID_CMFD_SOFTWARE_HEADER, UI_ID_CMFD_SOFTWARE_ROW_0, UI_ID_CMFD_SOFTWARE_ROW_6 = UI_ID_CMFD_SOFTWARE_ROW_0 + 6, UI_ID_CMFD_MEDIA_HEADER, UI_ID_CMFD_LOG_TABLE_0, UI_ID_CMFD_LOG_TABLE_9 = UI_ID_CMFD_LOG_TABLE_0 + 9, UI_ID_CMFD_LOG_ENTRY_0, UI_ID_CMFD_LOG_ENTRY_14 = UI_ID_CMFD_LOG_ENTRY_0 + 14, UI_ID_CMFD_LOG_TEXT, UI_ID_CMFD_LOG_MORE,
                    UI_ID_CMFD_LOG_BACK, UI_ID_CMFD_EMAIL_ENTRY_0, UI_ID_CMFD_EMAIL_ENTRY_14 = UI_ID_CMFD_EMAIL_ENTRY_0 + 14, UI_ID_CMFD_DATA_ENTRY_0, UI_ID_CMFD_DATA_ENTRY_12 = UI_ID_CMFD_DATA_ENTRY_0 + 12, UI_ID_CMFD_NOTE_TOGGLE_0, UI_ID_CMFD_NOTE_TOGGLE_17 = UI_ID_CMFD_NOTE_TOGGLE_0 + 17,
     /*Left/Right MFD*/ UI_MFD_IDS(LMFD), UI_ID_SIDEMFD_PAD, UI_MFD_IDS(RMFD),
-    /*In-Game Editor*/ UI_ID_CMFD_EDIT_PANEL, UI_ID_CMFD_EDIT_ROW_0, UI_ID_CMFD_EDIT_ROW_14 = UI_ID_CMFD_EDIT_ROW_0 + 14, UI_ID_CMFD_EDIT_LIGHT_TYPE, UI_ID_CMFD_EDIT_LIGHT_DIR_N, UI_ID_CMFD_EDIT_LIGHT_DIR_E, UI_ID_CMFD_EDIT_LIGHT_DIR_S, UI_ID_CMFD_EDIT_LIGHT_DIR_W, UI_ID_CMFD_EDIT_LIGHT_DIR_UP, UI_ID_CMFD_EDIT_LIGHT_DIR_DN, UI_ID_COUNT};
+    /*In-Game Editor*/ UI_ID_CMFD_EDIT_PANEL, UI_ID_CMFD_EDIT_ROW_0, UI_ID_CMFD_EDIT_ROW_16 = UI_ID_CMFD_EDIT_ROW_0 + 16, UI_ID_CMFD_EDIT_LIGHT_TYPE, UI_ID_CMFD_EDIT_LIGHT_DIR_N, UI_ID_CMFD_EDIT_LIGHT_DIR_E, UI_ID_CMFD_EDIT_LIGHT_DIR_S, UI_ID_CMFD_EDIT_LIGHT_DIR_W, UI_ID_CMFD_EDIT_LIGHT_DIR_UP, UI_ID_CMFD_EDIT_LIGHT_DIR_DN, UI_ID_COUNT};
 #define MID(rh, n) ((u32)UI_ID_LMFD_##n + ((rh) ? (u32)(UI_ID_RMFD_TAB_WEAPON-UI_ID_LMFD_TAB_WEAPON) : 0u))/*Mirror an LMFD id onto whichever side we are drawing*/
 #define UIC(i) World.uiComponents[i]
 static u32 sensaroundVAO=0,sensaroundVBO=0;    static double introVidStart = 0.0, creditsVidStart = 0.0, deathVidStart = 0.0;
@@ -522,11 +522,12 @@ void UI_AutomapClick(bool rh,int action) { World.Sys_UI.mouseClickHeldOverGUI=tr
 void CloseFullmap() { World.Sys_UI.fullMapOpen[0]=World.Sys_UI.fullMapOpen[1]=false; }
 void AddItemToInventory(int index, int custIdx); void ResetHeldItem();
 const u16 vmailStartFrames[6]={1579,1645,1713,1784,1864,1931}; static const u16 vmailEndFrames[6]={1644,1712,1783,1863,1930,1988};
-enum { EF_POSX,EF_POSY,EF_POSZ,EF_ROTX,EF_ROTY,EF_ROTZ,EF_ROTW,EF_SCLX,EF_SCLY,EF_SCLZ,EF_TEX,EF_MODEL,EF_GLOW,EF_SPEC,EF_NORM,EF_LAST }; bool editFieldEditing; static u8 editFieldSlot = EF_LAST; static char editFieldBuffer[40] = {0}; static const i16 efRowY[EF_LAST]={160,188,216,244,272,300,328,356,384,412,440,468,496,524,552};
-static const char* efRowLabel[EF_LAST]={"position x","position y","position z","rotation x","rotation y","rotation z","rotation w","scale x","scale y","scale z","texIndex","modelIndex","glowIndex","specIndex","normIndex"};
+enum { EF_POSX,EF_POSY,EF_POSZ,EF_ROTX,EF_ROTY,EF_ROTZ,EF_ROTW,EF_SCLX,EF_SCLY,EF_SCLZ,EF_TEX,EF_MODEL,EF_GLOW,EF_SPEC,EF_NORM,EF_TARGETNAME,EF_TARGET,EF_LAST }; bool editFieldEditing; static u8 editFieldSlot = EF_LAST; static char editFieldBuffer[40] = {0}; static const i16 efRowY[EF_LAST]={160,188,216,244,272,300,328,356,384,412,440,468,496,524,552,580,608};
+static const char* efRowLabel[EF_LAST]={"position x","position y","position z","rotation x","rotation y","rotation z","rotation w","scale x","scale y","scale z","texIndex","modelIndex","glowIndex","specIndex","normIndex","targetname","target"};
+extern char ioNames[MAX_IO_NAMES][TARG_STRLEN]; extern u16 ioNameCount;
 extern Quaternion quat_normalize(Quaternion);
-static void* EditFieldPtr(u8 slot, u16 s) { static const u16 offsets[]={__builtin_offsetof(Entity,texIndex),__builtin_offsetof(Entity,modelIndex),__builtin_offsetof(Entity,glowIndex),__builtin_offsetof(Entity,specIndex),__builtin_offsetof(Entity,normIndex)}; if (slot<EF_ROTX) return (u8*)&World.position[s]+slot*sizeof(float); if (slot<EF_SCLX) return (u8*)&World.rotation[s]+(slot-EF_ROTX)*sizeof(float); if (slot<EF_TEX) return (u8*)&World.scale[s]+(slot-EF_SCLX)*sizeof(float); return slot<EF_LAST ? (u8*)&World.instances[s]+offsets[slot-EF_TEX] : NULL; }
-static void EditFieldValueText(u8 slot, u16 sel, char* out, size_t n) { void* p = EditFieldPtr(slot,sel); if (!p) { if (n) out[0] = 0; return; } if (slot < EF_TEX) sFormat(out,n,slot >= EF_ROTX && slot <= EF_ROTW ? "%.3f" : "%.2f",(double)(*(float*)p)); else sFormat(out,n,"%u",*(u16*)p); }
+static void* EditFieldPtr(u8 slot, u16 s) { static const u16 offsets[]={__builtin_offsetof(Entity,texIndex),__builtin_offsetof(Entity,modelIndex),__builtin_offsetof(Entity,glowIndex),__builtin_offsetof(Entity,specIndex),__builtin_offsetof(Entity,normIndex)}; if (slot<EF_ROTX) return (u8*)&World.position[s]+slot*sizeof(float); if (slot<EF_SCLX) return (u8*)&World.rotation[s]+(slot-EF_ROTX)*sizeof(float); if (slot<EF_TEX) return (u8*)&World.scale[s]+(slot-EF_SCLX)*sizeof(float); if (slot >= EF_TARGETNAME) return NULL; return slot<EF_LAST ? (u8*)&World.instances[s]+offsets[slot-EF_TEX] : NULL; }
+static void EditFieldValueText(u8 slot, u16 sel, char* out, size_t n) { if (slot == EF_TARGETNAME || slot == EF_TARGET) { u16 idx = slot == EF_TARGETNAME ? World.instances[sel].targetnameIdx : World.instances[sel].targetIdx; if (n) sFormat(out,n,"%s",(idx && idx < ioNameCount) ? ioNames[idx] : ""); return; } void* p = EditFieldPtr(slot,sel); if (!p) { if (n) out[0] = 0; return; } if (slot < EF_TEX) sFormat(out,n,slot >= EF_ROTX && slot <= EF_ROTW ? "%.3f" : "%.2f",(double)(*(float*)p)); else sFormat(out,n,"%u",*(u16*)p); }
 static bool EditSelIsActive() { return Cheats.editMode && editModeSelection < U16_MAX && editModeSelection >= INSTS_1ST_IDX && editModeSelection < World.instCount; }
 static bool EditLightSelIsActive() { return Cheats.editMode && editModeLightSelection < U16_MAX && editModeLightSelection < World.loadedLights; }
 enum { LF_POSX,LF_POSY,LF_POSZ,LF_INT,LF_RANGE,LF_SPOTANG,LF_COLR,LF_COLG,LF_COLB,LF_MINI,LF_MAXI,LF_SDIRX,LF_SDIRY,LF_SDIRZ,LF_SDIRW,LF_LAST };
@@ -542,16 +543,28 @@ static void LightDirSet(u8 d) { if (!EditLightSelIsActive()||d>=6) return; World
 static bool LightDirIs(u8 d) { if (!EditLightSelIsActive()||d>=6) return false; Quaternion q = World.lights[editModeLightSelection].spotDir; V3 sd = V3_Normalize((V3){2.0f*(q.x*q.z + q.w*q.y),2.0f*(q.y*q.z - q.w*q.x),1.0f - 2.0f*(q.x*q.x + q.y*q.y)}); static const V3 lfAxes[6] = {{0,0,1},{1,0,0},{0,0,-1},{-1,0,0},{0,1,0},{0,-1,0}}; return V3_dot(sd,lfAxes[d]) > 0.99f; }
 bool EditPanelPointerHover() { if (!EditSelIsActive() && !EditLightSelIsActive()) return false; if (!World.inventoryMode) return false; for(i32 i=0;i<EF_LAST;++i) if (UIOver(UI_ID_CMFD_EDIT_ROW_0 + i)) return true; if (UIOver(UI_ID_CMFD_EDIT_LIGHT_TYPE)) return true; for(i32 d=0;d<6;++d) if (UIOver(UI_ID_CMFD_EDIT_LIGHT_DIR_N + d)) return true; return false; }
 static void EditStop(){editFieldEditing=false;editFieldSlot=EF_LAST;}
-static void EditFieldWrite(u16 s,float f,i32 iv) { void* p = EditFieldPtr(editFieldSlot,s); if (!p) return; if (editFieldSlot<EF_TEX) *(float*)p = f; else *(u16*)p=(u16)vclamp(iv,0,(editFieldSlot == EF_MODEL ? MAX_MDLS : MAXTEX) - 1); if (editFieldSlot >= EF_ROTX && editFieldSlot <= EF_ROTW) World.rotation[s] = quat_normalize(World.rotation[s]); }
+static void EditFieldWrite(u16 s,float f,i32 iv) { if (editFieldSlot == EF_TARGETNAME) { World.instances[s].targetnameIdx = IOInternName(editFieldBuffer); return; } if (editFieldSlot == EF_TARGET) { World.instances[s].targetIdx = IOInternName(editFieldBuffer); return; } void* p = EditFieldPtr(editFieldSlot,s); if (!p) return; if (editFieldSlot<EF_TEX) *(float*)p = f; else *(u16*)p=(u16)vclamp(iv,0,(editFieldSlot == EF_MODEL ? MAX_MDLS : MAXTEX) - 1); if (editFieldSlot >= EF_ROTX && editFieldSlot <= EF_ROTW) World.rotation[s] = quat_normalize(World.rotation[s]); }
 static void EditFieldCommitLive() { if(EditLightSelIsActive()){LightFieldCommitLive();return;}if(!EditSelIsActive())return;u16 s=editModeSelection;float f=0;{const char* p=editFieldBuffer;f=fast_atof(&p);}EditFieldWrite(s,f,s2i32(editFieldBuffer)); }
 static void EditFieldStep(float delta) {
-    if (!editFieldEditing) return; if (EditLightSelIsActive()) { LightFieldStep(delta); return; } if (!EditSelIsActive()) return; float cur; { const char* p = editFieldBuffer; cur = fast_atof(&p); }
+    if (!editFieldEditing) return; if (editFieldSlot == EF_TARGETNAME || editFieldSlot == EF_TARGET) return; if (EditLightSelIsActive()) { LightFieldStep(delta); return; } if (!EditSelIsActive()) return; float cur; { const char* p = editFieldBuffer; cur = fast_atof(&p); }
     if (editFieldSlot < EF_TEX) { i32 steps = (i32)vround(delta); cur += steps*0.01f; i32 prec = (editFieldSlot >= EF_ROTX && editFieldSlot <= EF_ROTW) ? 3 : 2; sFormat(editFieldBuffer,40,prec == 3 ? "%.3f" : "%.2f",(double)cur); }
     else { i32 steps = (i32)vround(delta); i32 iv = (i32)cur + steps; iv = vclamp(iv,0,(editFieldSlot == EF_MODEL?MAX_MDLS - 1 : MAXTEX - 1)); sFormat(editFieldBuffer,40,"%d",iv); }
     EditFieldCommitLive();
 }
 void EditFieldKey(i32 keycode){
     if(!editFieldEditing)return; if(keycode==KEY_ESCAPE){EditStop();return;} if(keycode==KEY_ENTER||keycode==KEY_KP_ENTER){EditStop();return;}
+    if (editFieldSlot == EF_TARGETNAME || editFieldSlot == EF_TARGET) {
+        size_t nlen = slen(editFieldBuffer); char c = 0; bool upper = Sys_Input.keyStates[KEY_LEFT_SHIFT].down || Sys_Input.keyStates[KEY_RIGHT_SHIFT].down || Sys_Input.isCapsLockOn;
+        if (keycode >= KEY_A && keycode <= KEY_Z) c = (char)((upper ? 'A' : 'a') + (keycode - KEY_A));
+        else if (keycode >= KEY_0 && keycode <= KEY_9) c = (char)('0' + (keycode - KEY_0));
+        else if (keycode >= KEY_KP_0 && keycode <= KEY_KP_9) c = (char)('0' + (keycode - KEY_KP_0));
+        else if (keycode == KEY_MINUS) c = upper ? '_' : '-';
+        else if (keycode == KEY_PERIOD || keycode == KEY_KP_DECIMAL) c = '.';
+        else if (keycode == KEY_SPACE) c = ' ';
+        if (c && nlen < TARG_STRLEN - 1) { editFieldBuffer[nlen] = c; editFieldBuffer[nlen + 1] = '\0'; EditFieldCommitLive(); }
+        else if (keycode == KEY_BACKSPACE && nlen > 0) { editFieldBuffer[nlen - 1] = '\0'; EditFieldCommitLive(); }
+        return;
+    }
     size_t len=slen(editFieldBuffer); bool changed = false, isTopRow = (keycode >= KEY_0 && keycode <= KEY_9);
          if ((isTopRow || (keycode >= KEY_KP_0 && keycode <= KEY_KP_9)) && len < 39) { i32 base = isTopRow ? KEY_0 : KEY_KP_0; editFieldBuffer[len] = (char)('0' + (keycode - base)); editFieldBuffer[len + 1] = '\0'; changed = true; }
     else if ((keycode == KEY_MINUS || keycode == KEY_KP_SUBTRACT) && len == 0) { editFieldBuffer[len] = '-'; editFieldBuffer[len + 1] = '\0'; changed = true; }
@@ -1032,7 +1045,7 @@ static void UI_OnRegionClick(u32 id, u8 c) {
         case UI_ID_CMFD_LOG_TABLE_0 ... UI_ID_CMFD_LOG_TABLE_9: UI_LogTableClick((int)(id - UI_ID_CMFD_LOG_TABLE_0)); return;          case UI_ID_CMFD_LOG_ENTRY_0 ... UI_ID_CMFD_LOG_ENTRY_14: UI_LogEntryClick((int)(id - UI_ID_CMFD_LOG_ENTRY_0)); return;
         case UI_ID_CMFD_LOG_MORE: UI_LogMore(); return;                             case UI_ID_CMFD_LOG_BACK: UI_LogBack(); return;                             case UI_ID_CMFD_EMAIL_ENTRY_0 ... UI_ID_CMFD_EMAIL_ENTRY_14: UI_EmailEntryClick((int)(id - UI_ID_CMFD_EMAIL_ENTRY_0)); return;
         case UI_ID_CMFD_DATA_ENTRY_0 ... UI_ID_CMFD_DATA_ENTRY_12: UI_DataEntryClick((int)(id - UI_ID_CMFD_DATA_ENTRY_0)); return;
-        case UI_ID_CMFD_EDIT_ROW_0 ... UI_ID_CMFD_EDIT_ROW_14: { u8 slot = (u8)(id - UI_ID_CMFD_EDIT_ROW_0); if (EditLightSelIsActive()) { if (slot>=LF_LAST) return; LightFieldValueText(slot,editModeLightSelection,editFieldBuffer,40); editFieldSlot=slot; editFieldEditing=true; return; } if (!EditSelIsActive()) return; EditFieldValueText(slot,editModeSelection,editFieldBuffer,40); editFieldSlot = slot; editFieldEditing = true; return; }
+        case UI_ID_CMFD_EDIT_ROW_0 ... UI_ID_CMFD_EDIT_ROW_16: { u8 slot = (u8)(id - UI_ID_CMFD_EDIT_ROW_0); if (EditLightSelIsActive()) { if (slot>=LF_LAST) return; LightFieldValueText(slot,editModeLightSelection,editFieldBuffer,40); editFieldSlot=slot; editFieldEditing=true; return; } if (!EditSelIsActive()) return; EditFieldValueText(slot,editModeSelection,editFieldBuffer,40); editFieldSlot = slot; editFieldEditing = true; return; }
         case UI_ID_CMFD_EDIT_LIGHT_TYPE: LightTypeCycle(); return;                  case UI_ID_CMFD_EDIT_LIGHT_DIR_N ... UI_ID_CMFD_EDIT_LIGHT_DIR_DN: LightDirSet((u8)(id-UI_ID_CMFD_EDIT_LIGHT_DIR_N)); return;
         case UI_ID_FULLMAP_CLOSE: CloseFullmap(); return;                           case UI_ID_LMFD_TAB_WEAPON ... UI_ID_LMFD_TAB_DATA: MFD_SelectTab((u8)(rh?2:1),(u8)(id-UI_ID_LMFD_TAB_WEAPON+1),true); return;
         case UI_ID_LMFD_AUTOMAP_FULL: UI_AutomapClick(rh,UI_AUTOMAP_FULL); return;  case UI_ID_LMFD_AUTOMAP_ZOOM_IN: UI_AutomapClick(rh,UI_AUTOMAP_ZOOM_IN); return;
@@ -1177,17 +1190,18 @@ static void RenderUI() {
             const bool isObj = EditSelIsActive(); u16 sel = isObj ? editModeSelection : editModeLightSelection; float sx, sy; V3 worldPos = isObj ? World.position[sel] : World.lights[sel].pos; if (WorldToScreenPoint(V3_AsubB(worldPos,World.position[PLAYER1]),&sx,&sy)) { RenderUIImage((i16)(sx - 24.0f),(i16)(sy - 24.0f),48,48,1051); }
             RenderUIImage(966,84,400,600,1025); RenderTextL(982,104,T_YELLOW,FONT_NORMAL,1.0f,isObj ? "EDIT OBJECT #%u" : "EDIT LIGHT #%u",sel); char v[40];
             if (isObj) { Entity* e = &World.instances[sel]; sFormat(v,40,"%u",e->index); RenderTextL(982,132,T_GREEN,FONT_NORMAL,1.0f,"const index"); } else { Light* L = &World.lights[sel]; sFormat(v,40,"0x%x %s",L->lflags,(L->lflags & LIGHTON) ? "on" : "off"); RenderTextL(982,132,T_GREEN,FONT_NORMAL,1.0f,"flags"); }
-            RenderTextL(1108,132,T_GREEN,FONT_NORMAL,1.0f,"%s",v);
+            RenderTextL(1116,132,T_GREEN,FONT_NORMAL,1.0f,"%s",v);
             bool caretOn = ((u32)(get_time() * 2.0f) & 1) != 0; const i32 last = isObj ? EF_LAST : LF_LAST;
             for (i32 i = 0; i < last; ++i) {
                 u8 slot = (u8)i; i16 y = efRowY[i]; char v2[40]; if (isObj) { EditFieldValueText(slot,sel,v2,40); } else { LightFieldValueText(slot,sel,v2,40); }
-                bool editingThis = editFieldEditing && editFieldSlot == slot; RenderTextL(982, y, editingThis ? T_RED : T_GREEN, FONT_NORMAL, 1.0f, "%s", isObj ? efRowLabel[i] : lfRowLabel[i]);
-                if (editingThis) { char buf[44]; sFormat(buf,44,"%s%s",editFieldBuffer,caretOn ? "|" : ""); RenderTextL(1108,y,T_RED,FONT_NORMAL,1.0f,"%s",buf); } else { float w = MeasureLineAdvance(v2,FONT_NORMAL); UIR(UI_ID_CMFD_EDIT_ROW_0 + i,1108,y,(i16)w,26); bool h = UIOver(UI_ID_CMFD_EDIT_ROW_0 + i); u32 c = h ? T_YELLOW : (isObj ? (i < EF_TEX ? T_WHITE : T_GREEN) : T_WHITE); RenderTextL(1108,y,c,FONT_NORMAL,1.0f,"%s",v2); }
+                bool editingThis = editFieldEditing && editFieldSlot == slot;
+                RenderTextL(982, y, editingThis ? T_RED : T_GREEN, FONT_NORMAL, 1.0f, "%s", isObj ? efRowLabel[i] : lfRowLabel[i]);
+                if (editingThis) { char buf[44]; sFormat(buf,44,"%s%s",editFieldBuffer,caretOn ? "|" : ""); RenderTextL(1116,y,T_RED,FONT_NORMAL,1.0f,"%s",buf); } else { float w = MeasureLineAdvance(v2,FONT_NORMAL); UIR(UI_ID_CMFD_EDIT_ROW_0 + i,1116,y,(i16)w,26); bool h = UIOver(UI_ID_CMFD_EDIT_ROW_0 + i); u32 c = h ? T_YELLOW : (isObj ? (i < EF_TEX ? T_WHITE : T_GREEN) : T_WHITE); RenderTextL(1116,y,c,FONT_NORMAL,1.0f,"%s",v2); }
             }
             if (editFieldEditing && Sys_Input.scrollDelta != 0.0) { EditFieldStep((float)Sys_Input.scrollDelta); Sys_Input.scrollDelta = 0.0; } 
-            if (isObj) { if (sel == World.weaponVModelIndex) { Entity* e = &World.instances[sel]; i32 wep16 = Get16WeaponIndexFromConstIndex(e->index); if (wep16 >= 0 && wep16 < 16) { V3 offs = vWepOfs[wep16]; offs.y += wfx.reloadContainerPos.y; RenderTextL(982,580,T_GREEN,FONT_NORMAL,1.0f,"vm offset"); RenderTextL(1108,580,T_YELLOW,FONT_NORMAL,1.0f,"%.5f %.5f %.5f",(double)offs.x,(double)offs.y,(double)offs.z); } } }
+            if (isObj) { if (sel == World.weaponVModelIndex) { Entity* e = &World.instances[sel]; i32 wep16 = Get16WeaponIndexFromConstIndex(e->index); if (wep16 >= 0 && wep16 < 16) { V3 offs = vWepOfs[wep16]; offs.y += wfx.reloadContainerPos.y; RenderTextL(982,636,T_GREEN,FONT_NORMAL,1.0f,"vm offset"); RenderTextL(1116,636,T_YELLOW,FONT_NORMAL,1.0f,"%.5f %.5f %.5f",(double)offs.x,(double)offs.y,(double)offs.z); } } }
             else {
-                Light* L = &World.lights[sel]; RenderTextL(982,596,T_GREEN,FONT_NORMAL,1.0f,"type"); UIRImg(UI_ID_CMFD_EDIT_LIGHT_TYPE,1108,596,120,28,1087); bool hov = UIOver(UI_ID_CMFD_EDIT_LIGHT_TYPE); RenderTextC(1108 + 60,602,hov ? T_YELLOW : T_GREEN,FONT_NORMAL,0.8f,"%s",(L->lflags & LSPOT) ? "spot" : "point"); static const char* lfDirLbl[6] = {"N","E","S","W","Up","Dn"};
+                Light* L = &World.lights[sel]; RenderTextL(982,596,T_GREEN,FONT_NORMAL,1.0f,"type"); UIRImg(UI_ID_CMFD_EDIT_LIGHT_TYPE,1116,596,120,28,1087); bool hov = UIOver(UI_ID_CMFD_EDIT_LIGHT_TYPE); RenderTextC(1116 + 60,602,hov ? T_YELLOW : T_GREEN,FONT_NORMAL,0.8f,"%s",(L->lflags & LSPOT) ? "spot" : "point"); static const char* lfDirLbl[6] = {"N","E","S","W","Up","Dn"};
                 for (i32 d = 0; d < 6; ++d) { i16 bx = (i16)(982 + d * 36); u32 bid = UI_ID_CMFD_EDIT_LIGHT_DIR_N + d; UIRImg(bid,bx,644,28,28,1087); hov = UIOver(bid); RenderTextC(bx + 14,650,hov ? T_YELLOW : (LightDirIs((u8)d) ? T_YELLOW : T_GREEN),FONT_NORMAL,0.8f,"%s",lfDirLbl[d]); }
             }
         }
