@@ -1,7 +1,12 @@
 #!/bin/bash
 set -euo pipefail
-PLATFORM=linux; IS_CI=false; BUILD_MODE=release
-for a; do case $a in win|windows) PLATFORM=windows;; ci) IS_CI=true;; debug) BUILD_MODE=debug;; *) echo "Unknown: $a" >&2; exit 1;; esac; done
+cd "$(dirname "$0")"
+PLATFORM=linux; IS_CI=false
+for a; do case $a in win) PLATFORM=windows;; android) PLATFORM=android;; ci) IS_CI=true;; *) echo "Unknown: $a" >&2; exit 1;; esac; done
+if [[ $PLATFORM == android ]]; then
+    echo "Android build is TODO, terminating build."
+    exit 1
+fi
 $IS_CI || clear
 mkdir -p temp_build
 rm -f Shaders/*.h temp_build/*.o
@@ -36,43 +41,23 @@ printf '#include "%s.h"\n' text_{vert,frag}.glsl depth_prepass_vert.glsl depth_p
 COMMON_CFLAGS="-ferror-limit=500 -fvisibility=hidden -pipe -fdata-sections -Wshadow -ffunction-sections -ffast-math -std=c11 -Wall -Wextra -fno-stack-protector -fno-unwind-tables -Wno-format-nonliteral -Wno-implicit-fallthrough -Wno-initializer-overrides -Wno-switch -Wno-int-to-void-pointer-cast -fno-ident -fdeclspec -fomit-frame-pointer -g0 -Wunused -Wno-missing-field-initializers -Wtautological-compare -Wunused-parameter -Wunused-function \
                -Wno-overlength-strings -fno-math-errno -fno-sanitize=all -m64 -Oz -march=haswell -mf16c -mavx -Wbool-conversion -Wno-empty-body -nostdinc -ftrivial-auto-var-init=zero -fcolor-diagnostics -Wdouble-promotion -Wformat=2 -Wnull-dereference -Wold-style-definition -Wundef -Wpointer-arith -Wconditional-uninitialized -Wloop-analysis -Wnested-externs -Wunreachable-code-aggressive -Wunused-but-set-variable " # -Wimplicit-int-conversion
 COMMON_LFLAGS="-Wl,-z,relro,-z,now,--gc-sections,--as-needed,--build-id=none"
-[[ $BUILD_MODE == debug ]] && COMMON_CFLAGS+=" -g -O0 -fno-omit-frame-pointer -funwind-tables"
 if [ "$PLATFORM" = "windows" ]; then
     CC="zig cc -target x86_64-windows-gnu -Wframe-larger-than=65536"
-    LINKER=$CC
     CFLAGS="-D_WIN32 $COMMON_CFLAGS -fno-strict-aliasing -Wl,-Bstatic -lmingw32 -lmingwex"
     LDFLAGS="$COMMON_LFLAGS -L. -lgdi32 -lole32 -static-libgcc"
     BINARY_NAME="voxen.exe"
 else
     CC="zig cc"
-    LINKER=$CC
     CFLAGS="$COMMON_CFLAGS -fstrict-aliasing -fmerge-all-constants -fno-plt -fno-semantic-interposition -fno-builtin"
     LDFLAGS="$COMMON_LFLAGS -target x86_64-linux-gnu.2.7 -ldl"
     BINARY_NAME="voxen"
 fi
 export CC=$CC
 export CFLAGS=$CFLAGS
-if [ "$BUILD_MODE" = "debug" ] && [ "$PLATFORM" = "windows" ]; then
-    CFLAGS="${CFLAGS//-fvisibility=hidden/} -gcodeview"
-    export CFLAGS=$CFLAGS
-fi
 export TEMP_DIR=temp_build
-BINARY_PDB="${BINARY_PDB:-${BINARY_NAME%.exe}.pdb}"
 SOURCES="voxen.c physics.c entity.c lib.c citadel.c ai.c weapons.c text.c textures.c models.c culling.c particles.c minigames.c"
 printf '%s\n' $SOURCES | parallel -j12 'script -qefc "$CC -c {} $CFLAGS -o temp_build/{}.o" /dev/null'
-if [ "$BUILD_MODE" = "debug" ] && [ "$PLATFORM" = "windows" ]; then
-    MINGW_LIB="${MINGW_LIB:-/usr/x86_64-w64-mingw32/lib}"
-    MINGW_GCC_LIB="${MINGW_GCC_LIB:-$(dirname "$(ls /usr/lib/gcc/x86_64-w64-mingw32/*/libgcc.a 2>/dev/null | head -1)" 2>/dev/null)}"
-    LINKER="lld-link"
-    LDFLAGS="/nologo /debug /pdb:$BINARY_PDB /out:$BINARY_NAME /machine:x64 /subsystem:console /entry:mainCRTStartup /nodefaultlib /opt:ref /incremental:no /fixed"
-    LDFLAGS="$LDFLAGS /alternatename:__image_base__=__ImageBase"
-    LDFLAGS="$LDFLAGS $MINGW_LIB/crt2.o /libpath:$MINGW_LIB /libpath:$MINGW_GCC_LIB libmingw32.a libmingwex.a libgcc.a libgcc_eh.a libmsvcrt.a libkernel32.a libuser32.a libgdi32.a libole32.a"
-    LINK_OUTPUT=""
-else
-    LINKER=$CC
-    LINK_OUTPUT="-o $BINARY_NAME"
-fi
-$LINKER "$TEMP_DIR"/*.o $LDFLAGS $LINK_OUTPUT
+$CC "$TEMP_DIR"/*.o $LDFLAGS -o "$BINARY_NAME"
 if ! $IS_CI; then
     strip --strip-all "$BINARY_NAME"; upx -qqq --best --lzma "$BINARY_NAME"
     echo "Built engine as game in $(( $(now_ms) - shader_start )) ms"
@@ -81,10 +66,8 @@ if ! $IS_CI; then
     else
         "./$BINARY_NAME"
     fi
-elif [[ $BUILD_MODE == debug ]]; then
-    echo "Debug build: $BINARY_NAME carries DWARF (-g -O0 -fno-omit-frame-pointer), unstripped. Debug with: gdb --args ./$BINARY_NAME"
 fi
-[[ $BUILD_MODE == debug ]] || rm -f "$BINARY_PDB"
+rm -f "${BINARY_NAME%.exe}.pdb"
 rm -f Shaders/*.h voxen.upx #Cleanup after quitting. Doesn't affect build timer. Gives me a chance to trivially copy out .o files if I want.
 rm -r temp_build
 #rm -r ~/.cache/zig #Uncomment to ensure that build is fresh
