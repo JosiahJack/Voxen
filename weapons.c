@@ -1,6 +1,6 @@
 // weapons.c - Weapon System
 #include "common.h"
-void ApplyImpactForce(u16,float,V3,V3),ApplyImpactForceWithSound(u16,float,V3,V3),BiomonitorEnergyPulse(float),WeaponFireStartWeaponDip(float); float TakeDamage(u16,DamageData),GetDamageTakeAmount(DamageData*); FootStepType GetFootstepTypeForPrefab(int pid);
+void ApplyImpactForce(u16,float,V3,V3),ApplyImpactForceWithSound(u16,float,V3,V3),BiomonitorEnergyPulse(float),WeaponFireStartWeaponDip(float); float TakeDamage(u16,DamageData),GetDamageTakeAmount(DamageData*); void KillModeKill(u16); FootStepType GetFootstepTypeForPrefab(int pid);
 extern V3 vWepOfs[16]; extern bool editFieldEditing,EditPanelPointerHover();
 float delayBetweenShotsForWeapon[16]={1.0f,0.6f,0.5f,0.1f,0.8f,1.6f,0.65f,0.8f,0.6f,0.5f,1.2f,0.9f,0.5f,0.08f,1.1f,0.75f},delayBetweenShotsForWeapon2[16]={1.0f,4.5f,0.5f,0.15f,4.0f,1.6f,0.75f,0.8f,0.6f,0.5f,1.2f,0.9f,0.5f,0.08f,5.0f,0.75f};
 float dmgForWep2[16]={160.0f,70.0f,5.0f,22.0f,108.0f,0.0f,0.0f,85.0f,80.0f,33.0f,350.0f,0.0f,0.0f,35.0f,36.0f,15.0f},damageOverloadForWeapon[16]={0.0f,115.0f,0.0f,0.0f,180.0f,0.0f,0.0f,0.0f,0.0f,0.0f,0.0f,0.0f,0.0f,0.0f,60.0f,0.0f},energyDrainLowForWeapon[16]={0.0f,3.0f,0.0f,0.0f,5.0f,0.0f,0.0f,0.0f,0.0f,0.0f,13.0f,0.0f,0.0f,0.0f,2.0f,3.0f},energyDrainHiForWeapon[16]={0.0f,15.0f,0.0f,0.0f,30.0f,0.0f,0.0f,0.0f,0.0f,0.0f,130.0f,0.0f,0.0f,0.0f,8.0f,30.0f};
@@ -189,8 +189,19 @@ void FireWeapon(i32 wep16, bool isSilent) {
 }
 static bool pendingAttackWep16Valid = false; static i32  pendingAttackWep16 = -1; void DropHeldItem(); void ResetHeldItem(); void AddItemToInventory(i32 index, i32 custIdx);
 extern u16 editModeTestEntityDefinition;
+static void KillModeFire(void) {
+    RaycastHit hit = Raycast(World.position[PLAYER1], ScreenPointToRay(World.instances[PLAYER1].forward, World.instances[PLAYER1].right), wfx.fireDistance, LMASK_PLAYER_ATTACK);
+    if (hit.hit && hit.hitInstanceIndex < World.instCount) { KillModeKill(hit.hitInstanceIndex); }
+    play_wav("destroy/explode_minor", AppliedFXVol(1.0f), World.position[PLAYER1], false);
+}
 void CheckAttackInput() {
-    if (!GetKey(23)/*Attack*/) { return; } if (World.Sys_UI.vmailActive) { World.Sys_UI.vmailActive = 0; World.invP1.waitTilNextFire = World.pauseRelativeTime + 0.8f; return;} if (World.curLev == LEVEL_CYBERSPACE) { FireCyberWeapon(); return; } if (editFieldEditing || EditPanelPointerHover()) { return; }
+    if (!GetKey(23)/*Attack*/) { return; } if (World.Sys_UI.vmailActive) { World.Sys_UI.vmailActive = 0; World.invP1.waitTilNextFire = World.pauseRelativeTime + 0.8f; return;} if (editFieldEditing || EditPanelPointerHover()) { return; }
+    if (Cheats.killmode) {
+        if (World.Sys_UI.mouseClickHeldOverGUI || World.uiIsBlocking || World.Sys_UI.fullMapOpen[0] || World.Sys_UI.fullMapOpen[1]) { return; }
+        if (World.invP1.waitTilNextFire < World.pauseRelativeTime) { World.invP1.waitTilNextFire = World.pauseRelativeTime + 1.0f; KillModeFire(); }
+        return;
+    }
+    if (World.curLev == LEVEL_CYBERSPACE) { FireCyberWeapon(); return; }
     if (Cheats.editMode && Cheats.editSubMode==1){World.invP1.holdingObject = true; World.invP1.heldObjIdx = editModeTestEntityDefinition;}
     if (World.invP1.holdingObject && !World.Sys_UI.mouseClickHeldOverGUI) { if (!World.uiIsBlocking) { if (FrobHeldItemIntoPanel(World.position[PLAYER1],World.instances[PLAYER1].forward,World.instances[PLAYER1].right)) { return; } DropHeldItem(); return; } AddItemToInventory(World.invP1.heldObjIdx,World.invP1.heldObjCustIdx); ResetHeldItem(); return; }
     i32 w = Get16WeaponIndexFromConstIndex(World.invP1.weaponIndex);

@@ -8263,7 +8263,7 @@ constIndex:449|lP.x:258.04|lP.y:-16.14|lP.z:2.55|lR.x:-.70711|lR.w:.70711|health
 constIndex:455|lP.x:264.549|lP.y:-18.77698|lP.z:-.06147|lR.x:-.70711|lR.w:.70711|health:-1|cyberHealth:100
 constIndex:448|lP.x:264.46|lP.y:-25.1237|lP.z:2.66091|lR.x:-.70711|lR.w:.70711|health:-1|cyberHealth:100
 constIndex:452|lP.x:247.9505|lP.y:-18.53|lP.z:1.28|lR.x:-.70711|lR.w:.70711|health:-1|cyberHealth:100
-constIndex:451|lP.x:263.32|lP.y:-28.998|lP.z:6.35|lR.x:-.70711|lR.w:.70711|health:-1|cyberHealth:100|version:0
+constIndex:451|lP.x:263.32|lP.y:-28.998|lP.z:6.35|lR.x:-.70711|lR.w:.70711|health:-1|cyberHealth:100
 constIndex:452|lP.x:221.036|lP.y:-7.147|lP.z:56.34|lR.x:-.70711|lR.w:.70711|health:-1|cyberHealth:100
 constIndex:480|go.activeSelf:0|lP.x:218.52|lP.y:-15.33|lP.z:57.675|lS.x:.8|lS.y:.8|lS.z:.8
 constIndex:480|lP.x:214.68|lP.y:-19.17|lP.z:46.15|lS.x:.8|lS.y:.8|lS.z:.8

@@ -439,6 +439,12 @@ static void Death(u16 self,bool energyVaporized) {
     }
     if (self != PLAYER1) flag_set(&e->entflags,EF_DEAD_CHECKS_DONE,true);
 }
+void KillModeKill(u16 self) {
+    if (self >= World.instCount || self == PLAYER1) return; Entity* e = &World.instances[self];
+    float hp = World.curLev == LEVEL_CYBERSPACE ? e->cyberHealth : e->health;
+    if (hp <= 0.0f) return;
+    DamageData dd = {0}; dd.damage = hp + 1.0f; dd.attackType = Att_HitS; dd.owner = PLAYER1; TakeDamage(self,dd);
+}
 float TakeDamage(u16 self,DamageData dd) {
     if ((Cheats.god && self == PLAYER1) || (self < World.instCount && World.instances[self].index == 553u)) { return 0.0f; }
     u16 selfIdx = World.instances[self].index; bool isCyber = IsCyberEntity(self), isNPC = IdxIsNPC(selfIdx), isPlayer = (self == PLAYER1), isGrenade = IsGrenade(selfIdx); float* hp = isCyber ? &World.instances[self].cyberHealth : &World.instances[self].health;
