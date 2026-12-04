@@ -347,7 +347,7 @@ void synth_set_room(float sz, float wet) {
 }
 void synth_set_reverb_preset(u16 preset) { if (preset < 28) { synth_set_room(ReverbPresetParams[preset].sz,ReverbPresetParams[preset].wet); } else { synth_set_room(0.5f,0.5f); } }
 static float reverb_tick(float in){float s=0.0f; for(u32 i=0;i<4;++i){float delayed=rev_buf[i][rev_idx[i]]; rev_lp[i]+=0.5f*(delayed-rev_lp[i]); rev_buf[i][rev_idx[i]]=in+rev_lp[i]*rev_fb[i]; rev_idx[i]=(rev_idx[i]+1>=rev_len[i]) ? 0 : rev_idx[i]+1; s+=delayed;} s*=0.25f; for(u32 i=0;i<2;++i){float delayed=ap_buf[i][ap_idx[i]]; float w=s+delayed*0.5f; ap_buf[i][ap_idx[i]]=w; ap_idx[i]=(ap_idx[i]+1>=AP_LEN[i]) ? 0 : ap_idx[i]+1; s=delayed-0.5f*w;} return s;}
-static void synth_mix(SynthVoice* v, float* mix) { float vol=AppliedFXVol(v->vol); if(v->positional){float d=V3_Dist(v->pos,World.position[PLAYER1]); vol*=(d >= 64.0f) ? 0.0f : (d <= 1.0f) ? 1.0f : 1.0f-(d-1.0f)/63.0f;} for(i32 f=0;f<AUDIO_FRAMES;f++){if(v->frame >= v->frames){v->active=false; return;} float s=v->fn(v)*vol; mix[f*2+0]+=s; mix[f*2+1]+=s; v->frame++;} }
+static void synth_mix(SynthVoice* v, float* mix, i32 frames) { float vol=AppliedFXVol(v->vol); if(v->positional){float d=V3_Dist(v->pos,World.position[PLAYER1]); vol*=(d >= 64.0f) ? 0.0f : (d <= 1.0f) ? 1.0f : 1.0f-(d-1.0f)/63.0f;} for(i32 f=0;f<frames;f++){if(v->frame >= v->frames){v->active=false; return;} float s=v->fn(v)*vol; mix[f*2+0]+=s; mix[f*2+1]+=s; v->frame++;} }
 void synth_reverb_apply(float* mix, i32 frames){ if (rev_wet < 0.001f) return; for (i32 f = 0; f < frames; f++) { float mono = (mix[f*2+0] + mix[f*2+1]) * 0.5f; float wet  = reverb_tick(mono); mix[f*2+0] = mix[f*2+0] * rev_dry + wet * rev_wet; mix[f*2+1] = mix[f*2+1] * rev_dry + wet * rev_wet; } }
 // static SynthVoice* SynAlloc() { for (u32 i = 0; i < MAX_SYNTH_VOICES; i++){ if (!syn_ch[i].active){return &syn_ch[i];} } return NULL; }   //TODO Actually make use of the synthesized audio engine to replace physics tinks, taps, clacks, hits, thuds, bumps.
 // static float LP(float *s, float in, float rc){ *s += rc*(in-*s); return *s; }                              static float HP(float *s, float in, float rc){ return in - LP(s,in,rc); }          static float BP(float *s1,float *s2,float in,float rc){ float a=LP(s1,in,rc); return a-LP(s2,a,rc); }
@@ -396,32 +396,33 @@ void synth_reverb_apply(float* mix, i32 frames){ if (rev_wet < 0.001f) return; f
 //void play_synth(SoundID id, float vol, float pitch){if((u32)id >= SND_COUNT){return;} const SynthPreset* pr=&SynthPresets[id]; SynthVoice* v=SynAlloc(); if(!v){return;} *v=(SynthVoice){.fn=pr->fn,.frames=(u32)(AUDIO_RATE*pr->dur),.vol=pr->vol*vol,.pitch=pitch,.active=true}; v->p[0]=pr->p[0]; v->p[1]=pr->p[1]; v->p[2]=pr->p[2]; v->p[3]=pr->p[3];}
 //void play_synth_at(SoundID id, float vol, float pitch, V3 pos){if ((u32)id >= SND_COUNT){return;} const SynthPreset* pr = &SynthPresets[id]; SynthVoice* v = SynAlloc(); if(!v){return;} *v = (SynthVoice){.fn=pr->fn,.frames=(u32)(AUDIO_RATE*pr->dur),.vol=pr->vol*vol,.pitch=pitch,.positional=true,.pos=pos,.active=true}; v->p[0]=pr->p[0]; v->p[1]=pr->p[1]; v->p[2]=pr->p[2]; v->p[3]=pr->p[3]; }
 // Audio Mixing
-static void wave_mix(wav_channel_t* w, float* mix) {
+static void wave_mix(wav_channel_t* w, float* mix, i32 frames) {
     float vol=AppliedFXVol(w->volume); if(w->positional){if(!PositionVisibleFromPlayerCell(w->pos.x,w->pos.z)){vol=0.0f;/*Skip audio if source cell not in player PVS*/}else{vol*=vclamp(1.0f-V3_Dist(w->pos,World.position[PLAYER1])/20.0f,0.0f,1.0f);}}
     float step=(w->pitch==0.0f)?1.0f:__builtin_exp2f(w->pitch/12.0f);/*semitone offset -> resample rate; 0 = no shift*/
-    for(i32 f=0;f<AUDIO_FRAMES;++f){
+    for(i32 f=0;f<frames;++f){
         u32 i0 = (u32)w->frame_pos; if (i0 >= w->frame_count) { if (w->looping) { w->frame_pos = 0.0f; i0=0; } else { w->playing = false; WavReleaseSamples(w); break; } } u32 i1 = (i0 + 1 < w->frame_count) ? i0 + 1 : i0; float t = w->frame_pos - (float)i0;
         float l = w->samples[i0*2 + 0] + t*(w->samples[i1*2 + 0]-w->samples[i0*2 + 0]), r = w->samples[i0*2 + 1] + t*(w->samples[i1*2 + 1] - w->samples[i0*2 + 1]);
         mix[f*2 + 0] += l * vol; mix[f*2 + 1] += r * vol; w->frame_pos += step;
     }
 }
-static void audio_mix_period(i16 *out) {
+static void audio_mix_period(i16 *out, i32 frames) {
+    if (frames <= 0) { return; }/*backends may write a partial period so no device buffer space is wasted*/
     static u32 pruneTick = 0;
     if (((++pruneTick) & 0x3FFu) == 0) { audioCachePrune(); }
-    float mix[AUDIO_FRAMES*AUDIO_CHANNELS]; mset(mix,0,sizeof(mix)); for(u32 c=0;c<wav_count;c++){if(wav_ch[c].playing && wav_ch[c].samples){wave_mix(&wav_ch[c],mix);}} u32 en=ext_count; for(u32 c=0;c<en;c++){if(ext_ch[c]->playing && ext_ch[c]->samples){wave_mix(ext_ch[c],mix);}} 
-    for (u32 c=0;c<MAX_SYNTH_VOICES;c++) if(syn_ch[c].active)synth_mix(&syn_ch[c],mix); synth_reverb_apply(mix,AUDIO_FRAMES); 
-    {log_channel_t *lc = log_ch; if (lc) { u32 src_rate = vclamp(lc->src_rate ? lc->src_rate : AUDIO_RATE,8000u,96000u); u64 frames_to_read = (src_rate == AUDIO_RATE) ? AUDIO_FRAMES : (u64)((u64)AUDIO_FRAMES*src_rate/AUDIO_RATE)+2; float raw[AUDIO_FRAMES*4 + 8]; u64 got = mp3_read_pcm_frames_f32(&lc->dec,frames_to_read,raw); if (got == 0) { log_ch=NULL; mp3_uninit(&lc->dec); } else { u32 nc=lc->dec.channels ? lc->dec.channels : 2; float vol = AppliedMsgVol(1.0f); float ratio = (float)got/(float)AUDIO_FRAMES; for(i32 f=0;f<AUDIO_FRAMES;++f){ float pos = f*ratio; u32 a=(u32)pos, b=(a+1<(u32)got)?a+1:a; float t=pos-(float)a; float l=raw[a*nc]+t*(raw[b*nc]-raw[a*nc]), r=(nc>1) ? raw[a*nc+1]+t*(raw[b*nc+1]-raw[a*nc+1]) : l; mix[f*2+0]+=l*vol; mix[f*2+1]+=r*vol; } } } }
+    float mix[AUDIO_FRAMES*AUDIO_CHANNELS]; mset(mix,0,sizeof(float)*(size_t)frames*AUDIO_CHANNELS); for(u32 c=0;c<wav_count;c++){if(wav_ch[c].playing && wav_ch[c].samples){wave_mix(&wav_ch[c],mix,frames);}} u32 en=ext_count; for(u32 c=0;c<en;c++){if(ext_ch[c]->playing && ext_ch[c]->samples){wave_mix(ext_ch[c],mix,frames);}}
+    for (u32 c=0;c<MAX_SYNTH_VOICES;c++) if(syn_ch[c].active)synth_mix(&syn_ch[c],mix,frames); synth_reverb_apply(mix,frames);
+    {log_channel_t *lc = log_ch; if (lc) { u32 src_rate = vclamp(lc->src_rate ? lc->src_rate : AUDIO_RATE,8000u,96000u); u64 frames_to_read = (src_rate == AUDIO_RATE) ? (u64)frames : (u64)((u64)frames*src_rate/AUDIO_RATE)+2; float raw[AUDIO_FRAMES*4 + 8]; u64 got = mp3_read_pcm_frames_f32(&lc->dec,frames_to_read,raw); if (got == 0) { log_ch=NULL; mp3_uninit(&lc->dec); } else { u32 nc=lc->dec.channels ? lc->dec.channels : 2; float vol = AppliedMsgVol(1.0f); float ratio = (float)got/(float)frames; for(i32 f=0;f<frames;++f){ float pos = f*ratio; u32 a=(u32)pos, b=(a+1<(u32)got)?a+1:a; float t=pos-(float)a; float l=raw[a*nc]+t*(raw[b*nc]-raw[a*nc]), r=(nc>1) ? raw[a*nc+1]+t*(raw[b*nc+1]-raw[a*nc+1]) : l; mix[f*2+0]+=l*vol; mix[f*2+1]+=r*vol; } } } }
     if (!mp3_paused) {
         for (u32 s = 0; s < 2; s++) {
             mp3_channel_t *m = mp3_ch[s]; if (!m || !m->open) { mp3_remaining[s]=0.0f; continue; } mp3_channel_t *fot = mp3_fade_out_target[s]; mp3_fade_out_target[s]=NULL; if (fot == m) { i32 fms = mp3_fade_out_ms[s]; float curvol = m->fade_vol; m->fade_step = (fms>0) ? -curvol/(AUDIO_RATE*fms/1000.0f) : -1.0f; m->fade_target = 0.0f; }
-            u32 src_rate = vclamp(m->src_rate ? m->src_rate : AUDIO_RATE,8000u,96000u); u64 frames_to_read = (src_rate == AUDIO_RATE) ? AUDIO_FRAMES : (u64)((u64)AUDIO_FRAMES*src_rate/AUDIO_RATE)+2; float raw[AUDIO_FRAMES*4 + 8];
+            u32 src_rate = vclamp(m->src_rate ? m->src_rate : AUDIO_RATE,8000u,96000u); u64 frames_to_read = (src_rate == AUDIO_RATE) ? (u64)frames : (u64)((u64)frames*src_rate/AUDIO_RATE)+2; float raw[AUDIO_FRAMES*4 + 8];
             u64 got = mp3_read_pcm_frames_f32(&m->dec,frames_to_read,raw); if (got == 0) { mp3_remaining[s]=0.0f; if (mp3_ch[s]==m){ mp3_ch[s]=NULL; mp3_uninit(&m->dec); } continue; }
-            u32 nc=m->dec.channels ? m->dec.channels : 2; float fade_vol = m->fade_vol; float ft=m->fade_target, fs=m->fade_step; float fv = vclamp(fade_vol,0.0f,1.0f); float vol = videoPageClip ? vclamp(fv*SfxMaster() * 0.5f,0.0f,1.0f)/*intro/credits clip audio follows the master volume only, never the music slider*/ : AppliedMusicVol(fv); u64 decoded = m->frames_decoded + got; m->frames_decoded = decoded; float ratio = (float)got/(float)AUDIO_FRAMES; bool finished=false;
-            for(i32 f=0;f<AUDIO_FRAMES;++f){ float pos = f*ratio; u32 a=(u32)pos, b=(a+1<(u32)got)?a+1:a; float t=pos-(float)a; float l=raw[a*nc]+t*(raw[b*nc]-raw[a*nc]), r=(nc>1) ? raw[a*nc+1]+t*(raw[b*nc+1]-raw[a*nc+1]) : l; mix[f*2+0]+=l*vol; mix[f*2+1]+=r*vol; if(fs!=0.0f){fade_vol += fs; if(fs>0&&fade_vol>=ft){fade_vol=ft; fs=0;}else if(fs<0.0f&&fade_vol<=ft){fade_vol=ft; fs=0; if(ft==0.0f)finished=true;}} }
+            u32 nc=m->dec.channels ? m->dec.channels : 2; float fade_vol = m->fade_vol; float ft=m->fade_target, fs=m->fade_step; float fv = vclamp(fade_vol,0.0f,1.0f); float vol = videoPageClip ? vclamp(fv*SfxMaster() * 0.5f,0.0f,1.0f)/*intro/credits clip audio follows the master volume only, never the music slider*/ : AppliedMusicVol(fv); u64 decoded = m->frames_decoded + got; m->frames_decoded = decoded; float ratio = (float)got/(float)frames; bool finished=false;
+            for(i32 f=0;f<frames;++f){ float pos = f*ratio; u32 a=(u32)pos, b=(a+1<(u32)got)?a+1:a; float t=pos-(float)a; float l=raw[a*nc]+t*(raw[b*nc]-raw[a*nc]), r=(nc>1) ? raw[a*nc+1]+t*(raw[b*nc+1]-raw[a*nc+1]) : l; mix[f*2+0]+=l*vol; mix[f*2+1]+=r*vol; if(fs!=0.0f){fade_vol += fs; if(fs>0&&fade_vol>=ft){fade_vol=ft; fs=0;}else if(fs<0.0f&&fade_vol<=ft){fade_vol=ft; fs=0; if(ft==0.0f)finished=true;}} }
             m->fade_vol=fade_vol; m->fade_step=fs; float rem = (!m->total_frames || decoded >= m->total_frames) ? 0.0f : (float)(m->total_frames - decoded) / (float)(m->src_rate ? m->src_rate : AUDIO_RATE);
             mp3_remaining[s] = rem; if (finished) { mp3_remaining[s]=0.0f; if (mp3_ch[s]==m){ mp3_ch[s]=NULL; mp3_uninit(&m->dec); } }
         }
-    } for (u32 i = 0; i < AUDIO_FRAMES * AUDIO_CHANNELS; i++) { float s = mix[i]; s = s > 1.0f ? 1.0f : (s < -1.0f ? -1.0f : s); out[i] = (i16)(s * 32767.0f); }
+    } for (u32 i = 0; i < (u32)frames * AUDIO_CHANNELS; i++) { float s = mix[i]; s = s > 1.0f ? 1.0f : (s < -1.0f ? -1.0f : s); out[i] = (i16)(s * 32767.0f); }
 }
 void play_wav_ext(const char *path,float volume,V3 pos,bool positional,float pitch) {
     if (!path || slen(path) < 1) { return; } char p[128]; sFormat(p,sizeof(p),"./Audio/%s.wav",path); bool isMp3=false; if(!OS_FileExists(p)){sFormat(p,sizeof(p),"./Audio/%s.mp3",path); isMp3=true;} i32 slot=GetFreeWavSlot(); if(slot==-1){DualLogWarn("Max WAV channels (%d) reached\n",MAX_CHANNELS); return;}
@@ -455,9 +456,12 @@ void mp3_clear() { for (i32 i=0;i<2;i++) { mp3_fade_out_target[i]=NULL; mp3_chan
     i32 WINAPI CoInitializeEx(void*,u32); i32 WINAPI CoCreateInstance(const GUID*,IUnknown*,u32,const GUID *const,void**); static wasapi_dev_t wasapi_devs[8]; static int wasapi_dev_count=0; static FHandle pcm_fds[8]; static i32 audfdcnt = 0; static const GUID IID_IAudioClient={0x1CB9AD4C,0xDBFA,0x4C32,{0xB1,0x78,0xC2,0xF5,0x68,0xA7,0x3,0xB2}}; static const GUID IID_IAudioRenderClient={0xF294ACFC,0x3146,0x4483,{0xA7,0xBF,0xAD,0xDC,0xA7,0xC2,0x60,0xE2}};
     static const GUID CLSID_MMDeviceEnumerator_ = {0xBCDE0395,0xE52F,0x467C,{0x8E,0x3D,0xC4,0x57,0x92,0x91,0x69,0x2E}}; static const GUID IID_IMMDevEnum_ = {0xA95664D2,0x9614,0x4F35,{0xA7,0x46,0xDE,0x8D,0xB6,0x36,0x17,0xE6}};
     void AudioUpdateMix() {
-        if(!audfdcnt){return;} int idx=(int)(intptr_t)pcm_fds[0]-100; if(idx < 0 || idx >= wasapi_dev_count || !wasapi_devs[idx].open){return;} u32 pad=0; wasapi_devs[idx].client->lpVtbl->GetCurrentPadding(wasapi_devs[idx].client,&pad); u32 avail=AUDBUF_SIZE-(pad>AUDBUF_SIZE ? 0 : pad); i16 b[AUDIO_FRAMES * AUDIO_CHANNELS];
-        for (; avail >= AUDIO_FRAMES; avail -= AUDIO_FRAMES) {
-            audio_mix_period(b); for (int i = 0; i < wasapi_dev_count; i++) { wasapi_dev_t *w = &wasapi_devs[i]; u8* d; if(!w->open){continue;} if ((i32)w->render->lpVtbl->GetBuffer(w->render,AUDIO_FRAMES,&d)<0){w->client->lpVtbl->Stop(w->client); w->client->lpVtbl->Reset(w->client); w->client->lpVtbl->Start(w->client);}else{mcpy(d,b,AUDIO_FRAMES*w->channels*2); w->render->lpVtbl->ReleaseBuffer(w->render,AUDIO_FRAMES,0);} }
+        if(!audfdcnt){return;} u32 room=AUDBUF_SIZE; bool have=false;/*GetBufferSize can differ from the requested AUDBUF_SIZE, so query every open device instead of assuming*/
+        for(int i=0;i<wasapi_dev_count;i++){ wasapi_dev_t *w=&wasapi_devs[i]; if(!w->open){continue;} u32 pad=0; w->client->lpVtbl->GetCurrentPadding(w->client,&pad); u32 cap=w->buffer_frames ? w->buffer_frames : AUDBUF_SIZE; if(pad>cap){pad=cap;} u32 space=cap-pad; if(space<room){room=space;} have=true; }
+        if(!have || !room){return;} i16 b[AUDIO_FRAMES * AUDIO_CHANNELS];
+        while(room){ u32 frames=room<AUDIO_FRAMES?room:AUDIO_FRAMES; audio_mix_period(b,(i32)frames);
+            for(int i=0;i<wasapi_dev_count;i++){ wasapi_dev_t *w=&wasapi_devs[i]; u8* d; if(!w->open){continue;} if((i32)w->render->lpVtbl->GetBuffer(w->render,frames,&d)<0){w->client->lpVtbl->Stop(w->client); w->client->lpVtbl->Reset(w->client); w->client->lpVtbl->Start(w->client);}else{mcpy(d,b,frames*w->channels*2); w->render->lpVtbl->ReleaseBuffer(w->render,frames,0);} }
+            room-=frames;
         }
     }
     static int wasapi_init_device(IMMDevice *dev,int r,int ch,int period_frames,int p) {
@@ -482,8 +486,8 @@ void mp3_clear() { for (i32 i=0;i<2;i++) { mp3_fade_out_target[i]=NULL; mp3_chan
         if((r=sphpspn(apcm,hwp,&periods,&dir))<0){DualLogError("set_periods(%d) failed\n",AUDIO_PERIODS); return false;} if ((r=snd_pcm_hw_params(apcm,hwp))<0){DualLogError("hw_params apply failed\n"); return false;} if((r=spp(apcm))<0){DualLogError("snd_pcm_prepare failed\n"); return false;} if ((r=spn(apcm,1)) < 0){DualLogError("spn failed:%d\n",r); return false;} return true;
     }
     void AudioUpdateMix() {
-        if(!apcm){return;} i16 b[AUDIO_FRAMES*AUDIO_CHANNELS];
-        for(i32 guard=0;guard<(i32)AUDIO_PERIODS*4+8;guard++){ int a=snd_pcm_avail_update(apcm); if(a<0){if(snd_pcm_recover(apcm,a,1)<0){return;} continue;} if(a<(int)AUDIO_FRAMES){return;} audio_mix_period(b); u32 off=0,left=AUDIO_FRAMES; while(left>0){int r=snd_pcm_writei(apcm,b+off*AUDIO_CHANNELS,left); if(r==-11/*EAGAIN*/){return;} if(r<0){if(snd_pcm_recover(apcm,r,1)<0){return;} continue;} off+=(u32)r; left-=(u32)r;} }
+        if(!apcm){return;} i16 b[AUDIO_FRAMES*AUDIO_CHANNELS]; u32 budget=AUDBUF_SIZE;
+        for(i32 guard=0;guard<32 && budget;guard++){ int a=snd_pcm_avail_update(apcm); if(a<0){if(snd_pcm_recover(apcm,a,1)<0){return;} continue;} if(a<=0){return;} u32 frames=(u32)a<(u32)AUDIO_FRAMES ? (u32)a : AUDIO_FRAMES; if(frames>budget){frames=budget;} audio_mix_period(b,(i32)frames); u32 off=0,left=frames; while(left>0){int r=snd_pcm_writei(apcm,b+off*AUDIO_CHANNELS,left); if(r==-11/*EAGAIN*/){return;} if(r<0){if(snd_pcm_recover(apcm,r,1)<0){return;} continue;} if(!r){return;} off+=(u32)r; left-=(u32)r;} budget-=frames; }
     }
     void InitAudio() { if (!alsa_try_open_default()) { DualLogError("Audio: no output device found\n"); return; } }
 #endif
