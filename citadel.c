@@ -369,7 +369,7 @@ void ReduceCurrentLevelSecurity(SecurityType stype) {
 static void CodeScreensSetForLevel(u8 l) { if (l < 1 || l > 6) { return; } i8 *code = &World.lev1SecCode; if (code[l - 1] < 0) { code[l - 1] = (i8)random_range_u8(0u,9u); } u8 digit = (u8)code[l - 1]; for (u16 i = INSTS_1ST_IDX; i < World.instCount; ++i) { Entity *e = &World.instances[i]; if (e->index != 551 || !e->codeScreen) { continue; } e->textureAnimating = false; e->texAnimRandom = false; e->texIndex = textureAnimClips[41].frames[digit % 10u]; } }
 static bool CPUNodesRemainOnLevel() { for (u16 i = INSTS_1ST_IDX; i < World.instCount; ++i) { const Entity* n = &World.instances[i]; if ((n->index == 478 || n->index == 479) && !(n->entflags & EF_DEAD_CHECKS_DONE)) return true; } return false; }
 void ProjectileEffectImpactOnCollision(u16 self,u16 hitIdx, V3 hitPos,V3 hitNormal) {
-    if(self>=World.instCount||hitIdx>=World.instCount)return; Entity* e = &World.instances[self]; if (hitIdx == e->recentMostActivator) return; e->counter++;
+    if (self >= World.instCount || hitIdx >= World.instCount) return; Entity* e = &World.instances[self]; if (hitIdx == e->recentMostActivator) return; e->counter++;
     DamageData dd={.damage=e->damage,.penetration=e->strength,.offense=e->speed,.defense=0,.impactVelocity=e->damage*1.5f,.attacknormal=hitNormal,.hitpoint=hitPos,.attackType=e->attackType,.owner=e->recentMostActivator,.isOtherNPC=IdxIsNPC(World.instances[hitIdx].index),.berserkActive=(e->recentMostActivator==PLAYER1&&(World.invP1.patchActive & PATCH_BERSERK)!=0)};
     Entity* hit = &World.instances[hitIdx]; if (IdxIsNPC(hit->index)) { const NPCTable* nt = &npcTable[hit->index - 419]; dd.defense = nt->def; }
     dd.damage = GetDamageTakeAmount(&dd);
@@ -384,9 +384,9 @@ void ProjectileEffectImpactOnCollision(u16 self,u16 hitIdx, V3 hitPos,V3 hitNorm
         }
         CreateTargetIDInstance(dmgFinal, hitIdx, tranq);
     }
-    if (World.curLev != LEVEL_CYBERSPACE && !hostIsNPC) { ApplyImpactForceWithSound(hitIdx,dd.impactVelocity,dd.attacknormal,hitPos); } if (e->countToTrigger<1)e->countToTrigger=1; if (e->counter >= e->countToTrigger) { if (e->despawnInstead) { DeleteInstance(self); } else { flag_set(&e->entflags,EF_ACTIVE,false); } }
+    if (World.curLev != LEVEL_CYBERSPACE && !hostIsNPC) { ApplyImpactForceWithSound(hitIdx,dd.impactVelocity,dd.attacknormal,hitPos); } if (e->counter >= e->countToTrigger) { DeleteInstance(self); }
 }
-void ProjectileEffectImpactInitAfterLoad(u16 self) { if(self>=World.instCount)return;Entity* e=&World.instances[self]; e->counter=0;e->currentTargetIdx=0;e->lookUpIndex=(e->index==484||e->index==491)?5:0;if(e->countToTrigger<1){e->countToTrigger=e->index==485?5:(e->index==495?2:1);} }
+void ProjectileEffectImpactInitAfterLoad(u16 self) { if(self>=World.instCount)return;Entity* e=&World.instances[self]; e->counter=0;e->currentTargetIdx=0;e->lookUpIndex=(e->index==484||e->index==491)?5:0; if (e->countToTrigger < 1) { e->countToTrigger = e->index == 485 ? 5 : (e->index==495 ? 2 : 1);} }
  // None  Melee  MelEn  EnBm   Mag    Proj   Needle ProjEB ProjLn Gas    Tranq  Drill
 static const float attackTypeMult[7][12]={[NPCType_Mutant]={1,1,1,1,0,1,2,1,1,2,1,1},[NPCType_Supermutant]={1,1,1,1,0,1,1,1,1,1.5,1,1},[NPCType_Robot]={1,1,1,1,4,1,0,1,1,0,1,1},[NPCType_Cyborg]={1,1,1,1,2,1,1,1,1,1,1,1},[NPCType_Supercyborg]={1,1,1,1,2,1,0,1,1,0,1,1},[NPCType_MutantCyborg]={1,1,1,1,0.5,1,2,1,1,2,1.5,1},[NPCType_Cyber]={1,1,1,1,1,1,1,1,1,1,1,0}}; // Attack type damage multiplier table [NPCType][AttType], 1.0f = no change, 0.0f = immune, other = multiplier
 static bool IsCyberEntity(u16 self) { if (World.curLev == LEVEL_CYBERSPACE){return true;} Entity* e=&World.instances[self]; if (self != PLAYER1 && e->cyberHealth > 0.0f){return true;} return (IdxIsNPC(e->index) && (e->index - 419) > 23);/*24-28 are cyber enemies*/}

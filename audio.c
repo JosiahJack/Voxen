@@ -280,7 +280,38 @@ static u64 WavReadPCMFrames(Wav *w, u64 ftr/*Frames to read*/, float *out) {
     if(!w || !out || ftr == 0){return 0;} u32 bps = w->bitsPerSample; u32 bpf = (u32)w->channels * (bps / 8); if(bpf == 0){return 0;} u64 framesLeft=w->bytesRemaining / bpf; if(ftr > framesLeft){ftr=framesLeft;} u64 totalRead=0; u8  tmp[4096];
     while (ftr > 0) { u64 bf=ftr; u64 bb=bf*bpf; if(bb > sizeof(tmp)){bf=sizeof(tmp)/bpf; bb=bf*bpf; } long g=OS_Read(w->fp,tmp,(size_t)bb); if(g<=0){break;} u64 got=(u64)g/bpf; if(!got){break;} u64 samples=got*w->channels; if(bps == 8){for (u64 i=0;i<samples;++i){*out++=(tmp[i]/255.0f)*2.0f-1.0f;}}else{for(u64 i=0;i<samples;++i){i16 s; mcpy(&s,tmp+i*2,2); *out++=s*(1.0f/32768.0f);}}/*16bit LE*/ w->bytesRemaining-=got*bpf; ftr-=got; totalRead+=got; if(got<bf)break;} return totalRead;
 }
-typedef struct mp3_channel_s { mp3 dec; bool open; u32 src_rate; u64 frames_decoded; u64 total_frames; float fade_vol,fade_target,fade_step; } mp3_channel_t; typedef struct log_channel_s { mp3 dec; u32 src_rate; } log_channel_t;
+#define MP3_RESAMPLE_FIFO_FRAMES 2048u
+typedef struct { u32 src_rate,channels; u64 phase,phase_step,decoded_frames,fifo_first; u32 phase_remainder,phase_remainder_step,fifo_count,fifo_head; bool eof; float fifo[MP3_RESAMPLE_FIFO_FRAMES*2]; } mp3_resampler_t;
+static void mp3_resampler_init(mp3_resampler_t *r, mp3 *dec) {
+    mset(r,0,sizeof(*r)); r->src_rate=vclamp(dec->sampleRate ? dec->sampleRate : AUDIO_RATE,8000u,96000u); r->channels=dec->channels ? dec->channels : 2; if(r->channels>2){r->channels=2;}
+    u64 numerator=(u64)r->src_rate<<32; r->phase_step=numerator/AUDIO_RATE; r->phase_remainder_step=(u32)(numerator%AUDIO_RATE);
+}
+static void mp3_resampler_trim(mp3_resampler_t *r, u64 keep_from) {
+    while(r->fifo_count && r->fifo_first<keep_from){r->fifo_head=(r->fifo_head+1u)%MP3_RESAMPLE_FIFO_FRAMES; r->fifo_count--; r->fifo_first++;}
+}
+static void mp3_resampler_fill(mp3_resampler_t *r, mp3 *dec, u64 needed_end) {
+    float decoded[MP3_RESAMPLE_FIFO_FRAMES*2];
+    while(!r->eof && r->decoded_frames<needed_end){
+        u32 room=MP3_RESAMPLE_FIFO_FRAMES-r->fifo_count; if(!room){break;} u64 want=needed_end-r->decoded_frames; if(want>room){want=room;}
+        u64 got=mp3_read_pcm_frames_f32(dec,want,decoded); if(!got){r->eof=true;break;} u32 channels=r->channels;
+        for(u64 i=0;i<got;i++){u32 dst=(r->fifo_head+r->fifo_count+i)%MP3_RESAMPLE_FIFO_FRAMES; float l=decoded[i*channels]; float rr=(channels>1)?decoded[i*channels+1]:l; r->fifo[dst*2]=l; r->fifo[dst*2+1]=rr;}
+        r->fifo_count+=(u32)got; r->decoded_frames+=got; if(got<want){r->eof=true;break;}
+    }
+}
+static bool mp3_resampler_sample(mp3_resampler_t *r, u64 index, u32 channel, float *sample) {
+    if(index<r->fifo_first){return false;} u64 relative=index-r->fifo_first; if(relative>=r->fifo_count){return false;} u32 slot=(r->fifo_head+(u32)relative)%MP3_RESAMPLE_FIFO_FRAMES; *sample=r->fifo[slot*2+channel]; return true;
+}
+static bool mp3_resampler_period(mp3 *dec, mp3_resampler_t *r, i32 frames, float *out) {
+    bool produced=false;
+    for(i32 f=0;f<frames;f++){
+        u64 index=r->phase>>32; mp3_resampler_trim(r,index); mp3_resampler_fill(r,dec,index+2);
+        float l0=0.0f,l1=0.0f,r0=0.0f,r1=0.0f; bool have_l=mp3_resampler_sample(r,index,0,&l0),have_r=mp3_resampler_sample(r,index,1,&r0); bool have_l1=mp3_resampler_sample(r,index+1,0,&l1),have_r1=mp3_resampler_sample(r,index+1,1,&r1);
+        float fraction=(float)(r->phase&0xffffffffull)*(1.0f/4294967296.0f); float l=have_l?l0:0.0f,rr=have_r?r0:0.0f; if(have_l&&have_l1){l=l0+fraction*(l1-l0);} if(have_r&&have_r1){rr=r0+fraction*(r1-r0);} out[f*2]=l; out[f*2+1]=rr; produced|=have_l;
+        r->phase+=r->phase_step; r->phase_remainder+=r->phase_remainder_step; if(r->phase_remainder>=AUDIO_RATE){r->phase++; r->phase_remainder-=AUDIO_RATE;}
+    }
+    mp3_resampler_trim(r,r->phase>>32); return produced;
+}
+typedef struct mp3_channel_s { mp3 dec; mp3_resampler_t resampler; bool open; u32 src_rate; u64 frames_decoded; u64 total_frames; float fade_vol,fade_target,fade_step; } mp3_channel_t; typedef struct log_channel_s { mp3 dec; mp3_resampler_t resampler; u32 src_rate; } log_channel_t;
 typedef struct { float *samples; u32 frame_count; float frame_pos; float volume; float pitch; bool looping,positional; bool playing; V3 pos; size_t allocSize; i32 cacheSlot; } wav_channel_t;
 static wav_channel_t wav_ch[MAX_CHANNELS],*ext_ch[MAX_CHANNELS]; static u32 wav_count,ext_count; static u32 mp3_slot; static log_channel_t* log_ch; static const char* videoPageClip = NULL;
 static mp3_channel_t* mp3_ch[2]; static bool mp3_paused; static float mp3_remaining[2]; static mp3_channel_t* mp3_fade_out_target[2]; static i32 mp3_fade_out_ms[2];
@@ -411,14 +442,14 @@ static void audio_mix_period(i16 *out, i32 frames) {
     if (((++pruneTick) & 0x3FFu) == 0) { audioCachePrune(); }
     float mix[AUDIO_FRAMES*AUDIO_CHANNELS]; mset(mix,0,sizeof(float)*(size_t)frames*AUDIO_CHANNELS); for(u32 c=0;c<wav_count;c++){if(wav_ch[c].playing && wav_ch[c].samples){wave_mix(&wav_ch[c],mix,frames);}} u32 en=ext_count; for(u32 c=0;c<en;c++){if(ext_ch[c]->playing && ext_ch[c]->samples){wave_mix(ext_ch[c],mix,frames);}}
     for (u32 c=0;c<MAX_SYNTH_VOICES;c++) if(syn_ch[c].active)synth_mix(&syn_ch[c],mix,frames); synth_reverb_apply(mix,frames);
-    {log_channel_t *lc = log_ch; if (lc) { u32 src_rate = vclamp(lc->src_rate ? lc->src_rate : AUDIO_RATE,8000u,96000u); u64 frames_to_read = (src_rate == AUDIO_RATE) ? (u64)frames : (u64)((u64)frames*src_rate/AUDIO_RATE)+2; float raw[AUDIO_FRAMES*4 + 8]; u64 got = mp3_read_pcm_frames_f32(&lc->dec,frames_to_read,raw); if (got == 0) { log_ch=NULL; mp3_uninit(&lc->dec); } else { u32 nc=lc->dec.channels ? lc->dec.channels : 2; float vol = AppliedMsgVol(1.0f); float ratio = (float)got/(float)frames; for(i32 f=0;f<frames;++f){ float pos = f*ratio; u32 a=(u32)pos, b=(a+1<(u32)got)?a+1:a; float t=pos-(float)a; float l=raw[a*nc]+t*(raw[b*nc]-raw[a*nc]), r=(nc>1) ? raw[a*nc+1]+t*(raw[b*nc+1]-raw[a*nc+1]) : l; mix[f*2+0]+=l*vol; mix[f*2+1]+=r*vol; } } } }
+    float pcm[AUDIO_FRAMES*AUDIO_CHANNELS];
+    {log_channel_t *lc = log_ch; if (lc) { if (!mp3_resampler_period(&lc->dec,&lc->resampler,frames,pcm)) { log_ch=NULL; mp3_uninit(&lc->dec); } else { float vol = AppliedMsgVol(1.0f); for(i32 f=0;f<frames;++f){ mix[f*2+0]+=pcm[f*2+0]*vol; mix[f*2+1]+=pcm[f*2+1]*vol; } } } }
     if (!mp3_paused) {
         for (u32 s = 0; s < 2; s++) {
             mp3_channel_t *m = mp3_ch[s]; if (!m || !m->open) { mp3_remaining[s]=0.0f; continue; } mp3_channel_t *fot = mp3_fade_out_target[s]; mp3_fade_out_target[s]=NULL; if (fot == m) { i32 fms = mp3_fade_out_ms[s]; float curvol = m->fade_vol; m->fade_step = (fms>0) ? -curvol/(AUDIO_RATE*fms/1000.0f) : -1.0f; m->fade_target = 0.0f; }
-            u32 src_rate = vclamp(m->src_rate ? m->src_rate : AUDIO_RATE,8000u,96000u); u64 frames_to_read = (src_rate == AUDIO_RATE) ? (u64)frames : (u64)((u64)frames*src_rate/AUDIO_RATE)+2; float raw[AUDIO_FRAMES*4 + 8];
-            u64 got = mp3_read_pcm_frames_f32(&m->dec,frames_to_read,raw); if (got == 0) { mp3_remaining[s]=0.0f; if (mp3_ch[s]==m){ mp3_ch[s]=NULL; mp3_uninit(&m->dec); } continue; }
-            u32 nc=m->dec.channels ? m->dec.channels : 2; float fade_vol = m->fade_vol; float ft=m->fade_target, fs=m->fade_step; float fv = vclamp(fade_vol,0.0f,1.0f); float vol = videoPageClip ? vclamp(fv*SfxMaster() * 0.5f,0.0f,1.0f)/*intro/credits clip audio follows the master volume only, never the music slider*/ : AppliedMusicVol(fv); u64 decoded = m->frames_decoded + got; m->frames_decoded = decoded; float ratio = (float)got/(float)frames; bool finished=false;
-            for(i32 f=0;f<frames;++f){ float pos = f*ratio; u32 a=(u32)pos, b=(a+1<(u32)got)?a+1:a; float t=pos-(float)a; float l=raw[a*nc]+t*(raw[b*nc]-raw[a*nc]), r=(nc>1) ? raw[a*nc+1]+t*(raw[b*nc+1]-raw[a*nc+1]) : l; mix[f*2+0]+=l*vol; mix[f*2+1]+=r*vol; if(fs!=0.0f){fade_vol += fs; if(fs>0&&fade_vol>=ft){fade_vol=ft; fs=0;}else if(fs<0.0f&&fade_vol<=ft){fade_vol=ft; fs=0; if(ft==0.0f)finished=true;}} }
+            if (!mp3_resampler_period(&m->dec,&m->resampler,frames,pcm)) { mp3_remaining[s]=0.0f; if (mp3_ch[s]==m){ mp3_ch[s]=NULL; mp3_uninit(&m->dec); } continue; }
+            float fade_vol = m->fade_vol; float ft=m->fade_target, fs=m->fade_step; float fv = vclamp(fade_vol,0.0f,1.0f); float vol = videoPageClip ? vclamp(fv*SfxMaster() * 0.5f,0.0f,1.0f)/*intro/credits clip audio follows the master volume only, never the music slider*/ : AppliedMusicVol(fv); u64 decoded=m->resampler.phase>>32; if(m->total_frames && decoded>m->total_frames){decoded=m->total_frames;} m->frames_decoded=decoded; bool finished=false;
+            for(i32 f=0;f<frames;++f){ mix[f*2+0]+=pcm[f*2+0]*vol; mix[f*2+1]+=pcm[f*2+1]*vol; if(fs!=0.0f){fade_vol += fs; if(fs>0&&fade_vol>=ft){fade_vol=ft; fs=0;}else if(fs<0.0f&&fade_vol<=ft){fade_vol=ft; fs=0; if(ft==0.0f)finished=true;}} }
             m->fade_vol=fade_vol; m->fade_step=fs; float rem = (!m->total_frames || decoded >= m->total_frames) ? 0.0f : (float)(m->total_frames - decoded) / (float)(m->src_rate ? m->src_rate : AUDIO_RATE);
             mp3_remaining[s] = rem; if (finished) { mp3_remaining[s]=0.0f; if (mp3_ch[s]==m){ mp3_ch[s]=NULL; mp3_uninit(&m->dec); } }
         }
@@ -429,12 +460,12 @@ void play_wav_ext(const char *path,float volume,V3 pos,bool positional,float pit
     float *buf=NULL; u32 frames=0; size_t sz=0; i32 cslot=audioCacheAcquire(p,isMp3,&buf,&frames,&sz); if(!buf){DualLogError("Failed to load%s\n",p); return;} wav_ch[slot] = (wav_channel_t){.samples=buf, .allocSize=sz, .frame_count=frames, .frame_pos=0, .volume=volume, .pitch=pitch, .looping=false, .positional=positional, .pos=pos, .playing=true, .cacheSlot=cslot};
 }
 void play_wav(const char *path,float volume,V3 pos,bool positional) { play_wav_ext(path,volume,pos,positional,0.0f);/*default pitch 0 = no adjustment*/ }
-void play_message(const char *path) { char p[128]; sFormat(p,sizeof(p),"./Audio/%s.mp3",path); if (log_ch) { mp3_uninit(&log_ch->dec); log_ch=NULL; } static log_channel_t log_ch_store; log_channel_t *lc=&log_ch_store; if (!mp3_init_file(&lc->dec,p)) { DualLogError("Failed to load %s\n",p); return; } lc->src_rate=lc->dec.sampleRate; log_ch=lc; }
+void play_message(const char *path) { char p[128]; sFormat(p,sizeof(p),"./Audio/%s.mp3",path); if (log_ch) { mp3_uninit(&log_ch->dec); log_ch=NULL; } static log_channel_t log_ch_store; log_channel_t *lc=&log_ch_store; if (!mp3_init_file(&lc->dec,p)) { DualLogError("Failed to load %s\n",p); return; } lc->src_rate=lc->dec.sampleRate; mp3_resampler_init(&lc->resampler,&lc->dec); log_ch=lc; }
 void stop_message() { if (log_ch) { mp3_uninit(&log_ch->dec); log_ch=NULL; } }
 void play_mp3(const char *path, i32 fade_ms) {
     i32 old=mp3_slot,s=mp3_slot ? 0 : 1; mp3_channel_t *oldm=mp3_ch[s]; if (oldm) { if(mp3_fade_out_target[s]==oldm) mp3_fade_out_target[s]=NULL; mp3_uninit(&oldm->dec); mp3_ch[s]=NULL; }
     static mp3_channel_t mp3_ch_store[2]; mp3_channel_t *m=&mp3_ch_store[s]; if (!mp3_init_file(&m->dec,path)) { DualLog("ERROR: Failed to load MP3 %s\n",path); return; }
-    mp3_channel_t *cur=mp3_ch[old]; if(cur){mp3_fade_out_ms[old]=fade_ms; mp3_fade_out_target[old]=cur;} mp3_slot=s; m->src_rate = m->dec.sampleRate; m->total_frames = mp3_get_pcm_frame_count(&m->dec); mp3_seek_to_pcm_frame(&m->dec,0);
+    mp3_channel_t *cur=mp3_ch[old]; if(cur){mp3_fade_out_ms[old]=fade_ms; mp3_fade_out_target[old]=cur;} mp3_slot=s; m->src_rate = m->dec.sampleRate; m->total_frames = mp3_get_pcm_frame_count(&m->dec); mp3_seek_to_pcm_frame(&m->dec,0); mp3_resampler_init(&m->resampler,&m->dec);
     m->frames_decoded=0; m->open=true; float step=(fade_ms > 0) ? (1.0f - 0.0f) / (AUDIO_RATE * fade_ms / 1000.0f) : 0.0f; m->fade_vol=step == 0.0f ? 1.0f : 0.0f; m->fade_target=1.0f; m->fade_step = step; mp3_remaining[s] = (!m->total_frames) ? 1.0f : (float)m->total_frames / (float)(m->src_rate ? m->src_rate : AUDIO_RATE); mp3_ch[s]=m;
 }
 INLINE bool sEndsWith(const char *str, const char *suffix) { size_t n=slen(str), m=slen(suffix); if(n < m){return false;} for (size_t i=0;i<m;i++){ char a=str[n - m + i], b=suffix[i]; if(a >= 'A' && a <= 'Z'){a+=32;} if(b >= 'A' && b <= 'Z'){b+=32;} if(a != b){return false;} } return true; }

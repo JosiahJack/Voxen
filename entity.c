@@ -241,7 +241,9 @@ static const PrefabConst prefabConsts[] = {
 static const PrefabConst* PrefabConstFor(u16 entIdx) { static const u8 slot[MAX_ENTS] = {[279]=1,[424]=2,[430]=3,[431]=4,[433]=5,[439]=6,[441]=7,[444]=8,[445]=9,[446]=10,[458]=11,[459]=12,[460]=13,[464]=14,[465]=15,[466]=16,[467]=17,[468]=18,[469]=19,[470]=20,[471]=21,[472]=22,[473]=23,[474]=24,[475]=25,[476]=26,[477]=27,[478]=28,[479]=29,[525]=30,[526]=31,[553]=32}; u8 k = slot[entIdx]; return k ? &prefabConsts[k-1] : 0; }
 u16 AddInstance(u16 entIdx, V3 pos) {
     if (entIdx >= MAX_ENTS) { DualLogWarn("\nEntity index when loading non-light entity was %d, exceeds max defined entity count of %d, skipped\n",entIdx,MAX_ENTS); return WORLD; } if (World.instCount >= INSTANCE_CNT - 1) { DualLogWarn("\nToo many instances while adding entity %u, max instance count is %u, skipped\n",entIdx,INSTANCE_CNT); return WORLD; }
-    u16 i = World.instCount; mset(&World.instances[i],0,sizeof(Entity)); World.instances[i].entflags = EF_ACTIVE; World.layer[i] = L_Default; World.instances[i].camView = 255; World.instances[i].lodIndex = MAX_MDLS; World.velocity[i] = (V3){0}; World.angularVelocity[i] = (V3){0}; World.physSleep[i] = 0; World.invTnsrValid[i] = false; World.rotation[i] = (Quaternion){.w=1.0f};
+    u16 i = 0;
+    for (u16 s=INSTS_1ST_IDX;s<World.instCount;++s) { if (!(World.instances[s].entflags & EF_ACTIVE)) { i = s; break; } }
+    if (!i) i = World.instCount; mset(&World.instances[i],0,sizeof(Entity)); World.instances[i].entflags = EF_ACTIVE; World.layer[i] = L_Default; World.instances[i].camView = 255; World.instances[i].lodIndex = MAX_MDLS; World.velocity[i] = (V3){0}; World.angularVelocity[i] = (V3){0}; World.physSleep[i] = 0; World.invTnsrValid[i] = false; World.rotation[i] = (Quaternion){.w=1.0f};
     World.scale[i].x = World.scale[i].y = World.scale[i].z = 1.0f;
     for (u8 slot=0;slot<4;++slot) { World.instances[i].contents[slot] = World.instances[i].custIdx[slot] = -1; }
     World.instances[i].panelSlot = 0xFF;
