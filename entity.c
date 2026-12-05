@@ -243,7 +243,7 @@ u16 AddInstance(u16 entIdx, V3 pos) {
     if (entIdx >= MAX_ENTS) { DualLogWarn("\nEntity index when loading non-light entity was %d, exceeds max defined entity count of %d, skipped\n",entIdx,MAX_ENTS); return WORLD; } if (World.instCount >= INSTANCE_CNT - 1) { DualLogWarn("\nToo many instances while adding entity %u, max instance count is %u, skipped\n",entIdx,INSTANCE_CNT); return WORLD; }
     u16 i = 0;
     for (u16 s=INSTS_1ST_IDX;s<World.instCount;++s) { if (!(World.instances[s].entflags & EF_ACTIVE)) { i = s; break; } }
-    if (!i) i = World.instCount; mset(&World.instances[i],0,sizeof(Entity)); World.instances[i].entflags = EF_ACTIVE; World.layer[i] = L_Default; World.instances[i].camView = 255; World.instances[i].lodIndex = MAX_MDLS; World.velocity[i] = (V3){0}; World.angularVelocity[i] = (V3){0}; World.physSleep[i] = 0; World.invTnsrValid[i] = false; World.rotation[i] = (Quaternion){.w=1.0f};
+    if (!i) { i = World.instCount; World.instCount++; } mset(&World.instances[i],0,sizeof(Entity)); World.instances[i].entflags = EF_ACTIVE; World.layer[i] = L_Default; World.instances[i].camView = 255; World.instances[i].lodIndex = MAX_MDLS; World.velocity[i] = (V3){0}; World.angularVelocity[i] = (V3){0}; World.physSleep[i] = 0; World.invTnsrValid[i] = false; World.rotation[i] = (Quaternion){.w=1.0f};
     World.scale[i].x = World.scale[i].y = World.scale[i].z = 1.0f;
     for (u8 slot=0;slot<4;++slot) { World.instances[i].contents[slot] = World.instances[i].custIdx[slot] = -1; }
     World.instances[i].panelSlot = 0xFF;
@@ -268,7 +268,7 @@ u16 AddInstance(u16 entIdx, V3 pos) {
     if (entIdx == 702 /*logic_spawner*/) { Entity* sm=&World.instances[i]; sm->numberToSpawn = 1; sm->minDelayBetweenSpawns = 15.0f; sm->maxDelayBetweenSpawns = 45.0f; sm->allSpawnedResetDelay = 120.0f; }
     if (World.levelCurrentlyLoading) { /*So cheat spawns don't affect the %*/ u8 sl=World.curLev; if (sl<MAX_LEVELS) { u8* dst=entIdx==477?&World.levelCameraCount[sl]:entIdx==478?&World.levelLargeNodeCount[sl]:entIdx==479?&World.levelSmallNodeCount[sl]:0; if (dst && *dst<255) (*dst)++; } }
     World.col[i]=EDefs[entIdx].col; World.colliderCenter[i]=*EDefColCtr(entIdx); World.colliderSize[i]=*EDefColSz(entIdx); World.instances[i].hasGrav = (IdxIsDynamicObject(World.instances[i].index) && (entIdx<481 || entIdx>495)) || (IdxIsNPC(entIdx) && entIdx < 443); if (IdxIsButtonSwitch(entIdx)) { World.instances[i].lockedMessageLingdex = 193; }
-    if (EntIsLodCardConst(entIdx)) { World.instances[i].lodIndex = entIdx == 279/*chunk_screen*/ ? 0 : 178;/*card*/ World.col[i]=CT_BOX; World.colliderCenter[i].y=1.32f; World.colliderSize[i]=(V3){2.56f,0.08f,2.56f}; } World.instCount++; return i;
+    if (EntIsLodCardConst(entIdx)) { World.instances[i].lodIndex = entIdx == 279/*chunk_screen*/ ? 0 : 178;/*card*/ World.col[i]=CT_BOX; World.colliderCenter[i].y=1.32f; World.colliderSize[i]=(V3){2.56f,0.08f,2.56f}; } return i;
 }
 bool EntIsLodCardConst(u16 entIdx) { return entIdx < 307 && ((cardChunkMask[entIdx>>6] >> (entIdx&63)) & 1ull); }
 #define KEY_EQ(lit) (keyLen == (int)(sizeof(lit)-1) && sCompUpToLen(key, lit, sizeof(lit)-1) == 0)
