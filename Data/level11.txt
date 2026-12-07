@@ -1515,7 +1515,6 @@ constIndex:539|lP.x:-15.23294|lP.y:163.0311|lP.z:-14.50728|lR.x:-.63599|lR.y:.30
 constIndex:583|lP.x:-18.35|lP.y:163.0621|lP.z:-10.13|lR.y:-.98924|lR.w:.1463|lS.y:1.1|lS.z:1.1
 constIndex:563|lP.x:1.78297|lP.y:170.6811|lP.z:6.82202|lR.x:-.70711|lR.w:.70711
 constIndex:576|lP.x:13.728|lP.y:170.107|lP.z:-20.687|lR.x:.65328|lR.y:.2706|lR.z:.2706|lR.w:-.65328|lS.x:2|lS.y:2|lS.z:2
-constIndex:716|lP.x:20.3|lP.y:170.09|lP.z:-2.4|maxDistance:34.87156|reverbPreset:16
 constIndex:103|lP.x:8.6628|lP.y:173.8811|lP.z:-23.21944|lR.x:.5|lR.y:.5|lR.z:.5|lR.w:-.5
 constIndex:103|lP.x:13.7828|lP.y:173.8811|lP.z:-23.21944|lR.x:-.5|lR.y:.5|lR.z:.5|lR.w:.5
 constIndex:136|lP.x:29.1428|lP.y:174.8411|lP.z:-7.85944|lR.x:.5|lR.y:.5|lR.z:.5|lR.w:-.5

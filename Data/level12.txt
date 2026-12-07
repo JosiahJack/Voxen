@@ -1223,7 +1223,6 @@ constIndex:715|lP.x:19.19|lP.y:196.79|lP.z:-6.44
 constIndex:715|lP.x:14.176|lP.y:193.904|lP.z:-8.785
 constIndex:715|lP.x:28.66|lP.y:199.06|lP.z:-15.474
 constIndex:715|lP.x:24.12|lP.y:193.979|lP.z:-2.89
-constIndex:716|lP.x:26.8|lP.y:194.94|lP.z:-11|maxDistance:34.87156|reverbPreset:16
 constIndex:103|lP.x:4.99|lP.y:201.08|lP.z:.22|lR.x:-.5|lR.y:.5|lR.z:.5|lR.w:.5
 constIndex:103|lP.x:2.43|lP.y:201.08|lP.z:-2.34|lR.y:.70711|lR.z:.70711|lR.w:0
 constIndex:103|lP.x:10.11|lP.y:201.4|lP.z:-12.57999|lR.x:-.5|lR.y:.5|lR.z:.5|lR.w:.5

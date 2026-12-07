@@ -2983,7 +2983,6 @@ constIndex:715|lP.x:-12.88|lP.y:-15.40837|lP.z:-7.51
 constIndex:715|lP.x:-5.75|lP.y:-15.40837|lP.z:-18.2
 constIndex:715|lP.x:-2.43|lP.y:-15.40837|lP.z:2.36
 constIndex:715|lP.x:-4.57|lP.y:-15.40837|lP.z:9.6
-constIndex:716|lP.x:18.54|lP.y:-16.53055|lP.z:-4.96|maxDistance:17.19841|reverbPreset:13
 constIndex:592|lR.y:1|lR.w:0|lS.x:0.8|lS.y:0.8|text:ANALYZER|lingdex:675|texIndex:1225|lP.x:26.264|lP.y:-15.317374|lP.z:-24.34275|tAl:1
 constIndex:592|lR.y:0.70711|lR.w:-0.70711|lS.x:0.7|lS.y:0.7|text:OFFICE|lingdex:691|texIndex:1225|lP.x:-3.86|lP.y:-15.106374|lP.z:19.838|tAl:1|tLs:0.7
 constIndex:345|lP.x:6.64619|lP.y:-16.48181|lP.z:-14.04369|lR.x:.60516|lR.y:-.6204|lR.z:.35912|lR.w:-.3463|useableItemIndex:38|customIndex:-1

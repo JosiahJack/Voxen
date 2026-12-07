@@ -4397,11 +4397,6 @@ constIndex:597|lP.x:-2.867|lP.y:105.788|lP.z:44.573|lS.y:4.8|size.x:1|size.y:1|s
 constIndex:597|lP.x:2.277|lP.y:105.788|lP.z:44.573|lS.y:4.8|size.x:1|size.y:1|size.z:1
 constIndex:566|lP.x:65.97477|lP.y:103.211|lP.z:-33.20227|lR.x:-.70711|lR.w:.70711
 constIndex:707|lP.x:2.4983|lP.y:106.658|lP.z:-33.54|lR.x:-.70711|lR.w:.70711|emailIndex:117|autoPlayEmail:1|targetname:lev9vmail2
-constIndex:716|lP.x:-23.30353|lP.y:106.95|lP.z:-7.95|maxDistance:8.53551|reverbPreset:13
-constIndex:716|lP.x:-.30407|lP.y:104.78|lP.z:33.36524|maxDistance:8.32085|reverbPreset:15
-constIndex:716|lP.x:33.736|lP.y:109.5453|lP.z:-56.67587|maxDistance:8.90022|reverbPreset:13
-constIndex:716|lP.x:58.63379|lP.y:103.197|lP.z:.056|maxDistance:11.487|reverbPreset:14
-constIndex:716|lP.x:18.88566|lP.y:109.188|lP.z:-13.83|maxDistance:18.25562|reverbPreset:15
 constIndex:0|lP.x:58.5761|lP.y:112.077|lP.z:.0894|lS.x:7.02|lS.z:7.02
 constIndex:282|lP.x:27.8561|lP.y:106.057|lP.z:-23.2606|lR.x:.43516|lR.y:.43516|lR.z:.55735|lR.w:-.55735|lS.x:1.03078
 constIndex:282|lP.x:9.9361|lP.y:106.057|lP.z:-4.7202|lR.x:-.55734|lR.y:.55735|lR.z:.43516|lR.w:.43516|lS.x:1.03078

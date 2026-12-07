@@ -108,6 +108,62 @@ void DetermineVisibleCells(i32 startX, i32 startZ, u32* cs) {
     }
 }
 static void PortalApplyEdgeState(Portal* prt, bool open) { u16 cellIdxA = (prt->cellA.z * WORLDX) + prt->cellA.x, cellIdxB = (prt->cellB.z * WORLDX) + prt->cellB.x; u32 aEdge = prt->portalNS ? CELL_CLOSEDSOUTH : CELL_CLOSEDWEST, bEdge = prt->portalNS ? CELL_CLOSEDNORTH : CELL_CLOSEDEAST; if (open) { gridCellStates[cellIdxA] &= ~aEdge; gridCellStates[cellIdxB] &= ~bEdge; } else { gridCellStates[cellIdxA] |= aEdge; gridCellStates[cellIdxB] |= bEdge; } }
+static u16 reverbQueue[ARRSIZE]; static u8 reverbSeen[ARRSIZE]; static const u16 reverbBandLo[6] = {0,5,17,49,129,257}; static u8 reverbBand = 0xFF; static u8 reverbLev = 0xFF; static u16 reverbLastPreset = 0xFFFF;
+static u16 ReverbNearestOpen(u16 px, u16 pz) {
+    for (u16 r = 1; r <= 8; ++r) {
+        for (i32 z = (i32)pz - (i32)r; z <= (i32)pz + (i32)r; ++z) {
+            for (i32 x = (i32)px - (i32)r; x <= (i32)px + (i32)r; ++x) {
+                if (x < 0 || z < 0 || x >= WORLDX || z >= WORLDZ) continue;
+                i32 adx = x - (i32)px; if (adx < 0) adx = -adx; i32 adz = z - (i32)pz; if (adz < 0) adz = -adz; if (vmax(adx, adz) != r) continue;
+                u16 c = (u16)(z * WORLDX + x);
+                if (c != 0 && (gridCellStates[c] & CELL_OPEN)) return c;
+            }
+        }
+    }
+    return 0xFFFF;
+}
+static void ReverbFlood(u16 startCell, u32* outF, u32* outE) {
+    mset(reverbSeen, 0, sizeof(reverbSeen));
+    u32 qh = 0, qt = 0, f = 0, e = 0, dist = 0;
+    reverbQueue[qt++] = startCell; reverbSeen[startCell] = 1;
+    while (qh < qt && dist <= 12) {
+        u32 levelN = qt - qh;
+        for (u32 n = 0; n < levelN; ++n) {
+            u16 cell = reverbQueue[qh++];
+            u16 cx = (u16)(cell % WORLDX), cz = (u16)(cell / WORLDX);
+            u32 cs = gridCellStates[cell];
+            f++;
+            if (cz + 1 < WORLDZ) { u16 nc = (u16)(cell + WORLDX); if (!reverbSeen[nc]) { u32 ns = gridCellStates[nc]; if ((cs & CELL_CLOSEDNORTH) || (ns & CELL_CLOSEDSOUTH)) e++; else if ((ns & CELL_OPEN) && dist < 12) { reverbQueue[qt++] = nc; reverbSeen[nc] = 1; } } }
+            if (cz > 0) { u16 nc = (u16)(cell - WORLDX); if (!reverbSeen[nc]) { u32 ns = gridCellStates[nc]; if ((cs & CELL_CLOSEDSOUTH) || (ns & CELL_CLOSEDNORTH)) e++; else if ((ns & CELL_OPEN) && dist < 12) { reverbQueue[qt++] = nc; reverbSeen[nc] = 1; } } }
+            if (cx + 1 < WORLDX) { u16 nc = (u16)(cell + 1); if (!reverbSeen[nc]) { u32 ns = gridCellStates[nc]; if ((cs & CELL_CLOSEDEAST) || (ns & CELL_CLOSEDWEST)) e++; else if ((ns & CELL_OPEN) && dist < 12) { reverbQueue[qt++] = nc; reverbSeen[nc] = 1; } } }
+            if (cx > 0) { u16 nc = (u16)(cell - 1); if (!reverbSeen[nc]) { u32 ns = gridCellStates[nc]; if ((cs & CELL_CLOSEDWEST) || (ns & CELL_CLOSEDEAST)) e++; else if ((ns & CELL_OPEN) && dist < 12) { reverbQueue[qt++] = nc; reverbSeen[nc] = 1; } } }
+        }
+        dist++;
+    }
+    *outF = f; *outE = e;
+}
+void ReverbRoomUpdate() {
+    u16 preset;
+    if (World.curLev == LEVEL_CYBERSPACE || !Sys_Settings.Reverb) { preset = 0; reverbBand = 0xFF; }
+    else {
+        if (reverbLev != World.curLev) { reverbLev = (u8)World.curLev; reverbBand = 0xFF; }
+        u16 pcell = PosGetCellCoords(World.position[PLAYER1].x, World.position[PLAYER1].z);
+        u16 start = pcell;
+        if (!(gridCellStates[pcell] & CELL_OPEN)) { start = ReverbNearestOpen((u16)(pcell % WORLDX), (u16)(pcell / WORLDX)); if (start == 0xFFFF) return; }
+        u32 f = 0, e = 0; ReverbFlood(start, &f, &e);
+        u8 rawBand; if (f <= 4) rawBand = 0; else if (f <= 16) rawBand = 1; else if (f <= 48) rawBand = 2; else if (f <= 128) rawBand = 3; else if (f <= 256) rawBand = 4; else rawBand = 5;
+        u8 band = rawBand;
+        if (reverbBand != 0xFF && rawBand != reverbBand) {
+            if (rawBand > reverbBand + 1 || reverbBand > rawBand + 1) { band = rawBand; }
+            else if (rawBand > reverbBand) { u32 need = (u32)reverbBandLo[rawBand] * 5u; if (need > 1252u) need = 1252u; if (f * 4u < need) band = reverbBand; }
+            else { if (f * 4u > (u32)reverbBandLo[reverbBand] * 3u) band = reverbBand; }
+        }
+        reverbBand = band;
+        if (band == 0) preset = 2; else if (band == 1) preset = 3; else if (band == 2) preset = 5; else if (band == 3) preset = (e > f) ? 14 : 13; else if (band == 4) preset = 7; else preset = (gridCellStates[pcell] & CELL_SEES_SKYBOX) ? 11 : 8;
+    }
+    if (preset != reverbLastPreset) { reverbLastPreset = preset; synth_set_reverb_preset(preset); }
+    World.invP1.inReverbZone = (preset != 0);
+}
 void PortalCulling() { // Called just once at end of animation loop for the frame after each frame-perfect change to door models becoming either closed or not closed.
     static u16 previousCell; static u8 previousLevel; u16 cell=PosGetCellCoords(World.position[PLAYER1].x,World.position[PLAYER1].z); bool dirty=false;
     for (u32 p=0;p<World.numActivePortals;++p) if (activePortals[p].lev==World.curLev && activePortals[p].dirty) { dirty=true; break; }
@@ -122,6 +178,7 @@ void PortalCulling() { // Called just once at end of animation loop for the fram
     DetermineVisibleCells(PosGetCellCoordX(World.position[PLAYER1].x),PosGetCellCoordZ(World.position[PLAYER1].z),gridCellStates); // Recompute full PVS with new closed edges for all portal states.  So much for the precomputed set.
     for (u16 i=0;i<World.loadedLights;++i) { i32 lcell=PosGetCellCoords(World.lights[i].pos.x, World.lights[i].pos.z); if (!previousLightVisible[i] && (gridCellStates[lcell] & CELL_VISIBLE)) {flag_set(&World.lights[i].lflags,LDIRTY,true);} }
     glBindBuffer(GL_SSBO,cellVisibleDataID); glBufferSubData(GL_SSBO,0,ARRSIZE * sizeof(u32), gridCellStates);
+    ReverbRoomUpdate();
 }
 void CullCore() {
     playerCellIdx = PosGetCellCoords(World.position[PLAYER1].x,World.position[PLAYER1].z); if (World.curLev >= LEVEL_CYBERSPACE) return;

@@ -111,7 +111,7 @@ typedef struct { float speed; u16 frameStart, frameEnd, frameStartModelIndex; u8
 typedef struct { float lerpValue,lerpStepTime,lerpStartTime,lerpTime,intervalSteps[32]; bool stepIsLerping[32],lerpUp; u8 currentStep,numIntervalSteps,numLerpSteps; } LightAnimation;
 enum {/*Initialization*/ SCRATCH_ARENA_SIZE = 96468992 /*92mb*/,
       /*Culling*/WORLDX = 64, WORLDZ = 64,/*64x64x18*/ VOXELS_PER_CELLSIDE = 8, ARRSIZE = (WORLDX * WORLDZ), VOXELS_X = (WORLDX * VOXELS_PER_CELLSIDE), VOXELS_Z = (WORLDZ * VOXELS_PER_CELLSIDE), VOXEL_COUNT = (VOXELS_X * VOXELS_Z), MAX_PORTALS = 50/*max 49 on lev 7*/, CELL_VISIBLE = 1, CELL_OPEN = 2, CELL_CLOSEDNORTH = 4, CELL_CLOSEDEAST = 8, CELL_CLOSEDSOUTH = 16, CELL_CLOSEDWEST = 32, CELL_SEES_SUN = 64, CELL_SEES_SKYBOX = 128,
-      /*Entity Management*/ MAX_LEVELS = 14, LEVEL_CYBERSPACE = 13, MAX_ENTS = 863, INSTANCE_CNT = 8704, MAX_LEVEL_PARTICLES = 128, WORLD = 0, PLAYER1 = 1, INSTS_1ST_IDX = 2, NUM_AI_TYPES = 29, MAX_IO_NAMES = 416, FW_MAX_CHILDREN = 42 /*max is 41 chunks (lev 9 func_wall)*/, FW_POOL_MAX = 512, PANEL_STATE_CNT = 56, MAX_ELEV_DESTS_PER_LEVEL = 8, SAVE_VERSION = 26,
+      /*Entity Management*/ MAX_LEVELS = 14, LEVEL_CYBERSPACE = 13, MAX_ENTS = 863, INSTANCE_CNT = 8704, MAX_LEVEL_PARTICLES = 128, WORLD = 0, PLAYER1 = 1, INSTS_1ST_IDX = 2, NUM_AI_TYPES = 29, MAX_IO_NAMES = 416, FW_MAX_CHILDREN = 42 /*max is 41 chunks (lev 9 func_wall)*/, FW_POOL_MAX = 512, PANEL_STATE_CNT = 56, MAX_ELEV_DESTS_PER_LEVEL = 8, SAVE_VERSION = 27,
       /*Lights*/ LIGHT_CNT = 2048, LANIM_MAX = 72/*max 71 (level 5)*/, MAX_LIGHTS_PER_VOXEL = 96, SHADOW_MAP_SIZE = 128, MAX_SHADOWMAPS = 128, SUN_SHADOW_SIZE = 4096, LIGHTON = 1, SHADON = 2, LIGHT_AND_SHADOW_ON = 3, LSPOT = 4, LDIR = 8, LDIRTY = 16, LERPON = 32, SHADOW_NEARMESH_MAX = 1024,
       /*Models*/ MAX_MDLS = 7492, WELD_HASH_SIZE = 32768, MAX_VERT_ELEMENT_SIZE = 6964, MAX_OUTPUT_VERTS = 22960, VRT_ATT_SZ = 16, CPU_VRT_SZ = 32, MAX_GLB_JOINTS = 96, MAX_GLB_BLOCKS = 60, SUB_MAIN = 32,
       /*Textures*/ MAXTEX = 4096, MAX_TOTAL_PIXELS = 48000000u, MAX_UNIQUE_COLORS = 86000u, TEXHASH_SZ = 1024, NUM_TEXTURE_CLIPS = 49, VIDEO_MAXFRAME = (1280u*720u), VIDEO_RING = 8, PNGFMT_NONE = 0, PNGFMT_SUB = 1, PNGFMT_UP = 2, PNGFMT_AVG = 3, PNGFMT_PAETH = 4, PNGFMT_AVG_1ST = 5,
@@ -235,8 +235,6 @@ typedef /*FAT*/ struct  {
             float minDelayBetweenSpawns,maxDelayBetweenSpawns,allSpawnedResetDelay,justUsed;
             u16 teleportID,targetDestinationID;
             u8 trackType,musicType;
-            float reverbMaxDist;
-            u16 reverbPreset;
             u8 questTestMode,secThreshold;
             i16 textIndex,emailIndex,logIndex,customIndex,version,ammo,ammo2;
             u16 portalIndex,keycode;
@@ -379,7 +377,7 @@ void SpawnBeamTrail(u16,V3,V3,Color),ProjectileEffectImpactOnCollision(u16,u16,V
      CyberItemOnTriggerEnter(u16,u16),CenterStatusPrint(const char * restrict fmt,...),play_wav(const char*,float,V3,bool),play_wav_ext(const char*,float,V3,bool,float),play_message(const char*),stop_message(),LoadLevel(u8,V3),SetLevelPointers(u8),CopyPlayerState(u8,u8),DeleteInstance(u16),ScreenShake(),TakeEnergy(float),CreateTargetIDInstance(float,u16,float),LoadAllLevels(),DrawLine(V3,V3,Color),ForceInventoryMode(),
      UpdateLight(u16,V3,Color3,float,float,float,float,float,Quaternion,bool,bool),ModUpdate(),InitFontAtlasses(),LoadLogTextForLanguage(u8),LoadTextForLanguage(u8),RenderTextL(i16,i16,u32,u8,float,const char* restrict,...),RenderTextC(i16,i16,u32,u8,float,const char* restrict,...),RenderText3DC(V3,u32,u8,float,const char* restrict,...),BuildTextDecalMeshes(),CullCore(),PngArenaInit(PngArena*),ChangeAnim(Entity*,u8),ForceDoorPortalOpen(u16),QuestBitSet(u8),
      QuestBitClear(u8),QuestBitToggle(u8),QuestLogNoteLevelChanged(u8),QuestLogNoteLogAdded(i32),QuestLogNoteNodesDestroyed(u8),QuestLogNoteDoorUnlocked(u16),Screenshot(),qsort_new(void*,size_t,size_t,cmpfun),scpy_to_a_from_b(char*,const char*,size_t),sCpy2aSubFromb(char*,size_t,const char*,size_t),UI_PuzzleGridClose(),UI_BlockedClose(),PGEvalPuzzle(),*mcpy(void*,const void*,size_t),*mset(void*,i32,size_t),*OS_AllocScratch(size_t),OS_FreeInitPhase(),ai_effect_flash(V3,Color3,float,float,float),
-     GenerateAndBindTexture(u32*,i32,i32,i32,u32,u32,i32,u8*),EnsureReflectionResources(),QueueVideoFrame(u32,bool),ParseAllModels(),LoadModels(),LoadPerLevelModels(u8),RtSwapPatchModels(),MdlBuildLevelConvexAdjacency(u8),Mg15Reset(),Mg15Click(bool,i32,i32),MgBlitToUI(bool),MgViewRect(bool,i32*,i32*,i32*,i32*),Font0CacheBuild(const u16*,u32);
+     GenerateAndBindTexture(u32*,i32,i32,i32,u32,u32,i32,u8*),EnsureReflectionResources(),QueueVideoFrame(u32,bool),ParseAllModels(),LoadModels(),LoadPerLevelModels(u8),RtSwapPatchModels(),MdlBuildLevelConvexAdjacency(u8),Mg15Reset(),Mg15Click(bool,i32,i32),MgBlitToUI(bool),MgViewRect(bool,i32*,i32*,i32*,i32*),Font0CacheBuild(const u16*,u32),ReverbRoomUpdate();
 const u8* CpuResidentPixels(u16,i32*,i32*);
 i32 Font0CacheGet(u32,const u8**,i32*,i32*,float*,float*,float*);
 float Tranquilize(u16,float,bool),TakeDamage(u16,DamageData),MeasureLineAdvance(const char*,u8),random_range(float,float);

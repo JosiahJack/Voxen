@@ -1647,7 +1647,6 @@ constIndex:715|lP.x:37.00301|lP.y:138.453|lP.z:14.713
 constIndex:715|lP.x:27.14|lP.y:136.79|lP.z:5.77
 constIndex:715|lP.x:25.22|lP.y:139.845|lP.z:21.704
 constIndex:715|lP.x:30.931|lP.y:134.41|lP.z:-7.594
-constIndex:716|lP.x:18.4|lP.y:141.3|lP.z:-7.8|maxDistance:34.87156|reverbPreset:16
 constIndex:103|lP.x:24.54056|lP.y:143.8756|lP.z:-32.1172|lR.x:.5|lR.y:.5|lR.z:.5|lR.w:-.5
 constIndex:103|lP.x:29.66055|lP.y:143.8756|lP.z:-37.2372|lR.y:.70711|lR.z:.70711|lR.w:0
 constIndex:593|lR.y:0.92388|lR.w:0.38268|lS.x:0.05|lS.y:0.05|text:GROVE|lingdex:654|texIndex:1225|lP.x:40.59896|lP.y:136.124|lP.z:-8.334|tAl:1|tLs:0.8

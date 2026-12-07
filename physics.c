@@ -468,7 +468,6 @@ static Manifold SweptMshManifold(u16 a, u16 b, ShapeBox boxA, ShapeCapsule capA,
     return z;
 }
 void Physics(float dt) {
-    static bool reverbZoneActive; static u16 activeReverbPreset;
     if (gravityLiftOverlapLevel!=World.curLev) { mset(gravityLiftWasInside,0,sizeof(gravityLiftWasInside)); mset(gravityLiftTopSupport,0,sizeof(gravityLiftTopSupport)); teleportWasTouching = 0; World.ladderSFXFinished = 0.0f; gravityLiftOverlapLevel = World.curLev; }
     if (gWarmPairLevel != World.curLev) { mset(gWarmPairs,0,sizeof(gWarmPairs));gWarmPairLevel=World.curLev; mset(World.physQuiet,0,sizeof(u8)*INSTANCE_CNT); }
     mset(grenadeImpactQueued,0,sizeof(grenadeImpactQueued));
@@ -577,11 +576,6 @@ void Physics(float dt) {
         ladderWalkOff = ladderTouched && (World.position[PLAYER1].y > ladderTopY + 0.48f); if (!ladderTouched) World.invP1.ladderState=0; mcpy(gravityLiftWasInside,gravityLiftTouched,sizeof(gravityLiftWasInside)); teleportWasTouching=teleportTouched;
         if (World.curLev == LEVEL_CYBERSPACE && !Cheats.noclip && World.Sys_Music.cyberTube) { float tubeSpeed=V3_Mag(World.velocity[PLAYER1]); if (tubeSpeed > 5.0f) World.velocity[PLAYER1]=V3_ScaleByF(World.velocity[PLAYER1],5.0f / tubeSpeed); }
     }
-    activeReverbPreset = 0; reverbZoneActive = false;
-    for (u16 i = PLAYER1; i < World.instCount; ++i) {
-        if (World.instances[i].index == 716) { if (Cheats.showPhys) { DrawSphereWireframe((Color){0.3f,0.05f,0.6f,0.4f},(ShapeSphere){World.position[i],World.instances[i].reverbMaxDist}); } float distSq=V3_SqDist(World.position[PLAYER1],World.position[i]),maxDistSq=World.instances[i].reverbMaxDist*World.instances[i].reverbMaxDist; if (distSq <= maxDistSq) {reverbZoneActive = true; activeReverbPreset = World.instances[i].reverbPreset;} }
-    }
-    if (!reverbZoneActive){synth_set_reverb_preset(0); World.invP1.inReverbZone=false;}else{synth_set_reverb_preset(activeReverbPreset); World.invP1.inReverbZone = true;}
     {   const i32 WAKE_CELLS = 2;
         for (u32 i=0;i<World.instCount;++i) {
             if (AnimWaking(i)) flag_set(&World.instances[i].entflags,EF_MOVING,true); u32 ef = World.instances[i].entflags; bool canSleep=(i!=PLAYER1 && IdxIsDynamicObject(World.instances[i].index) && (ef & EF_RIGIDBODY) && (ef & EF_ACTIVE) && World.col[i]!=CT_NONE && EntMass(i) >= 0.001f && !IdxIsNPC(World.instances[i].index)); if(!canSleep){World.physSleep[i]=0;continue;}

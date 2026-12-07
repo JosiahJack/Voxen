@@ -242,7 +242,7 @@ void RenderMenu() {
             RenderTextL(200,410,spkOver ? T_YELLOW : T_GREEN,FONT_NORMAL,1.0f, "SPEAKER MODE: %s", Sys_Text.stringTable[795 + (Sys_Settings.SpeakerMode % 7)]);
             RenderUIImage(200,440, 16,16, 910);
             bool overRev=false;
-            if (UI_Button(UI_ID_MENU_REVERB,200,456, 210,16, &overRev, 6) || (MenuEnter() && curMenuIt == 6)) { Sys_Settings.Reverb = Sys_Settings.Reverb ? 0u : 1u; SaveConfig(); }
+            if (UI_Button(UI_ID_MENU_REVERB,200,456, 210,16, &overRev, 6) || (MenuEnter() && curMenuIt == 6)) { Sys_Settings.Reverb = Sys_Settings.Reverb ? 0u : 1u; SaveConfig(); ReverbRoomUpdate(); }
             overRev = overRev || curMenuIt == 6; if (Sys_Settings.Reverb) RenderUIImage(202,442, 12,12, 912);
             RenderTextL(220,440,overRev ? T_YELLOW : T_GREEN,FONT_NORMAL,1.0f,"Reverb");
             if (UI_Checkbox(UI_ID_MENU_DYNAMIC_MUSIC,200,470,7,807,Sys_Settings.DynamicMusic)) { Sys_Settings.DynamicMusic = Sys_Settings.DynamicMusic ? 0u : 1u; SaveConfig(); }
