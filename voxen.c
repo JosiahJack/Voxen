@@ -1521,12 +1521,13 @@ static __attribute__((hot)) void Render(bool camView, u8 camViewIdx) {
     u32 shieldOnType = 0u/*No shield green tint*/;
     if (World.instances[WORLD].ioflags & QB_ShieldActivated) { shieldOnType=(World.curLev <= 5) ? 1u/*Shielding everywhere*/ : 2u/*Shielding only below, levels 6+*/; }
     glUniform1ui(20,shieldOnType); // Green Shield
-    Color3 painStaticColor = cyberStaticAlpha > 0.0f ? (Color3){1.0f,1.0f,1.0f} : (Color3){1.0f,0.0f,0.0f}; // TODO reuse for blue EMP static effect
+    Color3 painStaticColor = cyberStaticAlpha > 0.0f ? (Color3){1.0f,1.0f,1.0f} : World.empStaticAlpha > 0.0f ? (Color3){0.2f,0.5f,1.0f}/*Blue EMP static*/ : (Color3){1.0f,0.0f,0.0f}; /*Static color priority: cyber white > EMP blue > pain red*/
     glUniform3f(23,painStaticColor.r, painStaticColor.g, painStaticColor.b);
     glUniformMatrix4fv(24,1,0,viewProj);
     glUniformMatrix3fv(25,1,0,invViewRot);
     glUniform1i(27,0);
     glUniform1f(28,vclamp(World.painStaticAlpha + World.empStaticAlpha + cyberStaticAlpha,0.0f,1.0f));
+    glUniform1ui(21,World.empStaticAlpha > 0.0f ? 1u : 0u); /*EMP screen rolling (composite_frag.glsl scrolls texCoordUsed.y while active)*/
     float flash = World.pauseRelativeTime < healFlashFinished ? 1.0f : 0.0f; if (World.pauseRelativeTime < chargeFlashFinished) flash = 0.5f;
     glUniform1f(37,flash);
     glUniform1ui(29,(u32)((World.invP1.hasHardware & HW_INF) && (World.invP1.hardwareIsActive & HW_INF) > 0));
