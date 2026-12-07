@@ -575,8 +575,9 @@ static void QuestBitNoteSideEffects(u8 qb, bool isOn) {
 // Doors
 static const char* const doorSFX[19]={"doorpnuematic_open","doorpnuematic_open","doorbulkhead_open","doorbulkhead_open2","doorcompartment_open","doorpnuematic_open","doorbulkhead_open","doorcompartment_open","doorbulkhead_open","door_platform","door_platform","doorpnuematic_open","doorpnuematic_open","doorbulkhead_open2","doorpnuematic_open","doorpnuematic_open","doorpnuematic_open","doorpnuematic_open","doorpnuematic_open"};
 static bool DoorInventoryHasAccessCard(AccCardType card) { return card == ACC_None || (World.invP1.accessCardOwned & (1u << card)); }
-static void DoorOpen(u16 self) { Entity* e = &World.instances[self]; ChangeAnim(e,A_OPENING); e->doorOpen = e->doorState = DoorState_Opening; e->waitBefClose = World.pauseRelativeTime + e->delay; char path[64]; sFormat(path,sizeof(path),"doors/%s",doorSFX[e->index - 496]); play_wav(path,AppliedFXVol(1.0f),World.position[self],true); }
-static void DoorClose(u16 self) { Entity* e = &World.instances[self]; ChangeAnim(e,A_CLOSING); e->doorOpen = e->doorState = DoorState_Closing; char path[64]; sFormat(path,sizeof(path),"doors/%s",doorSFX[e->index - 496]); play_wav(path,AppliedFXVol(1.0f),World.position[self],true); }
+static void DoorPlaySound(u16 self) { char path[64]; sFormat(path,sizeof(path),"doors/%s",doorSFX[World.instances[self].index - 496]); play_wav(path,AppliedFXVol(1.0f),World.position[self],true); }
+static void DoorOpen(u16 self) { Entity* e = &World.instances[self]; ChangeAnim(e,A_OPENING); e->doorOpen = e->doorState = DoorState_Opening; e->waitBefClose = World.pauseRelativeTime + e->delay; DoorPlaySound(self); }
+static void DoorClose(u16 self) { Entity* e = &World.instances[self]; ChangeAnim(e,A_CLOSING); e->doorOpen = e->doorState = DoorState_Closing; DoorPlaySound(self); }
 void DoorForceOpen(u16 self) { World.instances[self].requiredAccessCard = ACC_None; EntitySetLocked(&World.instances[self],false); DoorOpen(self); }
 void DoorForceClose(u16 self) { if (World.instances[self].doorOpen == DoorState_Closed) {return;} DoorClose(self); }
 void DoorActuate(u16 self) {
@@ -592,7 +593,7 @@ void DoorActuate(u16 self) {
         float p = (srcClip.frameEnd > srcClip.frameStart) ? (float)(f - srcClip.frameStart) / (float)(srcClip.frameEnd - srcClip.frameStart) : 1.0f;
         u16 newFrm = DoorFrameFromProgress(dstClip,1.0f - p);
         e->clip = dst; e->frame = newFrm; e->currentFrameFinished = 0.0; e->modelIndex = dstClip.frameStartModelIndex + (u16)(newFrm - dstClip.frameStart); e->doorOpen = e->doorState = op ? DoorState_Closing : DoorState_Opening;
-        if (!op) e->waitBefClose = World.pauseRelativeTime + e->delay; char path[64]; sFormat(path,sizeof(path),"doors/%s",doorSFX[e->index - 496]); play_wav(path,AppliedFXVol(1.0f),World.position[self],true);
+        if (!op) e->waitBefClose = World.pauseRelativeTime + e->delay; DoorPlaySound(self);
     }
 }
 void DoorUse(u16 self, u16 activator) {
@@ -781,7 +782,7 @@ static u8 ElevLabelToLevel(i8 labelIdx) { if (labelIdx>=0 && labelIdx<=12) retur
 bool PlayerInElevatorCell() {
     V3 pp=World.position[PLAYER1]; pp.y-=PLYR_CAM_OFS_Y;
     for (u32 i=INSTS_1ST_IDX;i<World.instCount;++i) { 
-        Entity* e=&World.instances[i]; if(e->index!=706||!(e->entflags&EF_ACTIVE)){continue;} V3 c=World.colliderCenter[i],s=World.colliderSize[i],p=World.position[i]; V3 rc=quat_rot_v3(World.rotation[i],c); float x0=p.x+rc.x-s.x*0.5f,x1=p.x+rc.x+s.x*0.5f,z0=p.z+rc.z-s.z*0.5f,z1=p.z+rc.z+s.z*0.5f; float y0=p.y+rc.y-s.y*0.5f,y1=p.y+rc.y+s.y*0.5f; if (pp.x>=x0&&pp.x<=x1&&pp.y>=y0&&pp.y<=y1&&pp.z>=z0&&pp.z<=z1) return true;
+        Entity* e=&World.instances[i]; if(e->index!=706||!(e->entflags&EF_ACTIVE)){continue;} V3 mn,mx; ElevatorVolumeBounds((u16)i,true,&mn,&mx); if (pp.x>=mn.x&&pp.x<=mx.x&&pp.y>=mn.y&&pp.y<=mx.y&&pp.z>=mn.z&&pp.z<=mx.z) return true;
     }
     return false;
 }

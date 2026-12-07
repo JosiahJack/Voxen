@@ -392,3 +392,4 @@ bool parse_bool(const char*, const char*,u32),CapsuleTouchesOBB(V3,float,ShapeBo
 char *StringFindFirstCharWithin(const char*,char),*sFindSub(const char*,const char*);
 const char *StringFindLastChar(const char*,const char),*FsSound(FootStepType,i32);
 RaycastHit Raycast(V3,V3,float,u32),RaycastEditPick(V3,V3,float,u32);    V3 ScreenPointToRay(V3,V3),ScreenPointToRayPixels(V3,V3,float,float);    ShapeBox Entity_GetBox(u16);    ShapeCapsule Entity_GetCap(u16);    ShapeSphere Entity_GetSph(u16);    FootStepType GetFootstepTypeForPrefab(i32);    PSysDef* PSysTypeGet(u16);    Quaternion quat_look_rotation(V3,V3);
+    void ElevatorVolumeBounds(u16,bool,V3*,V3*);

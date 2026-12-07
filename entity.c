@@ -4,6 +4,7 @@
 /*TODO add the new shared grove2_7/grove2_8 mesh,shares chunk_grove2_3's mesh for now*/
 u16 teleportDestinations[MAX_LEVELS][8]; static bool teleportDestinationsInitialized; u16 elevatorDestinations[MAX_LEVELS][MAX_ELEV_DESTS_PER_LEVEL]; u8 elevatorDestCounts[MAX_LEVELS]; Quaternion quat_from_axis_angle(V3,float);
 void TextureSequenceInit(u16,char*),AddCamView(V3,Quaternion,u8,u16,u16,float,float),GravityLiftSyncAllVisuals(),WarmPairsClear();    extern WeaponFireCtx wfx;
+void ElevatorVolumeBounds(u16 i,bool rotateCenter,V3* mn,V3* mx) { V3 c=World.colliderCenter[i],s=World.colliderSize[i],p=World.position[i]; if(rotateCenter){c=quat_rot_v3(World.rotation[i],c);} mn->x=p.x+c.x-s.x*0.5f; mx->x=p.x+c.x+s.x*0.5f; mn->y=p.y+c.y-s.y*0.5f; mx->y=p.y+c.y+s.y*0.5f; mn->z=p.z+c.z-s.z*0.5f; mx->z=p.z+c.z+s.z*0.5f; }
 static Entity* entsFromFile; static V3 *posFromFile, *scaleFromFile; static Quaternion *rotationFromFile; static Light *lightsFromFile; static LightAnimation *lanimsFromFile; static V3 *colCtrFromFile = NULL, *colSzFromFile = NULL; static bool alreadyReadLightOnOnce[LIGHT_CNT] = {0}; u8 sensaroundCamViewCenter = 255, sensaroundCamViewLeft = 255, sensaroundCamViewRight = 255; // HUD sensaround cam view indices, assigned during level load
 EPerms EDefs[MAX_ENTS] = { /*EPerms struct order: modelIndex,colMeshIndex,texIndex,glowIndex,specIndex,normIndex,mass,animationNum,col,colSlot (colSlot indexes edefCols; 0xFF = default collider)*/
 [0 ... (MAX_ENTS - 1)]={MAX_MDLS,MAX_MDLS,0,0,0,0,0,MAXANIM,0,0xFF},

@@ -58,11 +58,17 @@ static const struct { u16 prefab; u8 type; } impactEffectTypes[] = { { 721, 13 }
                                                                      { 730, 37 },/*sparkssmallblue*/ { 731, 39 }, { 731, 40 }, { 731, 41 }, { 731, 42 }, { 731, 43 },/*sparqhit: root,CenterSpatter2,BlueSparksSmall,CenterSpatter,Shockwave*/ { 739, 8 }, { 739, 9 }, { 739, 10 }, { 739, 11 }, { 739, 12 },  /*blasterhit: Shockwave,CenterSpatter,CenterSpatter2,BlueSparksSmall,root*/
                                                                      { 740, 24 }, { 740, 25 }, { 740, 26 }, { 740, 27 }, { 740, 28 },/*ionhit: Shockwave,CenterSpatter,root,BlueSparksSmall,CenterSpatter2*/ };
 static const float impactParticleOffset = 0.5f;
-bool SpawnImpPart(u16 prefab, V3 pos, V3 normal) {
-    u16 type = ImpactParticleType(prefab); const PSysDef* preset = PSysTypeGet(type); if (!preset) { return false; }
-    if (V3_dot(normal,V3_AsubB(pos,World.position[PLAYER1])) > 0.0f) { normal = V3_ScaleByF(normal,-1.0f); }
+static V3 ImpactFacingNormal(V3 pos, V3 normal) { if (V3_dot(normal,V3_AsubB(pos,World.position[PLAYER1])) > 0.0f) { normal = V3_ScaleByF(normal,-1.0f); } return normal; }
+static bool SpawnImpactPreset(u16 type, V3 pos, V3 normal, V3* outPos, Quaternion* outRot) {
+    const PSysDef* preset = PSysTypeGet(type); if (!preset) { return false; }
+    normal = ImpactFacingNormal(pos,normal);
     PSysDef def = *preset; def.pos = V3Add(pos,V3_ScaleByF(normal,impactParticleOffset)); def.rotation = QuatFromToRotation((V3){0,1,0},normal); PSysAddInternal(&def,U16_MAX,U16_MAX);
-    for (u32 i=0;i<sizeof(impactEffectTypes)/sizeof(*impactEffectTypes);++i) { if (impactEffectTypes[i].prefab != prefab || impactEffectTypes[i].type == type) { continue; } const PSysDef* cd = PSysTypeGet(impactEffectTypes[i].type); if (!cd) { continue; } PSysDef cdef = *cd; cdef.pos = def.pos; cdef.rotation = def.rotation; PSysAddInternal(&cdef,U16_MAX,U16_MAX); }
+    if (outPos) { *outPos = def.pos; } if (outRot) { *outRot = def.rotation; }
+    return true;
+}
+bool SpawnImpPart(u16 prefab, V3 pos, V3 normal) {
+    u16 type = ImpactParticleType(prefab); V3 spos; Quaternion srot; if (!SpawnImpactPreset(type,pos,normal,&spos,&srot)) { return false; }
+    for (u32 i=0;i<sizeof(impactEffectTypes)/sizeof(*impactEffectTypes);++i) { if (impactEffectTypes[i].prefab != prefab || impactEffectTypes[i].type == type) { continue; } const PSysDef* cd = PSysTypeGet(impactEffectTypes[i].type); if (!cd) { continue; } PSysDef cdef = *cd; cdef.pos = spos; cdef.rotation = srot; PSysAddInternal(&cdef,U16_MAX,U16_MAX); }
     return true;
 }
 void SpawnBeamTrail(u16 presetType, V3 from, V3 to, Color c) {
@@ -78,10 +84,8 @@ static const struct { u16 proj; u8 type; } projectileImpactTypes[] = { { 481, 17
                                                                        { 491, 172 }, { 491, 173 }, { 491, 174 }, { 491, 175 }/* railnpc: same pool as 484 */, { 492, 190 }, { 492, 191 }, { 493, 190 }, { 493, 191 }, { 494, 190 }, { 494, 191 }, { 495, 190 }, { 495, 191 }};
 static u16 ProjectileImpactParticleType(u16 projectile) { for (u32 i = 0; i < sizeof(projectileImpactTypes)/sizeof(*projectileImpactTypes); ++i) { if (projectileImpactTypes[i].proj == projectile) return projectileImpactTypes[i].type; } return U16_MAX; }
 void SpawnProjectileImpactParticles(u16 projectile,V3 pos,V3 normal) {
-    u16 type = ProjectileImpactParticleType(projectile); const PSysDef* preset = PSysTypeGet(type); if(!preset)return;
-    if (V3_dot(normal,V3_AsubB(pos,World.position[PLAYER1])) > 0.0f) { normal = V3_ScaleByF(normal,-1.0f); }
-    PSysDef def = *preset; def.pos = V3Add(pos,V3_ScaleByF(normal,impactParticleOffset)); def.rotation = QuatFromToRotation((V3){0,1,0},normal); PSysAddInternal(&def,U16_MAX,U16_MAX);
-    for (u32 i=0;i<sizeof(projectileImpactTypes)/sizeof(*projectileImpactTypes);++i) { if (projectileImpactTypes[i].proj == projectile && projectileImpactTypes[i].type != type) { const PSysDef* cd=PSysTypeGet(projectileImpactTypes[i].type); if (cd) { PSysDef cdef = *cd; cdef.pos = def.pos; cdef.rotation = def.rotation; PSysAddInternal(&cdef,U16_MAX,U16_MAX); } } }
+    u16 type = ProjectileImpactParticleType(projectile); V3 spos; Quaternion srot; if(!SpawnImpactPreset(type,pos,normal,&spos,&srot)){return;}
+    for (u32 i=0;i<sizeof(projectileImpactTypes)/sizeof(*projectileImpactTypes);++i) { if (projectileImpactTypes[i].proj == projectile && projectileImpactTypes[i].type != type) { const PSysDef* cd=PSysTypeGet(projectileImpactTypes[i].type); if (cd) { PSysDef cdef = *cd; cdef.pos = spos; cdef.rotation = srot; PSysAddInternal(&cdef,U16_MAX,U16_MAX); } } }
 }
 static bool DidRayHit(i32 wep16){wfx.tempHitEnt=0xFFFF;float d=driftForWeapon[wep16];V3 dir=ScreenPointToRayPixels(World.instances[PLAYER1].forward,World.instances[PLAYER1].right,random_range(-d,d),random_range(-d,d));RaycastHit h=Raycast(World.position[PLAYER1],dir,wfx.fireDistance,LMASK_PLAYER_ATTACK);wfx.tempHit=h;if(h.hit){wfx.tempHitEnt=h.hitInstanceIndex;return true;}return false;}
 static const float bulletHoleSize[6] = {0.06f,0.2f,0.1f,0.04f,0.15f,0.3f};
@@ -95,15 +99,16 @@ void CreateStandardImpactMarks(i32 wep16) {
     World.rotation[markInst] = quat_multiply(QuatFromToRotation((V3){0.0f,1.0f,0.0f},V3_ScaleByF(wfx.tempHit.normal,-1.0f)),QuatEulerZ((float)random_range_u32(0u,3u) * 90.0f));
     World.scale[markInst] = V3_ScaleByF((V3){1.0f,1.0f,1.0f}, bulletHoleSize[hole - 518] / 1.28f);
 }
-void CreateStandardImpactEffects(){if(wfx.tempHitEnt==0xFFFF)return;u16 ent=wfx.tempHitEnt;if(ent>=World.instCount)return;u16 prefab=GetImpactType(ent);if(prefab==0||prefab>=MAX_ENTS)prefab=731;V3 n=wfx.tempHit.hit?wfx.tempHit.normal:(V3){0,1,0};V3 hp=wfx.tempHit.hit?wfx.tempHit.point:World.position[ent];if(V3_dot(n,V3_AsubB(hp,World.position[PLAYER1]))>0.0f){n=V3_ScaleByF(n,-1.0f);}if(SpawnImpPart(prefab,hp,n))return;V3 pos=V3Add(hp,V3_ScaleByF(n,wfx.hitOffset));u16 fx=SpawnDynamicObject(prefab);if(EntIdxIsValid(fx)){World.position[fx]=pos;World.rotation[fx]=QuatFromToRotation((V3){0,1,0},n);}}
-static void CreateBeamImpactEffects(i32 wep16) { u16 imp = 731u;/*Cyan sparq*/ if (wep16 == 1) { imp = 739u;/*Red laser (blaster)*/ } else if (wep16 == 4) { imp = 740u;/*Yellow laser (ion)*/ } V3 n = wfx.tempHit.normal; if (V3_dot(n,V3_AsubB(wfx.tempHit.point,World.position[PLAYER1])) > 0.0f) { n = V3_ScaleByF(n,-1.0f); } SpawnImpPart(imp,wfx.tempHit.point,n); u16 fx = SpawnDynamicObject(imp); if (EntIdxIsValid(fx)) { World.position[fx] = wfx.tempHit.point; World.rotation[fx] = QuatFromToRotation((V3){0,1,0},n); } }
+void CreateStandardImpactEffects(){if(wfx.tempHitEnt==0xFFFF)return;u16 ent=wfx.tempHitEnt;if(ent>=World.instCount)return;u16 prefab=GetImpactType(ent);if(prefab==0||prefab>=MAX_ENTS)prefab=731;V3 n=wfx.tempHit.hit?wfx.tempHit.normal:(V3){0,1,0};V3 hp=wfx.tempHit.hit?wfx.tempHit.point:World.position[ent];n=ImpactFacingNormal(hp,n);if(SpawnImpPart(prefab,hp,n))return;V3 pos=V3Add(hp,V3_ScaleByF(n,wfx.hitOffset));u16 fx=SpawnDynamicObject(prefab);if(EntIdxIsValid(fx)){World.position[fx]=pos;World.rotation[fx]=QuatFromToRotation((V3){0,1,0},n);}}
+static void CreateBeamImpactEffects(i32 wep16) { u16 imp = 731u;/*Cyan sparq*/ if (wep16 == 1) { imp = 739u;/*Red laser (blaster)*/ } else if (wep16 == 4) { imp = 740u;/*Yellow laser (ion)*/ } V3 n = ImpactFacingNormal(wfx.tempHit.point,wfx.tempHit.normal); SpawnImpPart(imp,wfx.tempHit.point,n); u16 fx = SpawnDynamicObject(imp); if (EntIdxIsValid(fx)) { World.position[fx] = wfx.tempHit.point; World.rotation[fx] = QuatFromToRotation((V3){0,1,0},n); } }
 static void CreateBeamEffects(i32 wep16) { Color c = (wep16 == 1) ? (Color){1.f,0.18f,0.12f,1.f} : (wep16 == 4) ? (Color){1.f,0.9f,0.15f,1.f} : (Color){0.3f,1.f,1.f,1.f}; V3 p = World.position[PLAYER1]; p.y -= 0.2f; SpawnBeamTrail(166,p,wfx.tempHit.point,c); }
 static float DamageForPower(i32 w) { if (World.invP1.overloadEnabled) { return damageOverloadForWeapon[w]; } float d = dmgForWep[w],D = dmgForWep2[w],e = energyDrainLowForWeapon[w],E = energyDrainHiForWeapon[w]; float pct = World.invP1.weaponEnergySetting[w]*0.01f; return (pct*(D/E - d/e) + 3.0f)*(pct*(E - e) + e); } // Slope-of-slopes curve: interpolates damage/energy ratio across energy setting, then scales by interpolated energy drain itself.
+static float WeaponDamageFor(i32 wep16, bool alt) { return alt ? dmgForWep2[wep16] : (CurrentWeaponUsesEnergy() ? DamageForPower(wep16) : dmgForWep[wep16]); }
 void HitScanFire(i32 wep16) {
     u16 ent = wfx.tempHitEnt; bool b = ent != 0xFFFF,isBeam=(wep16 == 1 || wep16 == 4 || wep16 == 14),npc = b && IdxIsNPC(World.instances[ent].index),alt = World.invP1.wepLoadedWithAlternate[World.invP1.wepCur];
     DamageData dd = {.isOtherNPC = npc, .hitpoint = wfx.tempHit.point, .attacknormal = ScreenPointToRay(World.instances[PLAYER1].forward,World.instances[PLAYER1].right), .owner = PLAYER1,.impactVelocity = wep16 == 12 ? 120.0f/*riotgun kicks harder*/ : 80.0f,.attackType=(wep16 == 2 && alt) ? Att_Trnq/*dartgun tranqs*/ : attTypeWep[wep16], .berserkActive = (World.invP1.patchActive & PATCH_BERSERK) != 0 };
     if (isBeam) CreateBeamImpactEffects(wep16); else { CreateStandardImpactEffects(); if (!npc && b && IdxIsGeometry(World.instances[ent].index)) CreateStandardImpactMarks(wep16); }
-    float tranq = -1.0f; if (npc && dd.attackType == Att_Trnq){tranq=Tranquilize(ent,3.0f + random_range(0.0f,4.0f),false);} dd.damage=alt ? dmgForWep2[wep16] : (CurrentWeaponUsesEnergy() ? DamageForPower(wep16) : dmgForWep[wep16]); dd.offense=alt ? offenseWep2[wep16] : offenseWep[wep16]; dd.penetration=alt ? penetrationWep2[wep16] : penetrationWep[wep16]; dd.damage = GetDamageTakeAmount(&dd); float dmgFinal = 0.0f;
+    float tranq = -1.0f; if (npc && dd.attackType == Att_Trnq){tranq=Tranquilize(ent,3.0f + random_range(0.0f,4.0f),false);} dd.damage=WeaponDamageFor(wep16,alt); dd.offense=alt ? offenseWep2[wep16] : offenseWep[wep16]; dd.penetration=alt ? penetrationWep2[wep16] : penetrationWep[wep16]; dd.damage = GetDamageTakeAmount(&dd); float dmgFinal = 0.0f;
     if (b && World.instances[ent].health > 0.0f) { dd.damage*=0.8f;/*rebalancing factor*/ dmgFinal=TakeDamage(ent,dd); dd.impactVelocity+=dd.damage; if (npc && !(World.instances[wfx.tempHitEnt].entflags & EF_ASLEEP)) { World.invP1.justFired = World.pauseRelativeTime; } } CreateTargetIDInstance(dmgFinal,ent,tranq);
     if (b && (!dd.isOtherNPC || wep16==12)) { float force=(wep16==12 ? 10.0f : 1.0f)*dd.impactVelocity; if (isBeam) ApplyImpactForce(ent,force,dd.attacknormal,dd.hitpoint); else ApplyImpactForceWithSound(ent,force,dd.attacknormal,dd.hitpoint); } if (isBeam){CreateBeamEffects(wep16);}
 }
@@ -146,7 +151,7 @@ void FireBeachball(i32 wep16, float shoveForce, u16 prefabID) { // Acts like a b
     u16 ball = SpawnDynamicObject(prefabID); if (!EntIdxIsValid(ball)) return;
     Entity* proj = &World.instances[ball]; u16 wc = World.invP1.wepCur; bool alt = World.invP1.wepLoadedWithAlternate[wc];
     World.layer[ball] = L_PlayerBullets; proj->forward = V3_Normalize(ScreenPointToRay(World.instances[PLAYER1].forward,World.instances[PLAYER1].right));
-    proj->damage = alt ? dmgForWep2[wep16] : (CurrentWeaponUsesEnergy() ? DamageForPower(wep16) : dmgForWep[wep16]); proj->strength = alt ? penetrationWep2[wep16] : penetrationWep[wep16]; proj->speed = alt ? offenseWep2[wep16] : offenseWep[wep16]; proj->attackType = attTypeWep[wep16]; proj->recentMostActivator = PLAYER1; ProjectileEffectImpactInitAfterLoad(ball);
+    proj->damage = WeaponDamageFor(wep16,alt); proj->strength = alt ? penetrationWep2[wep16] : penetrationWep[wep16]; proj->speed = alt ? offenseWep2[wep16] : offenseWep[wep16]; proj->attackType = attTypeWep[wep16]; proj->recentMostActivator = PLAYER1; ProjectileEffectImpactInitAfterLoad(ball);
     V3 spawn = World.position[PLAYER1];
     World.position[ball] = spawn; World.velocity[ball] = (V3){0}; // clear any stale velocity before the impulse
     AddForce(ball, V3_ScaleByF(proj->forward, shoveForce), true); flag_set(&proj->entflags,EF_ACTIVE | EF_RIGIDBODY,true);
@@ -208,6 +213,8 @@ void CheckAttackInput() {
     if (w == -1 || World.Sys_UI.mouseClickHeldOverGUI){return; /*No weapon*/}
     if (World.invP1.waitTilNextFire < World.pauseRelativeTime && World.invP1.reloadFinished < World.pauseRelativeTime) { pendingAttackWep16 = w; pendingAttackWep16Valid = true; }
 }
+typedef struct { u8* mag; u32* ammo; u8 cap; } AmmoSlot;
+static AmmoSlot AmmoSlotFor(i32 wep16,u16 wc,bool alt) { AmmoSlot s; s.mag = alt ? &World.invP1.curMagAmt2[wc] : &World.invP1.curMagAmt[wc]; s.ammo = alt ? &World.invP1.wepAmmoSecondary[wep16] : &World.invP1.wepAmmo[wep16]; s.cap = alt ? magazinePitchCountForWeapon2[wep16] : magazinePitchCountForWeapon[wep16]; return s; }
 void CheckUIStateAndAttack() {
     if (!pendingAttackWep16Valid) return;
     int wepdex = pendingAttackWep16; pendingAttackWep16Valid = false; if (World.uiIsBlocking || World.invP1.holdingObject || World.Sys_UI.mouseClickHeldOverGUI || World.invP1.reloadFinished >= World.pauseRelativeTime || World.invP1.waitTilNextFire >= World.pauseRelativeTime || World.Sys_UI.fullMapOpen[0] || World.Sys_UI.fullMapOpen[1]) return;
@@ -215,35 +222,35 @@ void CheckUIStateAndAttack() {
     if (wepClass[wepdex] == WC_ENERGY) {
         if (World.invP1.energy > 0.0f || Cheats.bottomless || Cheats.redbull) { if(World.invP1.curWepHeat[wc]>wfx.overheatedPercent && !Cheats.bottomless && !Cheats.redbull){play_wav("weapons/noammo",AppliedFXVol(1.0f),(V3){0},false);/*noammo*/ World.invP1.waitTilNextFire=World.pauseRelativeTime + 0.8f; CenterStatusPrint("%s",Sys_Text.stringTable[11]);} else { FireWeapon(wepdex,false); } } else { CenterStatusPrint("%s", Sys_Text.stringTable[207]); } return;
     }
-    u16 amount = World.invP1.wepLoadedWithAlternate[wc] ? World.invP1.curMagAmt2[wc] : World.invP1.curMagAmt[wc];
+    u16 amount = *AmmoSlotFor(wepdex,wc,World.invP1.wepLoadedWithAlternate[wc]).mag;
     if (amount > 0 || Cheats.bottomless) { FireWeapon(wepdex,false); } else {play_wav("weapons/noammo",AppliedFXVol(1.0f),(V3){0},false);/*noammo*/ World.invP1.waitTilNextFire = World.pauseRelativeTime + 0.8f; }
 }
 void Unload(bool isSilent) {
     if (World.invP1.weaponIndex >= 0x8000) return; int wep16 = Get16WeaponIndexFromConstIndex(World.invP1.weaponIndex); if (wep16 < 0 || wepClass[wep16] == WC_MELEE) return;
-    u16 wc = World.invP1.wepCur; if (World.invP1.wepLoadedWithAlternate[wc]) { World.invP1.wepAmmoSecondary[wep16] += World.invP1.curMagAmt2[wc]; World.invP1.curMagAmt2[wc] = 0; } else { World.invP1.wepAmmo[wep16] += World.invP1.curMagAmt[wc]; World.invP1.curMagAmt[wc] = 0; } if (!isSilent) play_wav("weapons/wreload",AppliedFXVol(1.0f), (V3){0}, false); // wreload
+    u16 wc = World.invP1.wepCur; AmmoSlot slot = AmmoSlotFor(wep16,wc,World.invP1.wepLoadedWithAlternate[wc]); *slot.ammo += *slot.mag; *slot.mag = 0; if (!isSilent) play_wav("weapons/wreload",AppliedFXVol(1.0f), (V3){0}, false); // wreload
 }
 static void LoadAmmoType(bool alt,bool isSilent) {
-    int wep16 = Get16WeaponIndexFromConstIndex(World.invP1.weaponIndex); u16 wc = World.invP1.wepCur; u8* mag = alt ? &World.invP1.curMagAmt2[wc] : &World.invP1.curMagAmt[wc]; u32* ammo = alt ? &World.invP1.wepAmmoSecondary[wep16] : &World.invP1.wepAmmo[wep16]; u8 cap = alt ? magazinePitchCountForWeapon2[wep16] : magazinePitchCountForWeapon[wep16];
-    if (World.invP1.wepLoadedWithAlternate[wc]==alt) { if (*mag == cap) { CenterStatusPrint("%s",Sys_Text.stringTable[191]); return; } if (*mag == *ammo) { CenterStatusPrint("%s",Sys_Text.stringTable[535]); return; } }
-    Unload(true); World.invP1.wepLoadedWithAlternate[wc] = alt; *mag = *ammo >= cap ? cap : (u8)*ammo; *ammo -= *mag; if (!isSilent) { play_wav(wep16 == 0 || wep16 == 3 ? "weapons/wlocknload" : "weapons/wreload",AppliedFXVol(1.0f),(V3){0},false); }
+    int wep16 = Get16WeaponIndexFromConstIndex(World.invP1.weaponIndex); u16 wc = World.invP1.wepCur; AmmoSlot slot = AmmoSlotFor(wep16,wc,alt);
+    if (World.invP1.wepLoadedWithAlternate[wc]==alt) { if (*slot.mag == slot.cap) { CenterStatusPrint("%s",Sys_Text.stringTable[191]); return; } if (*slot.mag == *slot.ammo) { CenterStatusPrint("%s",Sys_Text.stringTable[535]); return; } }
+    Unload(true); World.invP1.wepLoadedWithAlternate[wc] = alt; *slot.mag = *slot.ammo >= slot.cap ? slot.cap : (u8)*slot.ammo; *slot.ammo -= *slot.mag; if (!isSilent) { play_wav(wep16 == 0 || wep16 == 3 ? "weapons/wlocknload" : "weapons/wreload",AppliedFXVol(1.0f),(V3){0},false); }
     World.invP1.reloadFinished = World.pauseRelativeTime + reloadTime[wep16]; World.lerpStartTime = World.pauseRelativeTime; wfx.reloadContainerPos = wfx.reloadContainerHome;
 }
 void ReloadSecret(bool isSilent) {
     int w=Get16WeaponIndexFromConstIndex(World.invP1.weaponIndex); if (w<0) return; if (wepClass[w]==WC_MELEE || wepClass[w]==WC_ENERGY) { CenterStatusPrint("%s",Sys_Text.stringTable[wepClass[w]==WC_MELEE ? 315 : 538]); return; }
-    u16 wc=World.invP1.wepCur; bool alt=World.invP1.wepLoadedWithAlternate[wc];
-    if ((alt ? World.invP1.curMagAmt2[wc] : World.invP1.curMagAmt[wc])==(alt ? magazinePitchCountForWeapon2[w] : magazinePitchCountForWeapon[w])) { CenterStatusPrint("%s",Sys_Text.stringTable[191]); return; }
-    if (!(alt ? World.invP1.wepAmmoSecondary[w] : World.invP1.wepAmmo[w])) { if (!(alt ? World.invP1.wepAmmo[w] : World.invP1.wepAmmoSecondary[w])) { CenterStatusPrint("%s",Sys_Text.stringTable[305]); return; } CenterStatusPrint("%s",Sys_Text.stringTable[192]); alt=!alt; }
+    u16 wc=World.invP1.wepCur; bool alt=World.invP1.wepLoadedWithAlternate[wc]; AmmoSlot slot=AmmoSlotFor(w,wc,alt);
+    if (*slot.mag==slot.cap) { CenterStatusPrint("%s",Sys_Text.stringTable[191]); return; }
+    if (!*slot.ammo) { AmmoSlot other=AmmoSlotFor(w,wc,!alt); if (!*other.ammo) { CenterStatusPrint("%s",Sys_Text.stringTable[305]); return; } CenterStatusPrint("%s",Sys_Text.stringTable[192]); alt=!alt; }
     LoadAmmoType(alt,isSilent);
 }
 void CheckReloadInput() {
     if (World.invP1.reloadFinished >= World.pauseRelativeTime || !GetKeyPressed(27)/*Reload*/ || (int)World.invP1.wepCur < 0) return; if (Sys_Settings.QuickReloadWeapons) { ReloadSecret(false); return; } int wep16 = Get16WeaponIndexFromConstIndex(World.invP1.weaponIndex); if (wep16 < 0) return;
-    u16 wc = World.invP1.wepCur; bool alt = World.invP1.wepLoadedWithAlternate[wc]; if (alt ? (World.invP1.curMagAmt2[wc] <= 0 || World.invP1.wepAmmoSecondary[wep16] <= 0) : (World.invP1.curMagAmt[wc] <= 0 || World.invP1.wepAmmo[wep16] <= 0)) ReloadSecret(false); else Unload(false);
+    u16 wc = World.invP1.wepCur; bool alt = World.invP1.wepLoadedWithAlternate[wc]; AmmoSlot slot = AmmoSlotFor(wep16,wc,alt); if (*slot.mag <= 0 || *slot.ammo <= 0) ReloadSecret(false); else Unload(false);
 }
 void ActualChangeAmmoType() {
     int wep16 = Get16WeaponIndexFromConstIndex(World.invP1.weaponIndex); if (wep16 < 0) {return;}  if (wepClass[wep16] == WC_MELEE) { CenterStatusPrint("%s", Sys_Text.stringTable[315]); return; }
     if (wepClass[wep16] == WC_ENERGY) { u16 wc = World.invP1.wepCur; if (World.invP1.curWepHeat[wc] > 25.0f) { CenterStatusPrint("%s", Sys_Text.stringTable[12]); return; } if (World.invP1.overloadEnabled) { CenterStatusPrint("%s", Sys_Text.stringTable[13]); World.invP1.overloadEnabled = false; } else { CenterStatusPrint("%s", Sys_Text.stringTable[17]); World.invP1.overloadEnabled = true; } return; }
-    u16 wc = World.invP1.wepCur;
-    if (World.invP1.wepLoadedWithAlternate[wc]) { if (World.invP1.wepAmmo[wep16] > 0         ) { World.invP1.wepLoadedWithAlternate[wc] = false; World.invP1.wepAmmoSecondary[wep16] += World.invP1.curMagAmt2[wc]; World.invP1.curMagAmt2[wc] = 0; LoadAmmoType(false,false); } else { CenterStatusPrint("%s", Sys_Text.stringTable[535]); } }
-    else                                        { if (World.invP1.wepAmmoSecondary[wep16] > 0) { World.invP1.wepLoadedWithAlternate[wc] =  true; World.invP1.wepAmmo[wep16]          += World.invP1.curMagAmt[wc];  World.invP1.curMagAmt[wc]  = 0; LoadAmmoType( true,false); } else { CenterStatusPrint("%s", Sys_Text.stringTable[535]); } }
+    u16 wc = World.invP1.wepCur; bool alt = World.invP1.wepLoadedWithAlternate[wc]; AmmoSlot slot = AmmoSlotFor(wep16,wc,alt), other = AmmoSlotFor(wep16,wc,!alt);
+    if (alt) { if (*other.ammo > 0) { World.invP1.wepLoadedWithAlternate[wc] = false; *slot.ammo += *slot.mag; *slot.mag = 0; LoadAmmoType(false,false); } else { CenterStatusPrint("%s", Sys_Text.stringTable[535]); } }
+    else     { if (*other.ammo > 0) { World.invP1.wepLoadedWithAlternate[wc] = true;  *slot.ammo += *slot.mag; *slot.mag = 0; LoadAmmoType(true,false); } else { CenterStatusPrint("%s", Sys_Text.stringTable[535]); } }
 }
 void WeaponsUpdate() { HeatBleedOff(); if (World.fogFac > 255) {World.fogFac = 255;} UpdateWeaponReloadDip(); Recoiling(); CheckAttackInput(); CheckUIStateAndAttack(); CheckReloadInput(); if (GetKeyPressed(33)/*Change ammot type*/){ActualChangeAmmoType();} MeleeHitUpdate(); }

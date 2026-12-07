@@ -17,7 +17,7 @@ static bool reflDropdownOpen,saveSlotUsed[8],uiClickLock,uiClickBlocked;
 typedef struct WSWin WSWin;    typedef struct WSCtx WSCtx;    typedef struct WSLib WSLib;    typedef struct WSMon WSMon; static WSLib WinSys;    typedef void (*WSP)(void);    typedef struct { u32 nodeBase,triBase,vtxBase,uvBase,orderBase; } ModelRTInfo;    typedef struct { u32 geom[4],info[4]; float iscl2[4]; } InstanceRTInfo; static InstanceRTInfo rtInstanceInfo[INSTANCE_CNT];    typedef struct {int w,h;} ResMode; ResMode resModes[16];
 static WSWin* window; static InstanceRTInfo rtPrevInfo[INSTANCE_CNT]; static ModelRTInfo rtModelInfo[MAX_MDLS];
 void ConsoleEmulator(i32),EditFieldKey(i32),CycleWeaponSlot(int),CloseFullmap(),UI_AutomapClick(bool,int),UpdateScreenSize(i32,i32),SaveConfig(),InputWindowFocus(i32),InputKey(char*,int,int),InputMouseClick(char*,int,int),InputCursorPos(double*,double*,double,double),InputMonitor(WSMon*,int,int),ComputeWindowPlacement(int,int*,int*),SaveGame(u8,const char*),LoadGame(u8),ApplyPlayerMovements(float),NewGame(),
-     HwToggle(u8),MFD_ResetGeneral(),PSys_Render(float*,V3,V3,V3,V3,u32,float,float,float,float),MissionTimerInit(),AddHardwareToInventory(int,int),mp3_clear(),AddDoorPortal(u16,u16),MdlSwapWindowDisposeData(u16),LoadModels(),LoadTextures(),InitAudio(),Physics(float),UpdateAnims(),UpdateAudio(),AudioUpdateMix(),ParticlesUpdate(float),BioMonitorUpdate(),MenuGoBack(),DebugRAMActual(const char*),DebugRAMPeak(),BiomonitorBlitToUI(),LoadTextForLanguage(u8),
+     HwToggle(u8),MFD_ResetGeneral(),MFD_OpenReader(),PSys_Render(float*,V3,V3,V3,V3,u32,float,float,float,float),MissionTimerInit(),AddHardwareToInventory(int,int),mp3_clear(),AddDoorPortal(u16,u16),MdlSwapWindowDisposeData(u16),LoadModels(),LoadTextures(),InitAudio(),Physics(float),UpdateAnims(),UpdateAudio(),AudioUpdateMix(),ParticlesUpdate(float),BioMonitorUpdate(),MenuGoBack(),DebugRAMActual(const char*),DebugRAMPeak(),BiomonitorBlitToUI(),LoadTextForLanguage(u8),
      LoadLogTextForLanguage(u8),WeaponFireStartWeaponDip(float),ActualChangeAmmoType(),ReloadSecret(bool),Unload(bool),PlayLog(int),CheckForUnreadLogs(),UseTargets(u16,u16),UseCyberspaceItemByIndex(int),GiveEnergy(float,EnerTyp),GeneralInvRemove(int),UpdateSearchTether(),CloseSearch(),CompleteWeaponChange(),MinigameInit(),MinigameTick(),UI_ProcessNavigation();
 bool PlayerInElevatorCell(),FindElevatorKeypadPos(u8,V3*),MdlIsWinMemberSet(u16,u8),InventoryHasAccessCard(AccCardType),ReadSavName(u8,char*,size_t),SearchTakeSlot(u8),UIInteractions();
 i32 s2i32(const char*),GeneralInvItem(i32);
@@ -525,8 +525,7 @@ void InputProcessing() {
         }
         if (GetKeyPressed(20)/*     Email*/) {
             if (World.invP1.hasHardware & HW_ERD) {
-                World.invP1.hardwareIsActive|=HW_ERD; MFD_ResetGeneral(); World.Sys_UI.mfdTab[0]=5; World.Sys_UI.mfdTab[1]=2; World.Sys_UI.mfdItemReader[0]=true; World.Sys_UI.MFD_ReaderView=MFD_READER_CONTENTS; World.Sys_UI.MFD_MediaTab=World.Sys_UI.lastMultiMediaTabOpened;
-                if (World.Sys_UI.MFD_MediaTab>MM_NOTES || (World.Sys_UI.MFD_MediaTab==MM_NOTES && !World.diffMis)) World.Sys_UI.MFD_MediaTab=MM_LOG_TABLE; play_wav("hud/tab",AppliedFXVol(1.0f),(V3){0},false);
+                World.invP1.hardwareIsActive|=HW_ERD; MFD_OpenReader();
             }
         }
         if (GetKeyPressed(21)/*  Booster*/) { if (!(World.invP1.hasHardware & HW_BST) || (World.invP1.energy <= 0.0f && World.invP1.hwVersSetting[HW_BST_IDX] >= 1)) { CenterStatusPrint("%s",Sys_Text.stringTable[314]); /*Power supply exhausted.*/ } else { play_wav("hud/activate",AppliedFXVol(1.0f),(V3){0},false); World.invP1.hardwareIsActive ^= HW_BST; } }
@@ -912,13 +911,7 @@ void UpdateWeaponViewModel() {
     u16 wvi = World.weaponVModelIndex;
     if (wvi > 0 && wvi < INSTANCE_CNT) {
         int wep16 = Get16WeaponIndexFromConstIndex(World.instances[wvi].index);
-        if (wep16 >= 0 && wep16 < 16 && World.instances[wvi].modelIndex < MAX_MDLS) {
-            V3 weaponViewOffset = vWepOfs[wep16];
-            weaponViewOffset.y += wfx.reloadContainerPos.y;
-            weaponViewOffset = V3Add(weaponViewOffset, debugWepOffset);
-            World.position[wvi] = V3Add(World.position[PLAYER1], quat_rot_v3(World.rotation[PLAYER1], weaponViewOffset));
-            World.rotation[wvi] = quat_multiply(World.rotation[PLAYER1], vWepRot[wep16]);
-        }
+        if (wep16 >= 0 && wep16 < 16 && World.instances[wvi].modelIndex < MAX_MDLS) { V3 weaponViewOffset = vWepOfs[wep16]; weaponViewOffset.y += wfx.reloadContainerPos.y; weaponViewOffset = V3Add(weaponViewOffset, debugWepOffset); World.position[wvi] = V3Add(World.position[PLAYER1], quat_rot_v3(World.rotation[PLAYER1], weaponViewOffset)); World.rotation[wvi] = quat_multiply(World.rotation[PLAYER1], vWepRot[wep16]); }
     }
 }
 static bool clearRenderTargetsOnNextFrame = false;
@@ -962,6 +955,11 @@ INLINE int amEdgeHasDoor(int xrun,float fix,float a0,float a1) {
 }
 static void amNPCColor(NPCType t,u8* r,u8* g,u8* b) { if(t==NPCType_Cyborg||t==NPCType_Supercyborg||t==NPCType_MutantCyborg){ *r=159; *g=76; *b=77; }/*cyborg*/else if(t==NPCType_Mutant||t==NPCType_Supermutant){ *r=185; *g=134; *b=37; }/*mutant*/else { *r=104; *g=95; *b=166; }/*robot*/}
 static int amNPCNeedVer(NPCType t) {if(t==NPCType_Robot){return 2;}if(t==NPCType_Cyborg||t==NPCType_Supercyborg||t==NPCType_MutantCyborg){return 3;}if(t==NPCType_Mutant||t==NPCType_Supermutant){return 3;}return 99;/*Cyber/unknown: no overlay*/}
+static bool amGeomInstance(u32 i,u16* m) { Entity* e=&World.instances[i]; if(InstIsFuncWallChild(i)){return false;} if(!IdxIsGeometry(e->index) || !(e->entflags&EF_ACTIVE) || e->modelIndex>=MAX_MDLS){return false;} *m=e->modelIndex; return true; }
+static void amBoxToCells(float x0,float x1,float z0,float z1,float ox,float oz,int* ax,int* bx,int* az,int* bz) { *ax=(int)vfloor((x0-ox)/CELLSZ); *bx=(int)vceil((x1-ox)/CELLSZ); *az=(int)vfloor((z0-oz)/CELLSZ); *bz=(int)vceil((z1-oz)/CELLSZ); if(*ax<0){*ax=0;} if(*az<0){*az=0;} if(*bx>63){*bx=63;} if(*bz>63){*bz=63;} }
+static void amMarkVolumeCells(u32 i,bool rotateCenter,u8* cells,float x0c,float z0c) { V3 mn,mx; ElevatorVolumeBounds((u16)i,rotateCenter,&mn,&mx); int ax,bx,az,bz; amBoxToCells(mn.x,mx.x,mn.z,mx.z,x0c,z0c,&ax,&bx,&az,&bz); for(int cz=az;cz<=bz;++cz)for(int cx=ax;cx<=bx;++cx)cells[(u32)cz*64+(u32)cx]=1; }
+static void amCardQuadWorld(u32 i,u16 cm,V3 q[4]) { V3 ip=World.position[i]; Quaternion iq=World.rotation[i]; V3 is=World.scale[i]; for(int k=0;k<4;++k){V3 v=quat_rot_v3(iq,(V3){amCardX[cm][k]*is.x,amCardY[cm][k]*is.y,amCardZ[cm][k]*is.z}); q[k]=(V3){ip.x+v.x,ip.y+v.y,ip.z+v.z};} }
+static void amHullWorldXZ(u32 i,u16 m,u8 hn,float* wx,float* wz) { V3 ip=World.position[i]; Quaternion iq=World.rotation[i]; V3 is=World.scale[i]; for(u8 k=0;k<hn;++k){V3 v=quat_rot_v3(iq,(V3){amHullX[m][k]*is.x,0.0f,amHullZ[m][k]*is.z}); wx[k]=ip.x+v.x; wz[k]=ip.z+v.z;} }
 static void amRaster(u8 zoom, bool full) {
     u8 lev=World.curLev; int nav=amNavVer(); int cells=16<<zoom;/*16,32,64; 0=closest*/ float x0c=World.worldMin_x[lev]-CELLXHALF,z0c=World.worldMin_z[lev]-CELLXHALF; float winW=(float)cells*CELLSZ; V3 app=World.position[PLAYER1]; float wantX0=app.x-winW*0.5f, wantZ1=app.z+winW*0.5f; float minX0=x0c,maxX0=x0c+64.0f*CELLSZ-winW; float minZ1=z0c+winW,maxZ1=z0c+64.0f*CELLSZ;
     amDrawW=full?AM_FULL_W:AM_W; amDrawH=full?AM_FULL_H:AM_H; amDrawPx=full?amFullPx:amPx;
@@ -971,25 +969,23 @@ static void amRaster(u8 zoom, bool full) {
     mset(amRadCells,0,sizeof(amRadCells)); mset(amElevCells,0,sizeof(amElevCells)); mset(amWedgeInst,0xFF,sizeof(amWedgeInst)); mset(amDiagCell,0,sizeof(amDiagCell));
     if (nav >= 3) {/*rad triggers (nav v3+): expand bounds to overlapped cells*/
         for (u32 i=INSTS_1ST_IDX;i<World.instCount;++i) {
-            Entity* e=&World.instances[i]; if(e->index!=601||!(e->entflags&EF_ACTIVE)){continue;} V3 c=World.colliderCenter[i],s=World.colliderSize[i],p=World.position[i]; float x0=p.x+c.x-s.x*0.5f,x1=p.x+c.x+s.x*0.5f,z0=p.z+c.z-s.z*0.5f,z1=p.z+c.z+s.z*0.5f;
-            int ax=(int)vfloor((x0-x0c)/CELLSZ),bx=(int)vceil((x1-x0c)/CELLSZ); int az=(int)vfloor((z0-z0c)/CELLSZ),bz=(int)vceil((z1-z0c)/CELLSZ); if(ax<0){ax=0;} if(az<0){az=0;} if(bx>63){bx=63;} if(bz>63){bz=63;} for(int cz=az;cz<=bz;++cz)for(int cx=ax;cx<=bx;++cx)amRadCells[cz*64+cx]=1;
+            Entity* e=&World.instances[i]; if(e->index!=601||!(e->entflags&EF_ACTIVE)){continue;} amMarkVolumeCells(i,false,amRadCells,x0c,z0c);
         }
     }
     for (u32 i=INSTS_1ST_IDX;i<World.instCount;++i) {/*elev dest cells (706): fill every cell the elev_volume box overlaps, not just the origin cell*/
-        Entity* e=&World.instances[i]; if(e->index!=706||!(e->entflags&EF_ACTIVE)){continue;} V3 c=World.colliderCenter[i],s=World.colliderSize[i],p=World.position[i]; V3 rc=quat_rot_v3(World.rotation[i],c); float x0=p.x+rc.x-s.x*0.5f,x1=p.x+rc.x+s.x*0.5f,z0=p.z+rc.z-s.z*0.5f,z1=p.z+rc.z+s.z*0.5f;
-        int ax=(int)vfloor((x0-x0c)/CELLSZ),bx=(int)vceil((x1-x0c)/CELLSZ); int az=(int)vfloor((z0-z0c)/CELLSZ),bz=(int)vceil((z1-z0c)/CELLSZ); if(ax<0){ax=0;} if(az<0){az=0;} if(bx>63){bx=63;} if(bz>63){bz=63;} for(int cz=az;cz<=bz;++cz)for(int cx=ax;cx<=bx;++cx)amElevCells[(u32)cz*64+(u32)cx]=1;
+        Entity* e=&World.instances[i]; if(e->index!=706||!(e->entflags&EF_ACTIVE)){continue;} amMarkVolumeCells(i,true,amElevCells,x0c,z0c);
     }
     for(u32 c=0;c<ARRSIZE;++c){amFloorY[c]=-100000000000000000000000000000.0f;} float x0f=World.worldMin_x[lev]-CELLXHALF,z0f=World.worldMin_z[lev]-CELLXHALF;
     for (u32 i=INSTS_1ST_IDX;i<World.instCount;++i) {/*Get floor heights for difference check to draw dark green line between cells of different heights.*/
-        Entity* e=&World.instances[i]; if(InstIsFuncWallChild(i)){continue;} if(!IdxIsGeometry(e->index) || !(e->entflags&EF_ACTIVE) || e->modelIndex>=MAX_MDLS){continue;} u16 m=e->modelIndex; u16 cm=amCardModel(m); if(!amComputeCard(cm)){continue;} V3 n=quat_rot_v3(World.rotation[i],(V3){amCardNx[cm],amCardNy[cm],amCardNz[cm]}); if(vabs(n.y)<0.7f){continue;}/*not horizontal*/
-        V3 ip=World.position[i]; Quaternion iq=World.rotation[i]; V3 is=World.scale[i]; float sy=0,wx0=1000000000000000000000000000000.0f,wx1=-1000000000000000000000000000000.0f,wz0=1000000000000000000000000000000.0f,wz1=-1000000000000000000000000000000.0f;
-        for(int k=0;k<4;++k){V3 v=quat_rot_v3(iq,(V3){amCardX[cm][k]*is.x,amCardY[cm][k]*is.y,amCardZ[cm][k]*is.z}); sy+=ip.y+v.y; float wx=ip.x+v.x, wz=ip.z+v.z; if(wx<wx0){wx0=wx;} if(wx>wx1){wx1=wx;} if(wz<wz0){wz0=wz;} if(wz>wz1){wz1=wz;}}
+        u16 m; if(!amGeomInstance(i,&m)){continue;} u16 cm=amCardModel(m); if(!amComputeCard(cm)){continue;} V3 n=quat_rot_v3(World.rotation[i],(V3){amCardNx[cm],amCardNy[cm],amCardNz[cm]}); if(vabs(n.y)<0.7f){continue;}/*not horizontal*/
+        V3 q[4]; amCardQuadWorld(i,cm,q); float sy=0,wx0=1000000000000000000000000000000.0f,wx1=-1000000000000000000000000000000.0f,wz0=1000000000000000000000000000000.0f,wz1=-1000000000000000000000000000000.0f;
+        for(int k=0;k<4;++k){sy+=q[k].y; float wx=q[k].x, wz=q[k].z; if(wx<wx0){wx0=wx;} if(wx>wx1){wx1=wx;} if(wz<wz0){wz0=wz;} if(wz>wz1){wz1=wz;}}
         float topY=sy*0.25f; int ax=(int)vfloor((wx0-x0f)/CELLSZ), bx=(int)vceil((wx1-x0f)/CELLSZ); int az=(int)vfloor((wz0-z0f)/CELLSZ), bz=(int)vceil((wz1-z0f)/CELLSZ); if(ax<0){ax=0;} if(az<0){az=0;} if(bx>63){bx=63;} if(bz>63){bz=63;} for (int cz=az;cz<=bz;++cz) for(int cx=ax;cx<=bx;++cx){u32 cell=(u32)cz*64+(u32)cx; if(topY>amFloorY[cell]){amFloorY[cell]=topY;}}
     }
-    for (u32 i=INSTS_1ST_IDX;i<World.instCount;++i) {/*wedge inst per cell*/Entity* e=&World.instances[i]; if(InstIsFuncWallChild(i)){continue;} if(!IdxIsGeometry(e->index) || !(e->entflags&EF_ACTIVE) || e->modelIndex>=MAX_MDLS){continue;} u16 m=e->modelIndex; if(!amComputeModel(m) || !amMdlWall[m] || amHullN[m]!=3){continue;} int cx=PosGetCellCoordX(World.position[i].x),cz=PosGetCellCoordZ(World.position[i].z); if(cx>=0&&cx<64&&cz>=0&&cz<64){amWedgeInst[(u32)cz*64+(u32)cx]=(u16)i;}}
+    for (u32 i=INSTS_1ST_IDX;i<World.instCount;++i) {/*wedge inst per cell*/u16 m; if(!amGeomInstance(i,&m)){continue;} if(!amComputeModel(m) || !amMdlWall[m] || amHullN[m]!=3){continue;} int cx=PosGetCellCoordX(World.position[i].x),cz=PosGetCellCoordZ(World.position[i].z); if(cx>=0&&cx<64&&cz>=0&&cz<64){amWedgeInst[(u32)cz*64+(u32)cx]=(u16)i;}}
     for (u32 i=INSTS_1ST_IDX;i<World.instCount;++i) {/*diag-wall cells (card-based). diag cells skip closed edges; neighbors draw backs*/
-        Entity* e=&World.instances[i]; if(InstIsFuncWallChild(i)){continue;} if(!IdxIsGeometry(e->index) || !(e->entflags&EF_ACTIVE) || e->modelIndex>=MAX_MDLS){continue;} u16 m=e->modelIndex; u16 cm=amCardModel(m); if(!amComputeCard(cm)){continue;} V3 wn=quat_rot_v3(World.rotation[i],(V3){amCardNx[cm],amCardNy[cm],amCardNz[cm]}); if(vabs(wn.y)>0.7f){continue;}/*horizontal: no wall*/ if(vabs(wn.x)<0.3f || vabs(wn.z)<0.3f){continue;}/*axis-aligned, not diagonal*/
-        V3 ip=World.position[i]; Quaternion iq=World.rotation[i]; V3 is=World.scale[i]; float ccx=0,ccz=0; for (int k=0;k<4;++k) {V3 v=quat_rot_v3(iq,(V3){amCardX[cm][k]*is.x,amCardY[cm][k]*is.y,amCardZ[cm][k]*is.z}); ccx+=ip.x+v.x; ccz+=ip.z+v.z;} ccx*=0.25f; ccz*=0.25f; int cx=PosGetCellCoordX(ccx),cz=PosGetCellCoordZ(ccz); if(cx>=0&&cx<64&&cz>=0&&cz<64){amDiagCell[(u32)cz*64+(u32)cx]=1;}
+        u16 m; if(!amGeomInstance(i,&m)){continue;} u16 cm=amCardModel(m); if(!amComputeCard(cm)){continue;} V3 wn=quat_rot_v3(World.rotation[i],(V3){amCardNx[cm],amCardNy[cm],amCardNz[cm]}); if(vabs(wn.y)>0.7f){continue;}/*horizontal: no wall*/ if(vabs(wn.x)<0.3f || vabs(wn.z)<0.3f){continue;}/*axis-aligned, not diagonal*/
+        V3 q[4]; amCardQuadWorld(i,cm,q); float ccx=(q[0].x+q[1].x+q[2].x+q[3].x)*0.25f, ccz=(q[0].z+q[1].z+q[2].z+q[3].z)*0.25f; int cx=PosGetCellCoordX(ccx),cz=PosGetCellCoordZ(ccz); if(cx>=0&&cx<64&&cz>=0&&cz<64){amDiagCell[(u32)cz*64+(u32)cx]=1;}
     }
     for (int cz=0;cz<64;++cz) for (int cx=0;cx<64;++cx) {/*cell fills: transparent; rad dark orange; wedge cells get access tri only*/
         u32 cell=(u32)cz*64+(u32)cx; if(!(gridCellStates[cell]&CELL_OPEN)||!expl[cell]){continue;} float wx0=x0c+(float)cx*CELLSZ,wx1=wx0+CELLSZ; float wz0=z0c+(float)cz*CELLSZ,wz1=wz0+CELLSZ; float rx0=amWX(wx0),rx1=amWX(wx1),ry0=amWZ(wz1),ry1=amWZ(wz0);/*top-left px*/ if(rx1<0.0f||rx0>(float)amDrawW||ry1<0.0f||ry0>(float)amDrawH){continue;}/*outside zoom window*/ bool rad=amRadCells[cell]!=0,elev=amElevCells[cell]!=0; if(!rad&&!elev){continue;}/*black -> transparent: leave cleared alpha 0*/
@@ -1017,16 +1013,17 @@ static void amRaster(u8 zoom, bool full) {
         if(cx+1<64){/*E neighbor*/u32 ncell=(u32)cz*64+(u32)(cx+1); u32 nst=gridCellStates[ncell]; if(!(st&CELL_CLOSEDEAST) && !(nst&CELL_CLOSEDWEST) && expl[ncell] && amFloorY[ncell]>-100000000000000000000000000000.0f){float dh=vabs(amFloorY[cell]-amFloorY[ncell]); if(dh>=0.16f){amLine(rx1,ry0,rx1,ry1,0,110,0,2);}/*east edge*/}}
     }
     for (u32 i=INSTS_1ST_IDX;i<World.instCount;++i) {/*diag walls: vertical cards with X+Z normal (non-axis). longest XZ span drawn. chunks use 178 card*/
-        Entity* e=&World.instances[i]; if(InstIsFuncWallChild(i)){continue;} if(!IdxIsGeometry(e->index) || !(e->entflags&EF_ACTIVE) || e->modelIndex>=MAX_MDLS){continue;} u16 m=e->modelIndex; u16 cm=amCardModel(m); if(!amComputeCard(cm)){continue;} /*world normal via instance rot*/ V3 wn=quat_rot_v3(World.rotation[i],(V3){amCardNx[cm],amCardNy[cm],amCardNz[cm]}); /*diag wall check: vertical, non-axis*/ if(vabs(wn.y)>0.7f){continue;}/*horizontal: no wall*/
+        u16 m; if(!amGeomInstance(i,&m)){continue;} u16 cm=amCardModel(m); if(!amComputeCard(cm)){continue;} /*world normal via instance rot*/ V3 wn=quat_rot_v3(World.rotation[i],(V3){amCardNx[cm],amCardNy[cm],amCardNz[cm]}); /*diag wall check: vertical, non-axis*/ if(vabs(wn.y)>0.7f){continue;}/*horizontal: no wall*/
         if(vabs(wn.x)<0.3f || vabs(wn.z)<0.3f){continue;}/*axis-aligned, grid handles it*/
-        V3 ip=World.position[i]; Quaternion iq=World.rotation[i]; V3 is=World.scale[i]; float wx[4],wz[4]; for (int k=0;k<4;++k) { V3 v=quat_rot_v3(iq,(V3){amCardX[cm][k]*is.x,amCardY[cm][k]*is.y,amCardZ[cm][k]*is.z}); wx[k]=ip.x+v.x; wz[k]=ip.z+v.z; }
-        /*FoW: card center*/float ccx=(wx[0]+wx[1]+wx[2]+wx[3])*0.25f, ccz=(wz[0]+wz[1]+wz[2]+wz[3])*0.25f; int ecx=PosGetCellCoordX(ccx),ecz=PosGetCellCoordZ(ccz); if(!expl[(u32)ecz*64+(u32)ecx]){continue;}
-        /*longest XZ span*/int bi=0,bj=1; float bd=-1.0f; for (int a=0;a<4;++a) for (int b=a+1;b<4;++b) {float dx=wx[a]-wx[b],dz=wz[a]-wz[b],d2=dx*dx+dz*dz; if(d2>bd){bd=d2;bi=a;bj=b;} }
-        float x0=amWX(wx[bi]),y0=amWZ(wz[bi]),x1=amWX(wx[bj]),y1=amWZ(wz[bj]); amLine(x0,y0,x1,y1,0,220,0,2);
+        V3 q[4]; amCardQuadWorld(i,cm,q);
+        /*FoW: card center*/float ccx=(q[0].x+q[1].x+q[2].x+q[3].x)*0.25f, ccz=(q[0].z+q[1].z+q[2].z+q[3].z)*0.25f; int ecx=PosGetCellCoordX(ccx),ecz=PosGetCellCoordZ(ccz); if(!expl[(u32)ecz*64+(u32)ecx]){continue;}
+        /*longest XZ span*/int bi=0,bj=1; float bd=-1.0f; for (int a=0;a<4;++a) for (int b=a+1;b<4;++b) {float dx=q[a].x-q[b].x,dz=q[a].z-q[b].z,d2=dx*dx+dz*dz; if(d2>bd){bd=d2;bi=a;bj=b;} }
+        float x0=amWX(q[bi].x),y0=amWZ(q[bi].z),x1=amWX(q[bj].x),y1=amWZ(q[bj].z); amLine(x0,y0,x1,y1,0,220,0,2);
     }
     for (u32 i=INSTS_1ST_IDX;i<World.instCount;++i) {/*hull outlines: dark green open steps only. closed walls drawn from grid*/
-        Entity* e=&World.instances[i]; if(InstIsFuncWallChild(i)){continue;} if(!IdxIsGeometry(e->index) || !(e->entflags&EF_ACTIVE) || e->modelIndex>=MAX_MDLS){continue;} u16 m=e->modelIndex; if(!amComputeModel(m) || !amMdlWall[m]){continue;} u8 hn=amHullN[m]; if(hn<3){continue;} float px[AM_MAXHULL],pz[AM_MAXHULL],wx[AM_MAXHULL],wz[AM_MAXHULL]; V3 ip=World.position[i]; Quaternion iq=World.rotation[i]; V3 is=World.scale[i];
-        for (u8 k=0;k<hn;++k) { V3 v=quat_rot_v3(iq,(V3){amHullX[m][k]*is.x,0.0f,amHullZ[m][k]*is.z}); wx[k]=ip.x+v.x; wz[k]=ip.z+v.z; px[k]=amWX(wx[k]); pz[k]=amWZ(wz[k]); }
+        u16 m; if(!amGeomInstance(i,&m)){continue;} if(!amComputeModel(m) || !amMdlWall[m]){continue;} u8 hn=amHullN[m]; if(hn<3){continue;} float px[AM_MAXHULL],pz[AM_MAXHULL],wx[AM_MAXHULL],wz[AM_MAXHULL];
+        amHullWorldXZ(i,m,hn,wx,wz);
+        for (u8 k=0;k<hn;++k) { px[k]=amWX(wx[k]); pz[k]=amWZ(wz[k]); }
         for (u8 k=0;k<hn;++k) {
             u8 a=k,b=(u8)((k+1)%hn); float mx=(wx[a]+wx[b])*0.5f,mz=(wz[a]+wz[b])*0.5f; int ecx=PosGetCellCoordX(mx),ecz=PosGetCellCoordZ(mz); if(!expl[(u32)ecz*64+(u32)ecx]){continue;} if(amEdgeKind(wx[a],wz[a],wx[b],wz[b],lev)){amLine(px[a],pz[a],px[b],pz[b],0,110,0,2);}
         }
@@ -1067,10 +1064,7 @@ void AutomapTick() {
         glBindTexture(GL_TEXTURE_2D,full ? amFullTexId : amTexId); glTexSubImage2D(GL_TEXTURE_2D,0,0,0,full ? AM_FULL_W : AM_W,full ? AM_FULL_H : AM_H,GL_RGBA,GL_UNSIGNED_BYTE,full ? amFullPx : amPx);
     }
 }
-void AutomapBlitFullToUI() {
-    if (Cheats.noHUD || World.curLev>=LEVEL_CYBERSPACE || (!World.Sys_UI.fullMapOpen[0] && !World.Sys_UI.fullMapOpen[1])) { return; }
-    i16 x=(i16)((UI_W-AM_FULL_W)/2),y=(i16)((UI_H-AM_FULL_H)/2); glBindFramebuffer(GL_READ_FRAMEBUFFER,amFullFBO); glBindFramebuffer(GL_DRAW_FRAMEBUFFER,uiFBO); glBlitFramebuffer(0,AM_FULL_H,AM_FULL_W,0,x,768-(y+AM_FULL_H),x+AM_FULL_W,768-y,GL_COLOR_BUFFER_BIT,GL_LINEAR); glBindFramebuffer(GL_READ_FRAMEBUFFER,uiFBO); glBindFramebuffer(GL_DRAW_FRAMEBUFFER,uiFBO);
-}
+void AutomapBlitFullToUI() { if (!(Cheats.noHUD || World.curLev>=LEVEL_CYBERSPACE || (!World.Sys_UI.fullMapOpen[0] && !World.Sys_UI.fullMapOpen[1]))) { i16 x=(i16)((UI_W-AM_FULL_W)/2),y=(i16)((UI_H-AM_FULL_H)/2); glBindFramebuffer(GL_READ_FRAMEBUFFER,amFullFBO); glBindFramebuffer(GL_DRAW_FRAMEBUFFER,uiFBO); glBlitFramebuffer(0,AM_FULL_H,AM_FULL_W,0,x,768-(y+AM_FULL_H),x+AM_FULL_W,768-y,GL_COLOR_BUFFER_BIT,GL_LINEAR); glBindFramebuffer(GL_READ_FRAMEBUFFER,uiFBO); glBindFramebuffer(GL_DRAW_FRAMEBUFFER,uiFBO); } }
 // UI
 #include "ui.c"
 // Lights
