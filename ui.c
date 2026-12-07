@@ -157,7 +157,7 @@ void RenderMenu() {
             UI_Slider(UI_ID_MENU_GAMMA_SLIDER,400,680,128,16,((Sys_Settings.Brightness / 100.0f) * (128 - 16)),200,&Sys_Settings.Brightness,&gammaSliderActive,0,100,2,8,/*Brightness*/774);
             if (UI_Button(UI_ID_MENU_RESOLUTION,190,726,328,16,&overRes,9) || (MenuEnter() && curMenuIt == 9)) { DualLog("Resolution dropdown clicked! %u\n",globalframe); if(!resDropdownOpen){ GatherResolutionModesFor(GetCurrentMonitorIndex()); if(resDropdownCount>0){resDropdownOpen=true;} } else{resDropdownOpen=false;} curMenuIt = 9; }
             overRes = overRes || curMenuIt == 9; char resBuf[32];
-            if (resDropdownCount > 0) sFormat(resBuf, sizeof(resBuf), "%ux%u",(u32)resModes[resSelectedIdx].w,(u32)resModes[resSelectedIdx].h); else sFormat(resBuf, sizeof(resBuf), "%ux%u",Sys_Settings.ScreenWidth,Sys_Settings.ScreenHeight);
+            if (resDropdownCount > 0 && resSelectedIdx >= 0) sFormat(resBuf, sizeof(resBuf), "%ux%u",(u32)resModes[resSelectedIdx].w,(u32)resModes[resSelectedIdx].h); else sFormat(resBuf, sizeof(resBuf), "%ux%u",Sys_Settings.ScreenWidth,Sys_Settings.ScreenHeight);
             RenderUIImage(476,710,16,16,overRes ? 1119 : 1077); RenderTextL(200,710,overRes ? T_YELLOW : T_GREEN,FONT_NORMAL,1.0f,"RESOLUTION %s",resBuf);
             if(resDropdownOpen && resDropdownCount>0){ int rlh2=resDropdownCount*16, rTop=710-rlh2;
                 resHoverIdx = (World.cursorPos_x>=336 && World.cursorPos_x<=496 && World.cursorPos_y>=rTop && World.cursorPos_y<rTop+rlh2) ? (World.cursorPos_y-rTop)/16 : -1;

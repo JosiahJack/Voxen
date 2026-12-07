@@ -10,7 +10,7 @@ static u32 globalframesPerLastSecond,inputImageID,inputUIID,inputDepthID,inputSp
 u32 globalframe,threadCnt = 1,*physVertCounts,*rtSrcVertCounts,uiFBO,textDecalVBO[MAX_LEVELS][INSTANCE_CNT],textSP,textVAO,textVBO,textDecalVertexCount[MAX_LEVELS][INSTANCE_CNT],lightsID,voxelUpdateSP,cellVisibleDataID,shadowmapsSP,shadowMapSSBO,shadowMapsIndirectionID,sunShadowFBO,sunShadowTex,shadowmapIndirectionList[LIGHT_CNT],colorBufferID,texPalID,texPalOfsID,textureOffsetsID,textureSizesID,psysInstancesID,
     psysTrailsID,psysquadVAO,psysquadVBO,particleSP,trailSP,camViewTextures[64],levelCamViewTextures[14][64],drawCalls,uiDrawCalls,shadDrawCalls,vertsRendered,drawCallsNormal,biomTexId,biomFBO,raycastCalls,debugUnlitSP,debugLinesVAO,debugLinesVBO,wireLinesVAO,wireLinesVBO,uniqueCvxMeshCount = 0;
 u16 **modelTriangles,modelTriangleCounts[MAX_MDLS],mdlsCnt,**physTris,texCnt,decStyleCnt,decTxtLevel[DECAL_INLINE_TEXT_MAX],decTxtInst[DECAL_INLINE_TEXT_MAX],decTxtCount,uniqueCvxMeshIndices[MAX_UNIQUE_CVX_MESHES];
-u8 particleBlendTexture[MAXTEX],camViewCount,levelCamViewCount[14],*scratch_base,*scratch_cur,*scratch_end;    static u8 currentPlayerNameLength,curMenuPg,resDropdownCount,resSelectedIdx,gpuQFrame,uiMouseCaptured,saveNameEntryLen;    extern u8 mdlSwapLev,*fontBmp1,*fontBmp2;        static i8 curMenuIt,curMenuTab, menuItemCount = 4, menuTabCount = 1, resHoverIdx = -1, saveSlotEditing = -1, reflHovIdx = -1, rebindRow = -1, softwareInvCurrent = -1;
+u8 particleBlendTexture[MAXTEX],camViewCount,levelCamViewCount[14],*scratch_base,*scratch_cur,*scratch_end;    static u8 currentPlayerNameLength,curMenuPg,resDropdownCount,gpuQFrame,uiMouseCaptured,saveNameEntryLen;    extern u8 mdlSwapLev,*fontBmp1,*fontBmp2;        static i8 curMenuIt,curMenuTab, menuItemCount = 4, menuTabCount = 1, resHoverIdx = -1, resSelectedIdx = -1, saveSlotEditing = -1, reflHovIdx = -1, rebindRow = -1, softwareInvCurrent = -1;
 char decTxt[DECAL_INLINE_TEXT_MAX][DECAL_INLINE_TEXT_LEN];    static char saveSlotNames[8][48],saveNameEntry[48];
 bool doubleSidedTexture[MAXTEX],transparentTexture[MAXTEX],shadowBuffersCreated,resDropdownOpen,mouseMovementThisFrame,window_has_focus,ignore_next_mouse_delta,returnToPause,fovSliderActive,gammaSliderActive,masterVolumeSliderActive,musicVolumeSliderActive,messageVolumeSliderActive,sfxVolumeSliderActive,mouseSensSliderActive,enteringPlayerName,vidMenuKeyArmed,typingSav;
 static bool reflDropdownOpen,saveSlotUsed[8],uiClickLock,uiClickBlocked;
@@ -395,13 +395,13 @@ void PlaceWindowOnMonitor(int monIdx) {
     #endif
 }
 void ApplyStagedWindowedSizeOn(int monIdx) {
-    if (monIdx >= WinSys.monitorCount) { monIdx = 0; } if (resDropdownCount > 0) { if (resSelectedIdx >= resDropdownCount) { resSelectedIdx = vmax((i32)resDropdownCount - 1,0);} Sys_Settings.ScreenWidth = (u32)resModes[resSelectedIdx].w; Sys_Settings.ScreenHeight = (u32)resModes[resSelectedIdx].h; } Sys_Settings.Fullscreen = 0; window->decorated = 1; SetWindowDecorated(1);
+    if (monIdx >= WinSys.monitorCount) { monIdx = 0; } if (resDropdownCount > 0) { if (resSelectedIdx >= resDropdownCount) { resSelectedIdx = vmax((i32)resDropdownCount - 1,0);} if (resSelectedIdx >= 0) { Sys_Settings.ScreenWidth = (u32)resModes[resSelectedIdx].w; Sys_Settings.ScreenHeight = (u32)resModes[resSelectedIdx].h; } } Sys_Settings.Fullscreen = 0; window->decorated = 1; SetWindowDecorated(1);
     WSMon* m = WinSys.monitors[monIdx]; int wx,wy,ww,wh; GetMonitorWorkarea(m,&wx,&wy,&ww,&wh); int ddw,ddh; GetDecorationOverhead(&ddw,&ddh); int w = vmax(vmin((int)Sys_Settings.ScreenWidth,ww - ddw),320), h = vmax(vmin((int)Sys_Settings.ScreenHeight,wh - ddh),200); Sys_Settings.ScreenWidth = (u16)w; Sys_Settings.ScreenHeight = (u16)h; 
     SetWindowSize(w,h); PlaceWindowOnMonitor(monIdx); UpdateScreenSize(w,h); resDropdownOpen = false; resHoverIdx = -1; SaveConfig();
 }
 void ApplyStagedWindowedSize() { int i = GetCurrentMonitorIndex(); Sys_Settings.CurrentMonitor = (u8)i; ApplyStagedWindowedSizeOn(i); }
 void GatherResolutionModesFor(int monIdx) {
-    int keepW = -1, keepH = -1; if (resSelectedIdx < resDropdownCount) { keepW = resModes[resSelectedIdx].w; keepH = resModes[resSelectedIdx].h;}
+    int keepW = -1, keepH = -1; if (resSelectedIdx >= 0 && resSelectedIdx < resDropdownCount) { keepW = resModes[resSelectedIdx].w; keepH = resModes[resSelectedIdx].h;}
     resDropdownCount = 0; if(monIdx>=WinSys.monitorCount){monIdx=0;} WSMon* m = WinSys.monitors[monIdx]; int wx,wy,ww,wh; GetMonitorWorkarea(m,&wx,&wy,&ww,&wh); static const struct {int w,h;} cr[] = {{320,200},{640,400},{640,480},{800,600},{1024,768},{1280,720},{1280,800},{1366,768},{1440,900},{1600,900},{1920,1080},{2560,1440}}; int j; int fddw,fddh;
     GetDecorationOverhead(&fddw,&fddh);
     for (int i = 0; i < 12; ++i) { if (cr[i].w+fddw > ww || cr[i].h+fddh > wh) continue; for (j = 0; j < resDropdownCount; ++j) { if (resModes[j].w == cr[i].w && resModes[j].h == cr[i].h) break; } if (j == resDropdownCount) resModes[resDropdownCount++] = (ResMode){cr[i].w,cr[i].h}; }
@@ -651,7 +651,7 @@ u8 cuedLevToLoad = 255u; V3 cuedLevPos; bool ElevatorDefaultDestinationPos(u8,V3
 static void cmd_loadlevel(const char* arg) {
     if (World.menuActive) { CenterStatusPrint("%s", Sys_Text.stringTable[1015]); return; /*"Cannot load levels via cheat while on the main menu!"*/} int level = ParseLevelArg(arg); if (level == -2) { return; /*Already printed message*/ } if (level < 0) { CenterStatusPrint("cmd_loadlevel invalid level argument %d", level); return; } if (level == World.curLev) { CenterStatusPrint("cmd_loadlevel already at level %d", level); return; }
     CenterStatusPrint("Loading level %u",level); cuedLevToLoad=level;
-    if (level == LEVEL_CYBERSPACE) { cuedLevPos = cyberSpaceEntryLocations[World.curLev < 8 ? (u8)World.curLev : 0]; } else if (level > 9) { if (!ElevatorDefaultDestinationPos(level, &cuedLevPos)) { cuedLevPos = (V3){0.0f, 0.0f, 0.0f}; } else {  cuedLevPos.y += PLYR_CAM_OFS_Y; } } else { cuedLevPos = ressurectionLocations[level]; cuedLevPos.y -= (1.0f - PLYR_CAM_OFS_Y); } LoadLevel(level,cuedLevPos);
+    if (level == LEVEL_CYBERSPACE) { cuedLevPos = cyberSpaceEntryLocations[World.curLev < 8 ? (u8)World.curLev : 0]; } else if (level > 9) { if (!ElevatorDefaultDestinationPos(level, &cuedLevPos)) { cuedLevPos = (V3){0.0f, 0.0f, 0.0f}; } else {  cuedLevPos.y += PLYR_CAM_OFS_Y; } } else { cuedLevPos = ressurectionLocations[level]; cuedLevPos.y -= (1.0f - PLYR_CAM_OFS_Y); }
 }
 static void cmd_loadarsenal(const char* arg) { int level = ParseLevelArg(arg); if (level >= 0 && level < MAX_LEVELS) { EnableCheatArsenal(level); } }
 static void cmd_summon(int itemConstIndex) {

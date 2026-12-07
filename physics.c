@@ -123,7 +123,7 @@ static const u32 CollisionMaskTable[32] = {
     [17]=L_Default|L_Geometry|L_NPC|L_PlayerBullets|L_Player|L_PhysObjects|L_Door|L_InterDebris|L_Clip,/*L_Trigger*/ [18]=L_Default|L_TransparentFX|L_Geometry|L_NPC|L_PlayerBullets|L_Player|L_Corpse|L_PhysObjects|L_Trigger|L_Door|L_InterDebris|L_Player2|L_NPCBullet|L_Clip,/*L_Door*/ 
     [19]=L_Default|L_Geometry|L_NPC|L_PlayerBullets|L_PhysObjects|L_Trigger|L_Door|L_NPCBullet|L_Clip,/*L_InterDebris*/ [20]=L_Default|L_TransparentFX|L_Geometry|L_NPC|L_PlayerBullets|L_Player|L_PhysObjects|L_PlayerTriggerOnly|L_Trigger|L_Door|L_InterDebris|L_Player2|L_NPCBullet|L_Clip,/*L_Player2*/
     [23]=L_NPC,/*L_NPCTrigger*/ [24]=L_Default|L_TransparentFX|L_Geometry|L_PlayerBullets|L_Player|L_Corpse|L_PhysObjects|L_Door|L_InterDebris|L_Player2|L_Clip|L_CorpseSearchable,/*L_NPCBullet*/
-    [26]=L_Player|L_Player2|L_NPC,/*L_Clip*/ [25]=L_NPC,/*L_NPCClip*/ [29]=L_Default|L_PlayerBullets,/*L_CorpseSearchable*/ };
+    [26]=L_Player|L_Player2|L_NPC,/*L_Clip*/ [25]=L_NPC,/*L_NPCClip*/ [29]=L_Default|L_PlayerBullets|L_NPCBullet,/*L_CorpseSearchable*/ };
 static u32 GetCollisionMask(u32 layer) { if (layer == 0) { return 0; } return CollisionMaskTable[__builtin_ctz(layer)]; }
 ShapeCapsule Entity_GetCap(u16 i) {
     float scaleMax = vmax(World.scale[i].x,vmax(World.scale[i].y,World.scale[i].z)); float r = World.colliderSize[i].x * scaleMax; float hi = vmax(0.0f, (World.colliderSize[i].y * 0.5f * scaleMax) - r); V3 wc,axis;
