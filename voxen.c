@@ -23,7 +23,7 @@ bool PlayerInElevatorCell(),FindElevatorKeypadPos(u8,V3*),MdlIsWinMemberSet(u16,
 i32 s2i32(const char*),GeneralInvItem(i32);
 u16 GetItemFrobTexture(u16);
 const char* AccessCardCodeForType(AccCardType);
-V3 modelMin[MAX_MDLS],modelMax[MAX_MDLS],sunDirection={0.0f,1.0f,0.0f},debugWepOffset; FrustumPlane lightFrustumPlanes[MAX_SHADOWMAPS][6][6],playerFrustumPlanes[6],sunShadowFrustum[6]; DecalStyle decalStyles[DECAL_STYLE_MAX]; CamView camViews[64],levelCamViews[14][64];
+V3 modelMin[MAX_MDLS],modelMax[MAX_MDLS],sunDirection={0.0f,1.0f,0.0f}; FrustumPlane lightFrustumPlanes[MAX_SHADOWMAPS][6][6],playerFrustumPlanes[6],sunShadowFrustum[6]; DecalStyle decalStyles[DECAL_STYLE_MAX]; CamView camViews[64],levelCamViews[14][64];
 SettingsSystem Sys_Settings = { // Potato defaults so initial state is good on first run for potatoes (e.g. won't crash for out of VRAM, or won't take 5min to init).
     .InputCodeSettings = { 5,/*Fwd=F*/      0,/*Strf L=A*/   18,/*Backpedal=S*/ 3,/*Strf R=D*/ 83,/*Jump=SPACE*/        2,/*Crouch=C*/        23,/*Prone=X*/   16,/*Lean L=Q*/       4,/*Lean Right=E*/ 46,/*Sprint=LSHIFT*/ 38,/*Turn L=LARROW*/ 39,/*Turn Right=RARROW*/ 36,/*Look Up=UARROW*/ 37,/*Look Down=DARROW*/ 20,/*Recent Log=U*/ 26,/*Biomonitor=1*/ 27,/*Sensaround=2*/ 28,/*Lantern=3*/ 29,/*Shield=4*/     30,/*Infrared=5*/      31,/*Email=6*/
                           32,/*Booster=7*/ 33,/*Jumpjets=8*/ 53,/*Attack=LMB*/ 54,/*Use=RMB*/   82,/*Menu/Back=ESCAPE*/ 80,/*Toggle Mode=TAB*/ 17,/*Reload=R*/ 127,/*Wep+=MWHEEL+*/ 128,/* Wep-=MWHEEL-*/ 6,/* Grenade=G*/    19,/*Gren+= T*/     1,/*Gren-=*/            21,/*Ammo Type=V*/     9,/*Patch Use=J*/       8,/*Patch+=I*/    110,/*Patch-=,*/     12,/*Full Map=M*/   21,/*Swim Up= V*/ 2,/*Swim Down=C*/ 101,/*Screenshot=F12*/ 102,/*Console=GRAVE*/},
@@ -507,9 +507,6 @@ void InputProcessing() {
         if (GetKeyPressed(41)/*Console`~*/ && !rebindCaptureActive) ToggleConsole();
         if (GetKeyPressed(25)/*Menu*/) { if (!World.menuActive && !editFieldEditing) { World.paused = !World.paused; return; } else if (!rebindCaptureActive && ((curMenuPg != MPG_INTRO && curMenuPg != MPG_CREDS && curMenuPg != MPG_DEATH) || vidMenuKeyArmed)) { MenuGoBack(); return; } }
         if (World.paused || World.menuActive || Cheats.consoleActive || World.invP1.ressurectingFinished > World.pauseRelativeTime) return; // Pause/Menu barrier <<<<<<<
-        if (Sys_Input.keyStates[KEY_1].pressed) { debugWepOffset.x += 0.05f; } else if (Sys_Input.keyStates[KEY_2].pressed) { debugWepOffset.x -= 0.05f; } // Debug weapon offset adjustment hooks TEMP TODO DELETE ME ONCE PIPE AND RAPIER OFFSETS ARE FIXED!!
-        if (Sys_Input.keyStates[KEY_3].pressed) { debugWepOffset.y += 0.05f; } else if (Sys_Input.keyStates[KEY_4].pressed) { debugWepOffset.y -= 0.05f; }
-        if (Sys_Input.keyStates[KEY_5].pressed) { debugWepOffset.z += 0.05f; } else if (Sys_Input.keyStates[KEY_6].pressed) { debugWepOffset.z -= 0.05f; }
         if (GetKeyPressed(26)/*ToggleMode*/) ToggleInventoryMode();
         if (GetKeyPressed(17)/*   Lantern*/) HwToggle(2);/*hwBtns[2]=HW_LAN, sOn/sOff 78*/
         if (GetKeyPressed(19)/*  Infrared*/) HwToggle(4);/*hwBtns[4]=HW_INF, sOn/sOff 98/82*/
@@ -902,13 +899,13 @@ void UpdateScreenSize(i32 width, i32 height) {
 }
 //                        0 mk3 assault rifle              1 blaster             2 dartgun               3 flech                 4 ion       5 rapier         6 pipe               7 magnum            8 magpulse               9 pistol               10 plasma                 11 rail                              12 riot              13 skorp              14 sparq               15 stun
 Quaternion vWepRot[16]={{0,.67623f,.73802f,0},{-.67623f,0,0,.73802f},{.10363f,0,0,.99456f},{0,.66976f,.74389f,0},{0,.68903f,.72611f,0},{0,1,0,0},{0,1,0,0},{.63662f,0,0,-.77238f},{0,.63662f,.77238f,0},{-.67623f,0,0,.73802f},{0,-.70781f,-.70781f,0},{0,-.65003f,-.76116f,0},{-.44581f,-.44581f,-.55061f,.55061f},{0,.67623f,.73802f,0},{0,.67623f,.73802f,0},{0,.67623f,.73802f,0}};                        
-        V3 vWepOfs[16]={{      0,-.54f,.451f},        {0,-.5f,0.28f},  {-.015f,-.34f,.18f},       {0,-.43f,.27f},     {0,-0.57f,0.56f},{-0.113f,-1.17f,0.736f},{1.1771f,0.1425f,0.2528f},        {0,-.39f,.02f},       {0,-.54f,.44f},        {0,-.58f,.43f},     {-.02f,-.64f,.79f},         {0,-.46f,.43f},                       {0,-.5f,.08f},       {0,-.62f,.69f},       {0,-.55f,.58f},       {0,-.56f,.55f}};
+        V3 vWepOfs[16]={{      0,-.54f,.451f},        {0,-.5f,0.28f},  {-.015f,-.34f,.18f},       {0,-.43f,.27f},     {0,-0.57f,0.56f},{-0.113f,-1.17f,0.736f},{1.0171f,0.0625f,0.2528f},        {0,-.39f,.02f},       {0,-.54f,.44f},        {0,-.58f,.43f},     {-.02f,-.64f,.79f},         {0,-.46f,.43f},                       {0,-.5f,.08f},       {0,-.62f,.69f},       {0,-.55f,.58f},       {0,-.56f,.55f}};
 extern const u16 wepModelIndices[16];
 void UpdateWeaponViewModel() {
     u16 wvi = World.weaponVModelIndex;
     if (wvi > 0 && wvi < INSTANCE_CNT) {
         int wep16 = Get16WeaponIndexFromConstIndex(World.instances[wvi].index);
-        if (wep16 >= 0 && wep16 < 16 && World.instances[wvi].modelIndex < MAX_MDLS) { V3 weaponViewOffset = vWepOfs[wep16]; weaponViewOffset.y += wfx.reloadContainerPos.y; weaponViewOffset = V3Add(weaponViewOffset, debugWepOffset); World.position[wvi] = V3Add(World.position[PLAYER1], quat_rot_v3(World.rotation[PLAYER1], weaponViewOffset)); World.rotation[wvi] = quat_multiply(World.rotation[PLAYER1], vWepRot[wep16]); }
+        if (wep16 >= 0 && wep16 < 16 && World.instances[wvi].modelIndex < MAX_MDLS) { V3 weaponViewOffset = vWepOfs[wep16]; weaponViewOffset.y += wfx.reloadContainerPos.y; World.position[wvi] = V3Add(World.position[PLAYER1], quat_rot_v3(World.rotation[PLAYER1], weaponViewOffset)); World.rotation[wvi] = quat_multiply(World.rotation[PLAYER1], vWepRot[wep16]); }
     }
 }
 static bool clearRenderTargetsOnNextFrame = false;
@@ -1479,7 +1476,7 @@ static __attribute__((hot)) void Render(bool camView, u8 camViewIdx) {
     u16 wvi = World.weaponVModelIndex;
     if (wvi > 0 && wvi < INSTANCE_CNT) {
         int wep16 = Get16WeaponIndexFromConstIndex(World.instances[wvi].index);
-        if (wep16 >= 0 && wep16 < 16 && World.instances[wvi].modelIndex < MAX_MDLS) { // Offset in player-local space (right,down,forward), rotated into world by the player view; reload/swap dip added on Y.  Pivot = player position, weapon stays locked to view.
+        if (wep16 >= 0 && wep16 < 16 && World.instances[wvi].modelIndex < MAX_MDLS) { // Offset in player-local space (right,up,forward), rotated into world by the player view; reload/swap dip added on Y.  Pivot = player position, weapon stays locked to view.
             UpdateWeaponViewModel();
             u16 curN = U16_MAX, curT = U16_MAX, curG = U16_MAX, curS = U16_MAX, curM = U16_MAX; float curV = -1.0f;
             DrawEntity(&World.instances[wvi], wvi, World.instances[wvi].index, World.instances[wvi].texIndex, &curN, &curT, &curG, &curS, &curM, &curV, false);

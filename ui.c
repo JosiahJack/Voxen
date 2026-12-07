@@ -1200,8 +1200,7 @@ static void RenderUI() {
                 if (editingThis) { char buf[44]; sFormat(buf,44,"%s%s",editFieldBuffer,caretOn ? "|" : ""); RenderTextL(1116,y,T_RED,FONT_NORMAL,1.0f,"%s",buf); } else { float w = MeasureLineAdvance(v2,FONT_NORMAL); UIR(UI_ID_CMFD_EDIT_ROW_0 + i,1116,y,(i16)w,26); bool h = UIOver(UI_ID_CMFD_EDIT_ROW_0 + i); u32 c = h ? T_YELLOW : (isObj ? (i < EF_TEX ? T_WHITE : T_GREEN) : T_WHITE); RenderTextL(1116,y,c,FONT_NORMAL,1.0f,"%s",v2); }
             }
             if (editFieldEditing && Sys_Input.scrollDelta != 0.0) { EditFieldStep((float)Sys_Input.scrollDelta); Sys_Input.scrollDelta = 0.0; } 
-            if (isObj) { if (sel == World.weaponVModelIndex) { Entity* e = &World.instances[sel]; i32 wep16 = Get16WeaponIndexFromConstIndex(e->index); if (wep16 >= 0 && wep16 < 16) { V3 offs = vWepOfs[wep16]; offs.y += wfx.reloadContainerPos.y; RenderTextL(982,636,T_GREEN,FONT_NORMAL,1.0f,"vm offset"); RenderTextL(1116,636,T_YELLOW,FONT_NORMAL,1.0f,"%.5f %.5f %.5f",(double)offs.x,(double)offs.y,(double)offs.z); } } }
-            else {
+            if (!isObj) {
                 Light* L = &World.lights[sel]; RenderTextL(982,596,T_GREEN,FONT_NORMAL,1.0f,"type"); UIRImg(UI_ID_CMFD_EDIT_LIGHT_TYPE,1116,596,120,28,1087); bool hov = UIOver(UI_ID_CMFD_EDIT_LIGHT_TYPE); RenderTextC(1116 + 60,602,hov ? T_YELLOW : T_GREEN,FONT_NORMAL,0.8f,"%s",(L->lflags & LSPOT) ? "spot" : "point"); static const char* lfDirLbl[6] = {"N","E","S","W","Up","Dn"};
                 for (i32 d = 0; d < 6; ++d) { i16 bx = (i16)(982 + d * 36); u32 bid = UI_ID_CMFD_EDIT_LIGHT_DIR_N + d; UIRImg(bid,bx,644,28,28,1087); hov = UIOver(bid); RenderTextC(bx + 14,650,hov ? T_YELLOW : (LightDirIs((u8)d) ? T_YELLOW : T_GREEN),FONT_NORMAL,0.8f,"%s",lfDirLbl[d]); }
             }
