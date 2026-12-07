@@ -312,7 +312,7 @@ static bool mp3_resampler_period(mp3 *dec, mp3_resampler_t *r, i32 frames, float
     mp3_resampler_trim(r,r->phase>>32); return produced;
 }
 typedef struct mp3_channel_s { mp3 dec; mp3_resampler_t resampler; bool open; u32 src_rate; u64 frames_decoded; u64 total_frames; float fade_vol,fade_target,fade_step; } mp3_channel_t; typedef struct log_channel_s { mp3 dec; mp3_resampler_t resampler; u32 src_rate; } log_channel_t;
-typedef struct { float *samples; u32 frame_count; float frame_pos; float volume; float pitch; bool looping,positional; bool playing; V3 pos; size_t allocSize; i32 cacheSlot; } wav_channel_t;
+typedef struct { float *samples; u32 frame_count; float frame_pos; float volume; float pitch; bool looping,positional; bool playing; V3 pos; size_t allocSize; i32 cacheSlot; float pan,lpL,lpR; } wav_channel_t;
 static wav_channel_t wav_ch[MAX_CHANNELS],*ext_ch[MAX_CHANNELS]; static u32 wav_count,ext_count; static u32 mp3_slot; static log_channel_t* log_ch; static const char* videoPageClip = NULL;
 static mp3_channel_t* mp3_ch[2]; static bool mp3_paused; static float mp3_remaining[2]; static mp3_channel_t* mp3_fade_out_target[2]; static i32 mp3_fade_out_ms[2];
 static void resample_stereo_inplace(float* buf,size_t nativeBytes,u32* frames,u32 src_rate,size_t* sz) {
@@ -378,8 +378,37 @@ void synth_set_room(float sz, float wet) {
 }
 void synth_set_reverb_preset(u16 preset) { if (preset < 28) { synth_set_room(ReverbPresetParams[preset].sz,ReverbPresetParams[preset].wet); } else { synth_set_room(0.5f,0.5f); } }
 static float reverb_tick(float in){float s=0.0f; for(u32 i=0;i<4;++i){float delayed=rev_buf[i][rev_idx[i]]; rev_lp[i]+=0.5f*(delayed-rev_lp[i]); rev_buf[i][rev_idx[i]]=in+rev_lp[i]*rev_fb[i]; rev_idx[i]=(rev_idx[i]+1>=rev_len[i]) ? 0 : rev_idx[i]+1; s+=delayed;} s*=0.25f; for(u32 i=0;i<2;++i){float delayed=ap_buf[i][ap_idx[i]]; float w=s+delayed*0.5f; ap_buf[i][ap_idx[i]]=w; ap_idx[i]=(ap_idx[i]+1>=AP_LEN[i]) ? 0 : ap_idx[i]+1; s=delayed-0.5f*w;} return s;}
-static void synth_mix(SynthVoice* v, float* mix, i32 frames) { float vol=AppliedFXVol(v->vol); if(v->positional){float d=V3_Dist(v->pos,World.position[PLAYER1]); vol*=(d >= 64.0f) ? 0.0f : (d <= 1.0f) ? 1.0f : 1.0f-(d-1.0f)/63.0f;} for(i32 f=0;f<frames;f++){if(v->frame >= v->frames){v->active=false; return;} float s=v->fn(v)*vol; mix[f*2+0]+=s; mix[f*2+1]+=s; v->frame++;} }
-void synth_reverb_apply(float* mix, i32 frames){ rev_wet += (rev_wetTarget - rev_wet) * 0.1f; if (rev_wet < 0.001f) return; for (i32 f = 0; f < frames; f++) { float mono = (mix[f*2+0] + mix[f*2+1]) * 0.5f; float wet  = reverb_tick(mono); mix[f*2+0] = mix[f*2+0] * rev_dry + wet * rev_wet; mix[f*2+1] = mix[f*2+1] * rev_dry + wet * rev_wet; } }
+static V3 audHead, audRight;
+static void AudioRefreshBasis() { audHead = World.position[PLAYER1]; audRight = World.instances[PLAYER1].right; if (V3_dot(audRight, audRight) < 0.001f) audRight = quat_rot_v3(World.rotation[PLAYER1], (V3){1.0f, 0.0f, 0.0f}); }
+static void AudioPanGains(float pan, float* gL, float* gR) { *gL = 1.0f - (pan > 0.0f ? pan : 0.0f); *gR = 1.0f - (pan < 0.0f ? -pan : 0.0f); }
+static float AudioAzimuthPan(V3 head, V3 right, V3 pos) { V3 to = V3_AsubB(pos, head); float dist = V3_Mag(to); if (dist < 0.001f) return 0.0f; return vclamp(V3_dot(to, right) / dist, -1.0f, 1.0f); }
+static u32 AudioEdgeCrossed(i32 x, i32 z, i32 nx, i32 nz) {
+    u32 cs = gridCellStates[(z * WORLDX) + x];
+    if (nz == z) { u32 cf = (nx > x) ? CELL_CLOSEDEAST : CELL_CLOSEDWEST, nf = (nx > x) ? CELL_CLOSEDWEST : CELL_CLOSEDEAST; return ((cs & cf) || (gridCellStates[(nz * WORLDX) + nx] & nf)) ? 1u : 0u; }
+    if (nx == x) { u32 cf = (nz > z) ? CELL_CLOSEDNORTH : CELL_CLOSEDSOUTH, nf = (nz > z) ? CELL_CLOSEDSOUTH : CELL_CLOSEDNORTH; return ((cs & cf) || (gridCellStates[(nz * WORLDX) + nx] & nf)) ? 1u : 0u; }
+    i32 dx = (nx > x) ? 1 : -1, dz = (nz > z) ? 1 : -1;
+    u32 cf_ew = (dx > 0) ? CELL_CLOSEDEAST : CELL_CLOSEDWEST, cf_ns = (dz > 0) ? CELL_CLOSEDNORTH : CELL_CLOSEDSOUTH;
+    bool c_ew = (cs & cf_ew) != 0, c_ns = (cs & cf_ns) != 0, n_ew = false, n_ns = false;
+    u32 nsN = gridCellStates[(z + dz) * WORLDX + x]; n_ew = (nsN & cf_ew) != 0 && (nsN & CELL_OPEN);
+    u32 ewN = gridCellStates[z * WORLDX + x + dx]; n_ns = (ewN & cf_ns) != 0 && (ewN & CELL_OPEN);
+    return ((c_ns || n_ew) && (c_ew || n_ns)) ? 1u : 0u;
+}
+static u32 AudioWallCrossings(u16 px, u16 pz, u16 sx, u16 sz) {
+    i32 x0 = px, z0 = pz, x1 = sx, z1 = sz;
+    i32 dx = x1 - x0, dz = z1 - z0;
+    i32 ax = vabs(dx), az = vabs(dz);
+    i32 sx2 = (dx > 0) ? 1 : -1, sz2 = (dz > 0) ? 1 : -1;
+    u32 crossings = 0;
+    i32 x = x0, z = z0;
+    if (ax >= az) { i32 err = 2 * az - ax; for (i32 i = 0; i < ax; ++i) { i32 nx = x + sx2, nz = z; if (err >= 0) { nz = z + sz2; err -= 2 * ax; } err += 2 * az; crossings += AudioEdgeCrossed(x, z, nx, nz); x = nx; z = nz; } }
+    else { i32 err = 2 * ax - az; for (i32 i = 0; i < az; ++i) { i32 nx = x, nz = z + sz2; if (err >= 0) { nx = x + sx2; err -= 2 * az; } err += 2 * ax; crossings += AudioEdgeCrossed(x, z, nx, nz); x = nx; z = nz; } }
+    return crossings;
+}
+static float AudioOcclusion(u16 px, u16 pz, u16 sx, u16 sz) { float occ = 1.0f; u32 walls = AudioWallCrossings(px, pz, sx, sz); for (u32 i = 0; i < walls; ++i) occ *= 0.5f; if (occ < 0.0625f) occ = 0.0625f; return occ; }
+static float early_buf[16384]; static u32 early_idx, early_d1, early_d2, early_d3; static float early_level, early_wet; static V3 early_wallDir;
+void synth_set_early(u16 delaySamp, V3 wallDir, float level) { early_d1 = delaySamp; early_d2 = early_d1 * 2u; if (early_d2 > 8192u) early_d2 = 8192u; early_d3 = 716; early_wallDir = wallDir; early_level = level; }
+static void synth_mix(SynthVoice* v, float* mix, i32 frames) { float vol=AppliedFXVol(v->vol); float volL=vol, volR=vol; if(v->positional){float d=V3_Dist(v->pos,audHead); vol*=(d >= 64.0f) ? 0.0f : (d <= 1.0f) ? 1.0f : 1.0f-(d-1.0f)/63.0f; float gL,gR; AudioPanGains(AudioAzimuthPan(audHead,audRight,v->pos),&gL,&gR); u16 pc=PosGetCellCoords(audHead.x,audHead.z), sc=PosGetCellCoords(v->pos.x,v->pos.z); float occ=AudioOcclusion((u16)(pc % WORLDX),(u16)(pc / WORLDX),(u16)(sc % WORLDX),(u16)(sc / WORLDX)); volL=vol*occ*gL; volR=vol*occ*gR;} for(i32 f=0;f<frames;f++){if(v->frame >= v->frames){v->active=false; return;} float s=v->fn(v); mix[f*2+0]+=s*volL; mix[f*2+1]+=s*volR; v->frame++;} }
+void synth_reverb_apply(float* mix, i32 frames){ rev_wet += (rev_wetTarget - rev_wet) * 0.1f; early_wet += (early_level - early_wet) * 0.1f; if (rev_wet < 0.001f && early_wet < 0.001f) return; float wallPan = vclamp(V3_dot(early_wallDir, audRight), -1.0f, 1.0f); float eL1, eR1, eL2, eR2; AudioPanGains(wallPan, &eL1, &eR1); AudioPanGains(-wallPan, &eL2, &eR2); for (i32 f = 0; f < frames; f++) { float mono = (mix[f*2+0] + mix[f*2+1]) * 0.5f; float wet = 0.0f; if (rev_wet >= 0.001f) wet = reverb_tick(mono); mix[f*2+0] = mix[f*2+0] * rev_dry + wet * rev_wet; mix[f*2+1] = mix[f*2+1] * rev_dry + wet * rev_wet; early_buf[early_idx] = mono; if (early_wet > 0.001f) { float t1 = early_buf[(early_idx - early_d1) & 16383]; float t2 = early_buf[(early_idx - early_d2) & 16383]; float t3 = early_buf[(early_idx - early_d3) & 16383]; mix[f*2+0] += (t1 * 0.50f * eL1 + t2 * 0.25f * eL2 + t3 * 0.35f) * early_wet; mix[f*2+1] += (t1 * 0.50f * eR1 + t2 * 0.25f * eR2 + t3 * 0.35f) * early_wet; } early_idx = (early_idx + 1) & 16383; } }
 // static SynthVoice* SynAlloc() { for (u32 i = 0; i < MAX_SYNTH_VOICES; i++){ if (!syn_ch[i].active){return &syn_ch[i];} } return NULL; }   //TODO Actually make use of the synthesized audio engine to replace physics tinks, taps, clacks, hits, thuds, bumps.
 // static float LP(float *s, float in, float rc){ *s += rc*(in-*s); return *s; }                              static float HP(float *s, float in, float rc){ return in - LP(s,in,rc); }          static float BP(float *s1,float *s2,float in,float rc){ float a=LP(s1,in,rc); return a-LP(s2,a,rc); }
 // static float Phasor(float *ph, float freq){ *ph += freq/AUDIO_RATE; if(*ph>=1.0f) *ph-=1.0f; return *ph; } static float Osc(float *ph, float freq){ return vsinf(6.28318f*Phasor(ph,freq)); } static float FMOsc(float *c,float *m,float fc,float fm,float idx) { return vsinf(6.28318f*(Phasor(c,fc)+Osc(m,fm)*idx)); }
@@ -428,16 +457,29 @@ void synth_reverb_apply(float* mix, i32 frames){ rev_wet += (rev_wetTarget - rev
 //void play_synth_at(SoundID id, float vol, float pitch, V3 pos){if ((u32)id >= SND_COUNT){return;} const SynthPreset* pr = &SynthPresets[id]; SynthVoice* v = SynAlloc(); if(!v){return;} *v = (SynthVoice){.fn=pr->fn,.frames=(u32)(AUDIO_RATE*pr->dur),.vol=pr->vol*vol,.pitch=pitch,.positional=true,.pos=pos,.active=true}; v->p[0]=pr->p[0]; v->p[1]=pr->p[1]; v->p[2]=pr->p[2]; v->p[3]=pr->p[3]; }
 // Audio Mixing
 static void wave_mix(wav_channel_t* w, float* mix, i32 frames) {
-    float vol=AppliedFXVol(w->volume); if(w->positional){if(!PositionVisibleFromPlayerCell(w->pos.x,w->pos.z)){vol=0.0f;/*Skip audio if source cell not in player PVS*/}else{vol*=vclamp(1.0f-V3_Dist(w->pos,World.position[PLAYER1])/20.0f,0.0f,1.0f);}}
+    float base=AppliedFXVol(w->volume); float volL=base, volR=base; float lpK=1.0f; bool muffle=false;
+    if(w->positional){
+        if(!PositionVisibleFromPlayerCell(w->pos.x,w->pos.z)){volL=0.0f; volR=0.0f;}
+        else{
+            float d=V3_Dist(w->pos,audHead); float att=vclamp(1.0f-d/20.0f,0.0f,1.0f);
+            float gL,gR; AudioPanGains(AudioAzimuthPan(audHead,audRight,w->pos),&gL,&gR);
+            u16 pc=PosGetCellCoords(audHead.x,audHead.z), sc=PosGetCellCoords(w->pos.x,w->pos.z);
+            float occ=AudioOcclusion((u16)(pc % WORLDX),(u16)(pc / WORLDX),(u16)(sc % WORLDX),(u16)(sc / WORLDX));
+            if(occ < 1.0f){muffle=true; lpK=0.10f+0.30f*occ;}
+            volL=base*att*occ*gL; volR=base*att*occ*gR;
+        }
+    } else if(w->pan != 0.0f){float gL,gR; AudioPanGains(w->pan,&gL,&gR); volL=base*gL; volR=base*gR;}
     float step=(w->pitch==0.0f)?1.0f:__builtin_exp2f(w->pitch/12.0f);/*semitone offset -> resample rate; 0 = no shift*/
     for(i32 f=0;f<frames;++f){
         u32 i0 = (u32)w->frame_pos; if (i0 >= w->frame_count) { if (w->looping) { w->frame_pos = 0.0f; i0=0; } else { w->playing = false; WavReleaseSamples(w); break; } } u32 i1 = (i0 + 1 < w->frame_count) ? i0 + 1 : i0; float t = w->frame_pos - (float)i0;
         float l = w->samples[i0*2 + 0] + t*(w->samples[i1*2 + 0]-w->samples[i0*2 + 0]), r = w->samples[i0*2 + 1] + t*(w->samples[i1*2 + 1] - w->samples[i0*2 + 1]);
-        mix[f*2 + 0] += l * vol; mix[f*2 + 1] += r * vol; w->frame_pos += step;
+        if(muffle){w->lpL += lpK*(l-w->lpL); w->lpR += lpK*(r-w->lpR); l=w->lpL; r=w->lpR;} else {w->lpL=l; w->lpR=r;}
+        mix[f*2 + 0] += l * volL; mix[f*2 + 1] += r * volR; w->frame_pos += step;
     }
 }
 static void audio_mix_period(i16 *out, i32 frames) {
     if (frames <= 0) { return; }/*backends may write a partial period so no device buffer space is wasted*/
+    AudioRefreshBasis();
     static u32 pruneTick = 0;
     if (((++pruneTick) & 0x3FFu) == 0) { audioCachePrune(); }
     float mix[AUDIO_FRAMES*AUDIO_CHANNELS]; mset(mix,0,sizeof(float)*(size_t)frames*AUDIO_CHANNELS); for(u32 c=0;c<wav_count;c++){if(wav_ch[c].playing && wav_ch[c].samples){wave_mix(&wav_ch[c],mix,frames);}} u32 en=ext_count; for(u32 c=0;c<en;c++){if(ext_ch[c]->playing && ext_ch[c]->samples){wave_mix(ext_ch[c],mix,frames);}}
@@ -469,7 +511,7 @@ void play_mp3(const char *path, i32 fade_ms) {
     m->frames_decoded=0; m->open=true; float step=(fade_ms > 0) ? (1.0f - 0.0f) / (AUDIO_RATE * fade_ms / 1000.0f) : 0.0f; m->fade_vol=step == 0.0f ? 1.0f : 0.0f; m->fade_target=1.0f; m->fade_step = step; mp3_remaining[s] = (!m->total_frames) ? 1.0f : (float)m->total_frames / (float)(m->src_rate ? m->src_rate : AUDIO_RATE); mp3_ch[s]=m;
 }
 INLINE bool sEndsWith(const char *str, const char *suffix) { size_t n=slen(str), m=slen(suffix); if(n < m){return false;} for (size_t i=0;i<m;i++){ char a=str[n - m + i], b=suffix[i]; if(a >= 'A' && a <= 'Z'){a+=32;} if(b >= 'A' && b <= 'Z'){b+=32;} if(a != b){return false;} } return true; }
-i32 SndInit(const char *path, wav_channel_t *w) { u32 frames; size_t sz=0; bool isMp3=sEndsWith(path,".mp3"); float* buf=NULL; i32 cslot=audioCacheAcquire(path,isMp3,&buf,&frames,&sz); if(!buf){return -1;} w->samples=buf; w->allocSize=sz; w->frame_count=frames; w->frame_pos=0; w->volume=1.0f; w->pitch=0.0f; w->looping=w->positional=false; w->playing=false; w->cacheSlot=cslot; return 0; }
+i32 SndInit(const char *path, wav_channel_t *w) { u32 frames; size_t sz=0; bool isMp3=sEndsWith(path,".mp3"); float* buf=NULL; i32 cslot=audioCacheAcquire(path,isMp3,&buf,&frames,&sz); if(!buf){return -1;} w->samples=buf; w->allocSize=sz; w->frame_count=frames; w->frame_pos=0; w->volume=1.0f; w->pitch=0.0f; w->looping=w->positional=false; w->playing=false; w->cacheSlot=cslot; w->pan=0.0f; w->lpL=0.0f; w->lpR=0.0f; return 0; }
 void PlaySparkSound(V3 pos) { /*prop_sparkingwire: random spark at end of animation loop*/
     static const char* sparkSnds[3] = {"./Audio/ambient/sparks1.mp3","./Audio/ambient/sparks3.mp3","./Audio/ambient/sparks3.mp3"}; const char* sp = sparkSnds[random_range_u32(0,2)]; i32 slot = GetFreeWavSlot(); if(slot==-1) return; wav_channel_t w; if(SndInit(sp,&w)!=0) return; w.volume=AppliedFXVol(0.7f); w.positional = true; w.pos = pos; w.playing = true; wav_ch[slot] = w;
 }
@@ -527,25 +569,28 @@ typedef struct { wav_channel_t sound; u32 loaded; } AmbientSlot; typedef struct 
 static const AmbientDef ambientSounds[] = {{0.05f,"airhiss"},{0.20f,"clicker"},{0.4f,"compressor"},{0.2f,"dishwasher"},{0.5f,"drip_amb"},{0.3f,"fan1"},{0.3f,"generator_gas"},{0.3f,"gurgle"},{0.6f,"icemaker"},{0.2f,"intake"},{0.4f,"lathe"},{0.1f,"lev3loop1"},{0.1f,"lev3loop2"},{0.1f,"lev3loop3"},{0.1f,"lev3loop4"},{1.0f,"liquid_bubble"},{0.4f,"lava2"},{0.4f,"rain"},{0.4f,"machgear_loop"},{0.8f,"machine_ambience"},{0.6f,"machine_go"},{1.0f,"machine_humamb7"},{0.4f,"machine_humlonoise"},
                                            {0.4f,"machine_loop1"},{0.4f,"machine_loop2"},{0.4f,"machinea1"},{0.8f,"machinevat_loop"},{0.02f,"steam_loop" },{0.65f,"pipewater_loop"},{0.3f,"powerloom"},{0.2f,"pump"},{0.05f,"pump2"},{0.55f,"rain"},{0.1f,"steam_loop"},{0.5f,"washing_machine"}};
 void MixAmbs() {
+    AudioRefreshBasis();
     u32 loadsLeft = 1;
     u32 defCount = sizeof(ambientSounds)/sizeof(ambientSounds[0]);
     float nearDist[sizeof(ambientSounds)/sizeof(ambientSounds[0])];
-    for (u32 d = 0; d < defCount; ++d) nearDist[d] = 7.68f;
+    u16 nearIdx[sizeof(ambientSounds)/sizeof(ambientSounds[0])];
+    for (u32 d = 0; d < defCount; ++d) { nearDist[d] = 7.68f; nearIdx[d] = 0xFFFF; }
     for (u16 i=0;i<ambs;++i) {
         u16 a=ambReg[i]; u32 j=(u32)World.instances[a].index-621u; if (j>=defCount) continue;
         float d = V3_Dist(World.position[PLAYER1],World.position[ambReg[i]]);
-        if (d < 7.68f && PositionVisibleFromPlayerCell(World.position[ambReg[i]].x,World.position[ambReg[i]].z) && d < nearDist[j]) nearDist[j] = d;
+        if (d < 7.68f && PositionVisibleFromPlayerCell(World.position[ambReg[i]].x,World.position[ambReg[i]].z) && d < nearDist[j]) { nearDist[j] = d; nearIdx[j] = a; }
     }
     for (u32 d = 0; d < defCount; ++d) {
         AmbientSlot* slot = &ambientSlots[d]; const AmbientDef* def = &ambientSounds[d];
-        if (nearDist[d] >= 7.68f) { if (slot->sound.playing) slot->sound.playing = false; continue; }
+        if (nearDist[d] >= 7.68f) { if (slot->sound.playing) slot->sound.playing = false; slot->sound.pan = 0.0f; continue; }
         if (!slot->loaded) { if (!loadsLeft) { continue; } loadsLeft--; SndUninit(&slot->sound); char p[512]; sFormat(p,sizeof(p),"./Audio/ambient/%s.mp3",def->filename); if(SndInit(p,&slot->sound) != 0) { continue; } if (((float)slot->sound.frame_count / (float)AUDIO_RATE) <= 0.0f) { SndUninit(&slot->sound); continue; } slot->sound.looping = true; slot->loaded = 1; }
         if (!slot->sound.playing) { SndStart(&slot->sound); }
         slot->sound.volume = (def->vol * (nearDist[d] <= 1.0f ? 1.0f : (7.68f - nearDist[d]) / 6.68f));
+        slot->sound.pan = AudioAzimuthPan(audHead, audRight, World.position[nearIdx[d]]);
     }
 }
 void ResetLevelAudio(){ambs=0; mset(ambReg,0,MAXAMB*sizeof(u16)); for(u32 s=0;s<MAXAMB;++s){if(ambientSlots[s].loaded){ambientSlots[s].sound.playing=false;}} for(u16 i=INSTS_1ST_IDX;i<World.instCount;++i){if(IdxIsAmbient(World.instances[i].index)){ambReg[ambs]=i; ambs++; if(ambs>=MAXAMB){DualLogError("Ambients %u > %u!\n",ambs,MAXAMB); break;}}}}
-void SndClearAll() { for (u32 i=0;i<wav_count;++i) { if (wav_ch[i].playing) SndUninit(&wav_ch[i]); } for (u32 s=0;s<MAXAMB;++s) { ambientSlots[s].sound.playing=false; } ext_count=0; if (log_ch) { mp3_uninit(&log_ch->dec); log_ch=NULL; } mset(rev_buf,0,sizeof(rev_buf)); mset(ap_buf,0,sizeof(ap_buf)); mset(rev_lp,0,sizeof(rev_lp)); }
+void SndClearAll() { for (u32 i=0;i<wav_count;++i) { if (wav_ch[i].playing) SndUninit(&wav_ch[i]); } for (u32 s=0;s<MAXAMB;++s) { ambientSlots[s].sound.playing=false; } ext_count=0; if (log_ch) { mp3_uninit(&log_ch->dec); log_ch=NULL; } mset(rev_buf,0,sizeof(rev_buf)); mset(ap_buf,0,sizeof(ap_buf)); mset(rev_lp,0,sizeof(rev_lp)); mset(early_buf,0,sizeof(early_buf)); early_wet=0.0f; early_idx=0; }
 // Music System
 static const char *loopMusic[MAX_LEVELS] = {"track0","track1","track2","track3","track2","track0","track6","track0","track8","","track10","track10","track10","track13"},*cyberMusic[13] = {"THM10-02_cyberstart","THM10-01_cyber1","THM10-03_cyber2","THM10-04_cyber3","THM10-05_cyber4","THM10-06_cyber5","THM10-07_cyber6","THM10-08_cyber7","THM10-09_cyber8"}, *dieMusic = "THM0-17_death", *elevMusic = "THM7-01_elevator1",
                   *reactorMusic[13] = {"THM4-01_reactorcombat1","THM4-02_reactorcombat2","THM4-03_reactorcombat3","THM4-04_reactorcombat4","THM4-05_reactorwalkingatocombat","THM4-06_reactorwalkingbtocombat","THM4-09_reactorwalkinga1","THM4-10_reactorwalkinga2","THM4-11_reactorwalkingb1","THM4-12_reactorwalkingb2","THM4-13_reactorwalkingb3","THM4-14_reactorwalkingc1","THM4-15_reactorwalkingc2"},

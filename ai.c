@@ -386,6 +386,7 @@ static void AIAttack(Entity* self, i32 slot) {
     if (Cheats.showNPC) { (slot == 3 && self->enemy) ? (self->index == 427 ? DrawLine(ai_sight_pos(self),World.position[self->enemy],(Color){1.0f, 0.15f, 0.18f, 0.85f}) : self->index == 433 ? DrawLine(ai_sight_pos(self),World.position[self->enemy],(Color){0.96f,1.0f,0.0f,0.88f}) : (void)0) : (void)0; } if (self->attackFinished < World.pauseRelativeTime) AITransitionAttackToRun(self,slot);
 }
 static void AIFlierMoveToHoverHeight(Entity* self) {
+    if (self->currentState == AIState_Dying && (self->index - 419) == 20 && self->animationNum < MAXANIM && self->clip == A_DYING && self->frame - mdlAnimClips[self->animationNum][A_DYING].frameStart >= 11) return;
     u16 sidx = (u16)(self - World.instances); const NPCTable* npc = &npcTable[self->index - 419]; if (npc->runSpeed <= 0.0f) return; u16 eidx = self->enemy;
     if (eidx) { self->idealPos = World.position[sidx]; self->idealPos.y = World.position[eidx].y + AI_TARGET_OFFSET_Y; }
     else { V3 sp = ai_sight_pos(self); RaycastHit dn=Raycast(sp,(V3){0,-1,0},npc->sightRange,LMASK_NPC_SIGHT); if (dn.hit) { float dUp=0.0f; if (npc->flightHtIsPerc) { RaycastHit up=Raycast(sp,(V3){0,1,0},npc->sightRange,LMASK_NPC_SIGHT); if (up.hit) dUp=up.distance; } float yH=npc->flightHt * (npc->flightHtIsPerc ? dn.distance + dUp : 1.0f); self->idealPos = dn.point; self->idealPos.y += yH; } else self->idealPos=World.position[sidx]; }

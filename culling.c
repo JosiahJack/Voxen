@@ -108,7 +108,21 @@ void DetermineVisibleCells(i32 startX, i32 startZ, u32* cs) {
     }
 }
 static void PortalApplyEdgeState(Portal* prt, bool open) { u16 cellIdxA = (prt->cellA.z * WORLDX) + prt->cellA.x, cellIdxB = (prt->cellB.z * WORLDX) + prt->cellB.x; u32 aEdge = prt->portalNS ? CELL_CLOSEDSOUTH : CELL_CLOSEDWEST, bEdge = prt->portalNS ? CELL_CLOSEDNORTH : CELL_CLOSEDEAST; if (open) { gridCellStates[cellIdxA] &= ~aEdge; gridCellStates[cellIdxB] &= ~bEdge; } else { gridCellStates[cellIdxA] |= aEdge; gridCellStates[cellIdxB] |= bEdge; } }
-static u16 reverbQueue[ARRSIZE]; static u8 reverbSeen[ARRSIZE]; static const u16 reverbBandLo[6] = {0,5,17,49,129,257}; static u8 reverbBand = 0xFF; static u8 reverbLev = 0xFF; static u16 reverbLastPreset = 0xFFFF;
+static u16 reverbQueue[ARRSIZE]; static u8 reverbSeen[ARRSIZE];
+static const float reverbKnotF[6] = {2.5f, 10.5f, 32.5f, 88.5f, 192.5f, 285.0f};
+static const float reverbKnotSzRoom[6] = {0.10f, 0.40f, 0.50f, 0.45f, 0.90f, 1.00f};
+static const float reverbKnotWetRoom[6] = {0.30f, 0.50f, 0.60f, 0.50f, 0.80f, 0.90f};
+static const float reverbKnotSzCorr[6] = {0.10f, 0.40f, 0.50f, 0.70f, 0.90f, 1.00f};
+static const float reverbKnotWetCorr[6] = {0.30f, 0.50f, 0.60f, 0.65f, 0.80f, 0.90f};
+static void ReverbCurve(float f, bool corr, float* sz, float* wet) {
+    const float* kSz = corr ? reverbKnotSzCorr : reverbKnotSzRoom;
+    const float* kWet = corr ? reverbKnotWetCorr : reverbKnotWetRoom;
+    if (f <= reverbKnotF[0]) { *sz = kSz[0]; *wet = kWet[0]; return; }
+    for (u32 i = 0; i < 5; ++i) {
+        if (f <= reverbKnotF[i+1]) { float t = (f - reverbKnotF[i]) / (reverbKnotF[i+1] - reverbKnotF[i]); *sz = kSz[i] + t * (kSz[i+1] - kSz[i]); *wet = kWet[i] + t * (kWet[i+1] - kWet[i]); return; }
+    }
+    *sz = kSz[5]; *wet = kWet[5];
+}
 static u16 ReverbNearestOpen(u16 px, u16 pz) {
     for (u16 r = 1; r <= 8; ++r) {
         for (i32 z = (i32)pz - (i32)r; z <= (i32)pz + (i32)r; ++z) {
@@ -122,9 +136,10 @@ static u16 ReverbNearestOpen(u16 px, u16 pz) {
     }
     return 0xFFFF;
 }
-static void ReverbFlood(u16 startCell, u32* outF, u32* outE) {
+static void ReverbFlood(u16 startCell, u32* outF, u32* outE, u32* outFirstDist, V3* outFirstDir, u32* outSky) {
     mset(reverbSeen, 0, sizeof(reverbSeen));
-    u32 qh = 0, qt = 0, f = 0, e = 0, dist = 0;
+    u32 qh = 0, qt = 0, f = 0, e = 0, dist = 0, sky = 0;
+    bool firstFound = false;
     reverbQueue[qt++] = startCell; reverbSeen[startCell] = 1;
     while (qh < qt && dist <= 12) {
         u32 levelN = qt - qh;
@@ -133,36 +148,36 @@ static void ReverbFlood(u16 startCell, u32* outF, u32* outE) {
             u16 cx = (u16)(cell % WORLDX), cz = (u16)(cell / WORLDX);
             u32 cs = gridCellStates[cell];
             f++;
-            if (cz + 1 < WORLDZ) { u16 nc = (u16)(cell + WORLDX); if (!reverbSeen[nc]) { u32 ns = gridCellStates[nc]; if ((cs & CELL_CLOSEDNORTH) || (ns & CELL_CLOSEDSOUTH)) e++; else if ((ns & CELL_OPEN) && dist < 12) { reverbQueue[qt++] = nc; reverbSeen[nc] = 1; } } }
-            if (cz > 0) { u16 nc = (u16)(cell - WORLDX); if (!reverbSeen[nc]) { u32 ns = gridCellStates[nc]; if ((cs & CELL_CLOSEDSOUTH) || (ns & CELL_CLOSEDNORTH)) e++; else if ((ns & CELL_OPEN) && dist < 12) { reverbQueue[qt++] = nc; reverbSeen[nc] = 1; } } }
-            if (cx + 1 < WORLDX) { u16 nc = (u16)(cell + 1); if (!reverbSeen[nc]) { u32 ns = gridCellStates[nc]; if ((cs & CELL_CLOSEDEAST) || (ns & CELL_CLOSEDWEST)) e++; else if ((ns & CELL_OPEN) && dist < 12) { reverbQueue[qt++] = nc; reverbSeen[nc] = 1; } } }
-            if (cx > 0) { u16 nc = (u16)(cell - 1); if (!reverbSeen[nc]) { u32 ns = gridCellStates[nc]; if ((cs & CELL_CLOSEDWEST) || (ns & CELL_CLOSEDEAST)) e++; else if ((ns & CELL_OPEN) && dist < 12) { reverbQueue[qt++] = nc; reverbSeen[nc] = 1; } } }
+            if (cs & CELL_SEES_SKYBOX) sky++;
+            if (cz + 1 < WORLDZ) { u16 nc = (u16)(cell + WORLDX); if (!reverbSeen[nc]) { u32 ns = gridCellStates[nc]; if ((cs & CELL_CLOSEDNORTH) || (ns & CELL_CLOSEDSOUTH)) { e++; if (!firstFound) { firstFound = true; *outFirstDist = dist; *outFirstDir = (V3){0.0f, 0.0f, 1.0f}; } } else if ((ns & CELL_OPEN) && dist < 12) { reverbQueue[qt++] = nc; reverbSeen[nc] = 1; } } }
+            if (cz > 0) { u16 nc = (u16)(cell - WORLDX); if (!reverbSeen[nc]) { u32 ns = gridCellStates[nc]; if ((cs & CELL_CLOSEDSOUTH) || (ns & CELL_CLOSEDNORTH)) { e++; if (!firstFound) { firstFound = true; *outFirstDist = dist; *outFirstDir = (V3){0.0f, 0.0f, -1.0f}; } } else if ((ns & CELL_OPEN) && dist < 12) { reverbQueue[qt++] = nc; reverbSeen[nc] = 1; } } }
+            if (cx + 1 < WORLDX) { u16 nc = (u16)(cell + 1); if (!reverbSeen[nc]) { u32 ns = gridCellStates[nc]; if ((cs & CELL_CLOSEDEAST) || (ns & CELL_CLOSEDWEST)) { e++; if (!firstFound) { firstFound = true; *outFirstDist = dist; *outFirstDir = (V3){1.0f, 0.0f, 0.0f}; } } else if ((ns & CELL_OPEN) && dist < 12) { reverbQueue[qt++] = nc; reverbSeen[nc] = 1; } } }
+            if (cx > 0) { u16 nc = (u16)(cell - 1); if (!reverbSeen[nc]) { u32 ns = gridCellStates[nc]; if ((cs & CELL_CLOSEDWEST) || (ns & CELL_CLOSEDEAST)) { e++; if (!firstFound) { firstFound = true; *outFirstDist = dist; *outFirstDir = (V3){-1.0f, 0.0f, 0.0f}; } } else if ((ns & CELL_OPEN) && dist < 12) { reverbQueue[qt++] = nc; reverbSeen[nc] = 1; } } }
         }
         dist++;
     }
-    *outF = f; *outE = e;
+    *outF = f; *outE = e; if (!firstFound) { *outFirstDist = 12; *outFirstDir = (V3){0.0f, 0.0f, 0.0f}; } *outSky = sky;
 }
 void ReverbRoomUpdate() {
-    u16 preset;
-    if (World.curLev == LEVEL_CYBERSPACE || !Sys_Settings.Reverb) { preset = 0; reverbBand = 0xFF; }
-    else {
-        if (reverbLev != World.curLev) { reverbLev = (u8)World.curLev; reverbBand = 0xFF; }
-        u16 pcell = PosGetCellCoords(World.position[PLAYER1].x, World.position[PLAYER1].z);
-        u16 start = pcell;
-        if (!(gridCellStates[pcell] & CELL_OPEN)) { start = ReverbNearestOpen((u16)(pcell % WORLDX), (u16)(pcell / WORLDX)); if (start == 0xFFFF) return; }
-        u32 f = 0, e = 0; ReverbFlood(start, &f, &e);
-        u8 rawBand; if (f <= 4) rawBand = 0; else if (f <= 16) rawBand = 1; else if (f <= 48) rawBand = 2; else if (f <= 128) rawBand = 3; else if (f <= 256) rawBand = 4; else rawBand = 5;
-        u8 band = rawBand;
-        if (reverbBand != 0xFF && rawBand != reverbBand) {
-            if (rawBand > reverbBand + 1 || reverbBand > rawBand + 1) { band = rawBand; }
-            else if (rawBand > reverbBand) { u32 need = (u32)reverbBandLo[rawBand] * 5u; if (need > 1252u) need = 1252u; if (f * 4u < need) band = reverbBand; }
-            else { if (f * 4u > (u32)reverbBandLo[reverbBand] * 3u) band = reverbBand; }
-        }
-        reverbBand = band;
-        if (band == 0) preset = 2; else if (band == 1) preset = 3; else if (band == 2) preset = 5; else if (band == 3) preset = (e > f) ? 14 : 13; else if (band == 4) preset = 7; else preset = (gridCellStates[pcell] & CELL_SEES_SKYBOX) ? 11 : 8;
-    }
-    if (preset != reverbLastPreset) { reverbLastPreset = preset; synth_set_reverb_preset(preset); }
-    World.invP1.inReverbZone = (preset != 0);
+    if (World.curLev == LEVEL_CYBERSPACE || !Sys_Settings.Reverb) { synth_set_room(0.0f, 0.0f); synth_set_early(716, (V3){0.0f, 0.0f, 0.0f}, 0.0f); World.invP1.inReverbZone = false; return; }
+    u16 pcell = PosGetCellCoords(World.position[PLAYER1].x, World.position[PLAYER1].z);
+    u16 start = pcell;
+    if (!(gridCellStates[pcell] & CELL_OPEN)) { start = ReverbNearestOpen((u16)(pcell % WORLDX), (u16)(pcell / WORLDX)); if (start == 0xFFFF) return; }
+    u32 f = 0, e = 0, firstDist = 0, sky = 0; V3 firstDir = {0.0f, 0.0f, 0.0f};
+    ReverbFlood(start, &f, &e, &firstDist, &firstDir, &sky);
+    float ff = (float)f;
+    float corr = (ff >= 49.0f) ? vclamp(((float)e / ff - 0.8f) * 2.5f, 0.0f, 1.0f) : 0.0f;
+    float szR, wetR, szC, wetC;
+    ReverbCurve(ff, false, &szR, &wetR); ReverbCurve(ff, true, &szC, &wetC);
+    float sz = szR + corr * (szC - szR);
+    float wet = wetR + corr * (wetC - wetR);
+    float skyFrac = (f > 0) ? (float)sky / ff : 0.0f;
+    wet *= 1.0f - 0.5f * skyFrac;
+    sz = vround(sz * 100.0f) * 0.01f; wet = vround(wet * 100.0f) * 0.01f;
+    synth_set_room(sz, wet);
+    u16 delay = (u16)vclampi((i32)(firstDist * 717), 200, 8192);
+    synth_set_early(delay, firstDir, 0.4f * (1.0f - skyFrac));
+    World.invP1.inReverbZone = (wet > 0.0f);
 }
 void PortalCulling() { // Called just once at end of animation loop for the frame after each frame-perfect change to door models becoming either closed or not closed.
     static u16 previousCell; static u8 previousLevel; u16 cell=PosGetCellCoords(World.position[PLAYER1].x,World.position[PLAYER1].z); bool dirty=false;
