@@ -5,7 +5,7 @@ typedef struct Emitter {
     u8 blendMode, colorMode; u16 burstRemaining,meshInstance,meshModelIdx,parentIdx; float animWindow,softness,scaleCurve[32],velocityCurve[32],rotationCurve[32],emissionCurve[32]; u32 colorRamp[64];
 } Emitter;
 typedef struct { Particle particles[MAX_PARTICLES]; Emitter emitters[MAX_EMITTERS]; GpuPartInst gpuInstances[MAX_PARTICLES]; TrlSegInst trailSegments[MAX_TRAIL_SEGS]; PartSortEntry sortKeys[MAX_PARTICLES]; u32 aliveCount,trailCount,nextTrailOwner; } PSys;
-extern u32 psysquadVAO,psysquadVBO,psysInstancesID,particleSP,psysTrailsID,trailSP; static PSys psys = {0}; static GpuPartInst psysUploadBuffer[MAX_PARTICLES]; static V3 trailSortCam;
+extern u32 psysquadVAO,psysquadVBO,psysInstancesID,particleSP,psysTrailsID,trailSP; static PSys psys = {0}; static GpuPartInst psysUploadBuffer[MAX_PARTICLES]; static V3 trailSortCam; static u32 psysRenderCount;
 const PSysDef particleTypeDefs[192] = {
     /** ef_mist_gentle (2), ef_mist_gentle (1), ef_mist_gentle */ {.pos=(V3){0},.textureCount=1,.textures=(const u16[1]){583},.emitRate=1.f,.duration=1000000000.0f,.sizeMin=1.f,.sizeMax=1.f,.speedMin=.4f,.speedMax=.5f,.lifetimeMin=3.5f,.lifetimeMax=20.f,.gravity=.02f,.animWindow=1.f,.softness=1.f,.shapeRadius=.08f,.shapeAngle=15.f,.shapeType=2,.colStart=(Color){.1603774f,.1603774f,.1603774f,.6901961f},.colEnd=(Color){.4150943f,.4150943f,.4150943f,0.f},.rampColors=(const Color[3]){(Color){.1603774f,.1603774f,.1603774f,.6901961f},(Color){.1985849f,.1985849f,.1985849f,.07377163f},(Color){.4150943f,.4150943f,.4150943f,0.f}},.rampTimes=(const float[3]){0.f,.15f,1.f},.rampCount=3,.scaleKeys=(const float[2]){0.f,6.f},.scaleTimes=(const float[2]){0.f,1.f},.scaleCount=2,.emissKeys=(const float[5]){3.f,3.f,0.f,0.f,3.f},.emissTimes=(const float[5]){0.f,.090879f,.13166f,.96206f,1.f},.emissCount=5,.blendMode=0,.blendModeOverride=true},
     /** bitsburst (1) */ {.pos=(V3){0},.textureCount=1,.textures=(const u16[1]){579},.emitRate=0.f,.duration=1.5f,.sizeMin=.02f,.sizeMax=.05f,.speedMin=5.f,.speedMax=10.f,.lifetimeMin=.8f,.lifetimeMax=1.2f,.gravity=2.f,.animWindow=1.f,.softness=1.f,.shapeRadius=1.28f,.shapeAngle=60.f,.shapeType=2,.colStart=(Color){.9150943f,.7122673f,.5827252f,1.f},.colEnd=(Color){.9150943f,.7122673f,.5827252f,0.f},.rampColors=(const Color[3]){(Color){.9150943f,.7122673f,.5827252f,1.f},(Color){.9150943f,.7122673f,.5827252f,.01176f},(Color){.9150943f,.7122673f,.5827252f,0.f}},.rampTimes=(const float[3]){0.f,.98824f,1.f},.rampCount=3,.blendMode=1,.blendModeOverride=true},
@@ -249,12 +249,12 @@ u16 PSysAddInternal(const PSysDef* pd, u16 meshInstance, u16 parentIdx) {
 INLINE int trail_cmp(const void* a, const void* b){TrlSegInst* ta=(TrlSegInst*)a; TrlSegInst* tb=(TrlSegInst*)b; float ax=(ta->p0x+ta->p1x)*0.5f-trailSortCam.x,ay=(ta->p0y+ta->p1y)*0.5f-trailSortCam.y,az=(ta->p0z+ta->p1z)*0.5f-trailSortCam.z,bx=(tb->p0x+tb->p1x)*0.5f-trailSortCam.x,by=(tb->p0y+tb->p1y)*0.5f-trailSortCam.y,bz=(tb->p0z+tb->p1z)*0.5f-trailSortCam.z; float da=ax*ax+ay*ay+az*az,db=bx*bx+by*by+bz*bz; return da>db?-1:(da<db?1:0);}
 void PSys_Render(float* viewProj, V3 camPos, V3 camRight, V3 camUp, V3 camForward, u32 depthTex, float near, float far, float viewW, float viewH) {
     if (psys.aliveCount > 0 || psys.trailCount > 0) {
-        if (psys.aliveCount > 0) {
+        if (psysRenderCount > 0) {
         glUseProgram(particleSP); glBindVertexArray(psysquadVAO); glBindBufferBase(GL_SSBO,10,psysInstancesID); glUniformMatrix4fv(0, 1, GL_FALSE, viewProj); glUniform3f(1, camPos.x, camPos.y, camPos.z); glUniform3f(2, camRight.x, camRight.y, camRight.z); glUniform3f(3, camUp.x, camUp.y, camUp.z); glUniform3f(4, camForward.x, camForward.y, camForward.z);
         glUniform2f(6, World.worldMin_x[World.curLev], World.worldMin_z[World.curLev]);
         glUniform1i(10, 8); glUniform2f(11, viewW, viewH); glUniform1f(12, near); glUniform1f(13, far); glActiveTexture(GL_TEXTURE0 + 8); glBindTexture(GL_TEXTURE_2D, depthTex); glEnable(GL_BLEND); glDepthMask(GL_FALSE); glEnable(GL_DEPTH_TEST); glDepthFunc(GL_LEQUAL); glDisable(GL_CULL_FACE); u32 runStart = 0;
-        while (runStart < psys.aliveCount) {
-            i32 blend = (i32)(psys.sortKeys[runStart].sortKey >> 24); u32 runEnd = runStart + 1; while (runEnd < psys.aliveCount && (psys.sortKeys[runEnd].sortKey >> 24) == (u32)blend) runEnd++; glDepthMask(blend == 4 ? GL_TRUE : GL_FALSE); glUniform1i(5, (i32)runStart); glUniform1i(7, blend); if (blend == 1) glBlendFunc(1,1); else if (blend == 2) glBlendFunc(GL_DST_COLOR, GL_ZERO); else glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
+        while (runStart < psysRenderCount) {
+            i32 blend = (i32)(psys.sortKeys[runStart].sortKey >> 24); u32 runEnd = runStart + 1; while (runEnd < psysRenderCount && (psys.sortKeys[runEnd].sortKey >> 24) == (u32)blend) runEnd++; glDepthMask(blend == 4 ? GL_TRUE : GL_FALSE); glUniform1i(5, (i32)runStart); glUniform1i(7, blend); if (blend == 1) glBlendFunc(1,1); else if (blend == 2) glBlendFunc(GL_DST_COLOR, GL_ZERO); else glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
             u32 count = runEnd - runStart;
             glDrawArraysInstanced(GL_TRIANGLE_STRIP,0,4,count); drawCalls++; vertsRendered += count * 4; runStart = runEnd;
         }
@@ -294,7 +294,7 @@ void PSys_Render(float* viewProj, V3 camPos, V3 camRight, V3 camUp, V3 camForwar
 }
 INLINE int sort_cmp(const void* a, const void* b) { u32 ka = ((const PartSortEntry*)a)->sortKey; u32 kb = ((const PartSortEntry*)b)->sortKey; return (ka > kb) - (ka < kb); }
 void ParticlesUpdate(float dt) {
-    if (!World.particles) { psys.aliveCount = 0; psys.trailCount = 0; return; }
+    if (!World.particles) { psys.aliveCount = 0; psys.trailCount = 0; psysRenderCount = 0; return; }
     if (World.particles->count > MAX_LEVEL_PARTICLES) World.particles->count = MAX_LEVEL_PARTICLES;
     PSysCompactLevelList();
     float now=World.pauseRelativeTime; u32 out=0; for(u32 i=0;i<psys.trailCount;++i){TrlSegInst* s=&psys.trailSegments[i]; u16 ei=(u16)(s->uvData >> 16); if(s->deathTime > now && PSysLevelOwnsEmitter(ei)){if(out!=i){psys.trailSegments[out]=*s;} out++;} else if (ei < MAX_EMITTERS) { psys.emitters[ei].trailSegs--; } } psys.trailCount=out;/*Prune trails*/
@@ -308,6 +308,7 @@ void ParticlesUpdate(float dt) {
             em->position = World.position[em->parentIdx];
         }
         em->age+=dt; if(em->duration > 0.0f&& em->age>=em->duration){em->active=false; continue;}
+        if(!em->burstRemaining){float gateRadius=em->shapeRadius+em->shapeLength; if(em->useMesh){if(em->meshInstance<INSTANCE_CNT){gateRadius=vmax(gateRadius,World.radius[em->meshInstance]);} if(em->meshModelIdx<MAX_MDLS){gateRadius=vmax(gateRadius,modelBounds[em->meshModelIdx]);}} if(!(gridCellStates[PosGetCellCoords(em->position.x,em->position.z)]&CELL_VISIBLE)||!SphereInFrustum(playerFrustumPlanes,em->position,gateRadius)){continue;}}
         int count=0; if(em->burstRemaining){count=em->burstRemaining; em->burstRemaining=0; em->emitAccumulator=0.0f;} else { float rate = em->emitRate; if (em->duration > 0.0f && em->duration < 1000000.0f){rate*=sample_curve(em->emissionCurve,em->age/em->duration);} em->emitAccumulator+=rate*dt; count=(int)em->emitAccumulator; em->emitAccumulator-=(float)count; }
         for (int p = 0; p < count; p++) {
             if ((psys.aliveCount >= MAX_PARTICLES) || (em->aliveCount >= 2000)){break;} Particle* part = &psys.particles[psys.aliveCount]; float angle = random_range(0.0f,6.2831853f), speed = random_range(em->speedMin,em->speedMax); V3 dir,spawnBase = em->position; u16 mdl = U16_MAX; if (em->useMesh && em->meshInstance < INSTANCE_CNT) { u16 cur = World.instances[em->meshInstance].modelIndex; mdl = (cur < MAX_MDLS && physPos[cur] && physVertCounts[cur]) ? cur : em->meshModelIdx; if (mdl >= MAX_MDLS || !physPos[mdl] || !physVertCounts[mdl]) mdl = U16_MAX; } const float* Mp = (mdl != U16_MAX) ? &modelMatrices[em->meshInstance*16] : NULL;
@@ -326,7 +327,7 @@ void ParticlesUpdate(float dt) {
             if (em->softness > 0.0f) { part->flags |= PARTICLE_FLAG_SOFT; } part->textureIndex=em->texBaseIdx; part->animFrame=0; part->trailOwner=++psys.nextTrailOwner; if (part->trailOwner == 0) { part->trailOwner=++psys.nextTrailOwner; } part->trailHead=0; part->trailSample=part->pos; psys.aliveCount++; em->aliveCount++;
         }
     }
-    {u32 i=0; V3 camPos=World.position[PLAYER1], camForward=World.instances[PLAYER1].forward; while (i < psys.aliveCount) {
+    {u32 i=0,rout=0; V3 camPos=World.position[PLAYER1], camForward=World.instances[PLAYER1].forward; while (i < psys.aliveCount) {
         Particle* p = &psys.particles[i]; if (p->emitterIndex >= MAX_EMITTERS || !PSysLevelOwnsEmitter(p->emitterIndex)) { if (p->emitterIndex < MAX_EMITTERS && psys.emitters[p->emitterIndex].aliveCount) psys.emitters[p->emitterIndex].aliveCount--; psys.aliveCount--; psys.particles[i] = psys.particles[psys.aliveCount]; continue; } Emitter* em = &psys.emitters[p->emitterIndex]; p->age += dt; float t=p->age*p->invLifetime,s,vs,r; if (t >= 1.0f) { psys.aliveCount--; em->aliveCount--; psys.particles[i] = psys.particles[psys.aliveCount]; continue; }
         if(em->active){s=sample_curve(em->scaleCurve,t); vs=sample_curve(em->velocityCurve,t); r=sample_curve(em->rotationCurve,t)*dt; if(em->colorMode != 1) p->color=sample_color_ramp(em,t); if(em->textureFrameCount>1){float it=t/(em->animWindow>0.0f ? em->animWindow : 1.0f); p->animFrame=(u16)(it*em->textureFrameCount) % em->textureFrameCount;}} else{s=1.0f; vs=1.0f; r=0;}
         p->pos.x+=p->vel.x*vs*dt; p->pos.z+=p->vel.z*vs*dt; if(em->physicsMode){p->vel.y-=em->gravity*dt; p->pos.y+=p->vel.y*dt;} else {p->pos.y+=p->vel.y*vs*dt;} p->rotation+=p->angularVelocity*dt+r;
@@ -338,7 +339,7 @@ void ParticlesUpdate(float dt) {
             }
         }
         GpuPartInst* gpu=&psys.gpuInstances[i]; gpu->x=p->pos.x; gpu->y=p->pos.y; gpu->z=p->pos.z; gpu->size=p->baseSize*s; gpu->color=p->color; gpu->data0=(p->flags << 24) | (((p->textureIndex+p->animFrame) & 0xFFFF) << 8) | (((u32)(vclamp(p->rotation/6.2831853f,0.0f,1.0f)*255.0f)) & 0xFF);
-        gpu->data1=(u32)(vclamp(em->softness,0,255.f/16.f) * 16.f+.5f) & 0xFF; gpu->pad=0; V3 d={p->pos.x-camPos.x,p->pos.y-camPos.y,p->pos.z-camPos.z}; float dist=d.x*camForward.x+d.y*camForward.y+d.z*camForward.z; gpu->size=vmax(gpu->size,dist*0.00236f); psys.sortKeys[i].sortKey=((u32)p->blendMode << 24) | (0xFFFFFFu - ((u32)vclamp((dist+1000.0f)*10.0f,0,16777215.f))); psys.sortKeys[i].index=(u16)i; i++;
-    }}
-    PSysCompactLevelList(); if(psys.aliveCount>1){qsort_new(psys.sortKeys,psys.aliveCount,sizeof(PartSortEntry),sort_cmp);} if(psys.aliveCount==0){return;} GpuPartInst* s=psysUploadBuffer; for(u32 i=0;i<psys.aliveCount;++i){s[i]=psys.gpuInstances[psys.sortKeys[i].index];} glBindBuffer(GL_SSBO, psysInstancesID); glBufferSubData(GL_SSBO,0,psys.aliveCount*sizeof(GpuPartInst),s);
+        gpu->data1=(u32)(vclamp(em->softness,0,255.f/16.f) * 16.f+.5f) & 0xFF; gpu->pad=0; V3 d={p->pos.x-camPos.x,p->pos.y-camPos.y,p->pos.z-camPos.z}; float dist=d.x*camForward.x+d.y*camForward.y+d.z*camForward.z; gpu->size=vmax(gpu->size,dist*0.00236f); if (!(gridCellStates[PosGetCellCoords(p->pos.x,p->pos.z)] & CELL_VISIBLE) || !SphereInFrustum(playerFrustumPlanes,p->pos,gpu->size)) { i++; continue; } psys.sortKeys[rout].sortKey=((u32)p->blendMode << 24) | (0xFFFFFFu - ((u32)vclamp((dist+1000.0f)*10.0f,0,16777215.f))); psys.sortKeys[rout].index=(u16)i; rout++; i++;
+    } psysRenderCount=rout; }
+    PSysCompactLevelList(); if(psysRenderCount>1){qsort_new(psys.sortKeys,psysRenderCount,sizeof(PartSortEntry),sort_cmp);} if(psysRenderCount==0){return;} GpuPartInst* s=psysUploadBuffer; for(u32 i=0;i<psysRenderCount;++i){s[i]=psys.gpuInstances[psys.sortKeys[i].index];} glBindBuffer(GL_SSBO, psysInstancesID); glBufferSubData(GL_SSBO,0,psysRenderCount*sizeof(GpuPartInst),s);
 }
