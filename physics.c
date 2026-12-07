@@ -245,12 +245,11 @@ static Manifold RunEPA(const SupportCtx* ctx, EPAState* epa) {
     for(int it=0;it<EPA_ITER;++it){ int bf=-1; float bd=1000000000.0f; for(int f=0;f<epa->nf;f++)if(epa->ef[f].d<bd){bd=epa->ef[f].d;bf=f;} if(bf<0)break; V3 bn=epa->ef[bf].n,wA,wB; GetSupportPair(ctx,bn,&wA,&wB); V3 sup=V3_AsubB(wA,wB); if(V3_dot(bn,sup)-bd<PHY_EPSILON){return MakeEPAManifold(epa->ev,epa->ef[bf].a,epa->ef[bf].b,epa->ef[bf].c,bn,bd);} if (!ExpandEPA(epa,sup,wA))break;} return (Manifold){0};
 }
 static Manifold RunGjkEpa(SupportCtx* ctx) { Manifold m={0}; GJKResult gjk=RunGJK(ctx,GJK_ITER); if(!gjk.hit)return m; if(gjk.s.n<4) RunGJKFallback(ctx,&gjk.s); if(gjk.s.n<4)return m; EPAState epa; SeedEPA(&epa,&gjk.s); return RunEPA(ctx,&epa); }
+static void BoxVerts(ShapeBox box, V3 bv[8], V3* ohx, V3* ohy, V3* ohz) { V3 axx=quat_rot_v3(box.rot,(V3){1.0f,0.0f,0.0f}), ayy=quat_rot_v3(box.rot,(V3){0.0f,1.0f,0.0f}), azz=quat_rot_v3(box.rot,(V3){0.0f,0.0f,1.0f}); V3 hx=V3_ScaleByF(axx,box.hExt.x), hy=V3_ScaleByF(ayy,box.hExt.y), hz=V3_ScaleByF(azz,box.hExt.z); for (int k=0;k<8;++k) bv[k]=V3Add(V3Add(V3Add(box.ctr,V3_ScaleByF(hx,k&2 ? -1.0f : 1.0f)),V3_ScaleByF(hy,k&1 ? -1.0f : 1.0f)),V3_ScaleByF(hz,k&4 ? -1.0f : 1.0f)); if(ohx){*ohx=hx;} if(ohy){*ohy=hy;} if(ohz){*ohz=hz;} }
 static void PrimitiveCvxFillPoints(Manifold* m, u16 prim, u16 hullMesh, const float* hullMx) {
     if (m->n >= MANI_MAX || m->maxPen <= 0.0f || World.col[prim] != CT_BOX || hullMesh >= MAX_MDLS || !modelVertexCounts[hullMesh] || !physPos[hullMesh]) { return; }
     ShapeBox box=Entity_GetBox(prim);
-    V3 axx=quat_rot_v3(box.rot,(V3){1.0f,0.0f,0.0f}), ayy=quat_rot_v3(box.rot,(V3){0.0f,1.0f,0.0f}), azz=quat_rot_v3(box.rot,(V3){0.0f,0.0f,1.0f});
-    V3 hx=V3_ScaleByF(axx,box.hExt.x), hy=V3_ScaleByF(ayy,box.hExt.y), hz=V3_ScaleByF(azz,box.hExt.z);
-    V3 bv[8]; for (int k=0;k<8;++k) bv[k]=V3Add(V3Add(V3Add(box.ctr,V3_ScaleByF(hx,k&2 ? -1.0f : 1.0f)),V3_ScaleByF(hy,k&1 ? -1.0f : 1.0f)),V3_ScaleByF(hz,k&4 ? -1.0f : 1.0f));
+    V3 bv[8],hx,hy,hz; BoxVerts(box,bv,&hx,&hy,&hz);
     V3 n=m->normal; float bd=m->maxPen, pd=V3_dot(n,m->p[0].point);
     float ws=V3_Mag((V3){hullMx[0],hullMx[1],hullMx[2]});
     float ttH=vclamp(modelBounds[hullMesh]*ws*0.06f,0.003f,0.02f);
@@ -348,8 +347,7 @@ void obb_axes(Quaternion q, V3 *ax, V3 *ay, V3 *az) { *ax=quat_rot_v3(q,(V3){1,0
 AABB3 BoxWorldAABB(ShapeBox b) { V3 x,y,z; obb_axes(b.rot,&x,&y,&z); V3 hx=V3_ScaleByF(x,b.hExt.x), hy=V3_ScaleByF(y,b.hExt.y), hz=V3_ScaleByF(z,b.hExt.z); V3 e ={vabs(hx.x)+vabs(hy.x)+vabs(hz.x),vabs(hx.y)+vabs(hy.y)+vabs(hz.y),vabs(hx.z)+vabs(hy.z)+vabs(hz.z)}; return (AABB3){V3_AsubB(b.ctr,e),V3Add(b.ctr,e)}; }
 static Manifold BoxMsh(ShapeBox box, u16 triMesh, const float* triMx) {
     Manifold z={0}; if(triMesh>=MAX_MDLS||!modelTriangleCounts[triMesh]) return z; CvxMshCtx ctx={0}; ctx.boxShape=box; ctx.adjHull=U16_MAX; AABB3 hb=BoxWorldAABB(box); float skin=0.02f; hb.mn.x-=skin; hb.mn.y-=skin; hb.mn.z-=skin; hb.mx.x+=skin; hb.mx.y+=skin; hb.mx.z+=skin; ctx.hb=hb; ctx.hullCenter=box.ctr; ctx.hullRadius=V3_Mag(box.hExt);
-    V3 ext=V3_AsubB(hb.mx,hb.mn); ctx.spreadEps=vmax(0.02f,vmax(ext.x,vmax(ext.y,ext.z))*0.15f); ctx.thicknessTolerance=vclamp(V3_Mag(box.hExt)*0.06f,0.003f,0.02f); V3 ax,ay,az; obb_axes(box.rot,&ax,&ay,&az); V3 hx=V3_ScaleByF(ax,box.hExt.x),hy=V3_ScaleByF(ay,box.hExt.y),hz=V3_ScaleByF(az,box.hExt.z);
-    V3 bv[8]; for (int k=0;k<8;++k) bv[k]=V3Add(V3Add(V3Add(box.ctr,V3_ScaleByF(hx,k&2 ? -1.0f : 1.0f)),V3_ScaleByF(hy,k&1 ? -1.0f : 1.0f)),V3_ScaleByF(hz,k&4 ? -1.0f : 1.0f));
+    V3 ext=V3_AsubB(hb.mx,hb.mn); ctx.spreadEps=vmax(0.02f,vmax(ext.x,vmax(ext.y,ext.z))*0.15f); ctx.thicknessTolerance=vclamp(V3_Mag(box.hExt)*0.06f,0.003f,0.02f); V3 bv[8]; BoxVerts(box,bv,NULL,NULL,NULL);
     ctx.boxV=bv; ctx.boxN=8; if (BvhHasBVH(triMesh)) { BvhWalkAABB_CvxTri(triMesh,triMx,ctx.hb,&ctx); } else { u32 triCount=modelTriangleCounts[triMesh]; for(u32 ti=0;ti<triCount;++ti){V3 ta,tb,tc; MeshTri(triMesh,ti,triMx,&ta,&tb,&tc); CvxTriTest(&ctx,ta,tb,tc);} } CvxMshFillExtraPoints(&ctx); if(ctx.best.n) ctx.best.normal=V3_ScaleByF(ctx.best.normal,-1.f); return ctx.best;
 }
 static void CvxCvxFillPoints(Manifold* m, const SupportCtx* ctx) {

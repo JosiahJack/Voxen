@@ -37,6 +37,7 @@ Color textColors[] = {{1.0f,1.0f,1.0f,1.0f}/*0 White*/,{0.890196078f,0.874509804
 typedef struct { float x,y,z,r,g,b,a; } WireVrt; static WireVrt* lineVerts; static WireVrt* wireVerts;
 static void EmitWireQuad(V3 c0, V3 c1, V3 c2, V3 c3, Color c) { const V3 p[6] = {c0,c1,c2, c0,c2,c3}; for (int v = 0; v < 6; ++v) { WireVrt* w = &wireVerts[wireVertCount++]; w->x = p[v].x; w->y = p[v].y; w->z = p[v].z; w->r = c.r; w->g = c.g; w->b = c.b; w->a = c.a; } }
 void DrawCrossedLine(V3 a, V3 b, V3 perp, float halfThick, Color c) { V3 o0 = V3_ScaleByF(perp,halfThick); if (wireVertCount + 6 < (u32)(MAX_WIRELINE_QUADS*6)) EmitWireQuad(V3_AsubB(a,o0),V3Add(a,o0),V3Add(b,o0),V3_AsubB(b,o0),c); V3 q = V3_Normalize(V3_Cross(V3_Normalize(V3_AsubB(b,a)),perp)); V3 r0 = V3_ScaleByF(q,halfThick); if (wireVertCount + 6 < (u32)(MAX_WIRELINE_QUADS*6)) EmitWireQuad(V3_AsubB(a,r0),V3Add(a,r0),V3Add(b,r0),V3_AsubB(b,r0),c); }
+static void WireAttribs() { glVertexAttribFormat(0,3,GL_FLOAT,GL_FALSE,__builtin_offsetof(WireVrt,x)); glVertexAttribBinding(0,0); glEnableVertexAttribArray(0); glVertexAttribFormat(1,4,GL_FLOAT,GL_FALSE,__builtin_offsetof(WireVrt,r)); glVertexAttribBinding(1,0); glEnableVertexAttribArray(1); }
 void DrawLine(V3 s, V3 e, Color c) { if (World.lineVertCnt >= MAX_LINEVRTS - 2) { return; } int i = World.lineVertCnt; lineVerts[i++] = (WireVrt){ s.x, s.y, s.z, c.r, c.g, c.b, c.a }; lineVerts[i++] = (WireVrt){ e.x, e.y, e.z, c.r, c.g, c.b, c.a }; World.lineVertCnt = i; }
 INLINE Color ColliderColor(u16 i) { return (!(World.instances[i].entflags & EF_RIGIDBODY) || World.physSleep[i] != 0) ? textColors[T_GREEN_MENU_SHADOW] : ((World.colliding[i]) ? textColors[T_RED] : textColors[T_GREEN]); }
 void DrawVelV3(u16 i) { if (!(World.instances[i].entflags & EF_RIGIDBODY)) {return;} V3 tip = V3Add(World.position[i],V3_ScaleByF(World.velocity[i],0.25f)); DrawLine(World.position[i],tip,textColors[T_ORANGE]); V3 perp = V3_Normalize(V3_Cross(World.velocity[i],(vabs(World.velocity[i].y/V3_Mag(World.velocity[i])) < 0.9f) ? (V3){0,1,0} : (V3){1,0,0})); DrawLine(V3Add(tip,V3_ScaleByF(perp,0.05f)),V3_AsubB(tip,V3_ScaleByF(perp,0.05f)),textColors[T_ORANGE]); }
@@ -93,54 +94,52 @@ static const int gl43Attribs[] = {0x2091,4,0x2092,3,0x9126,1,0,0};
     DLL_IMP u64 WINAPI VerSetConditionMask(u64,u32,u8); DLL_IMP u16 WINAPI RegisterClassExW(const WNDCLASSEXW *); DLL_IMP i32 WINAPI DeleteObject(void*); DLL_IMP i32 WINAPI DeleteDC(void*); DLL_IMP i32 WINAPI SwapBuffers(void*); DLL_IMP i32 WINAPI EnumDisplayMonitors(void*,const RECT*,MONITORENUMPROC,i64); DLL_IMP i32 WINAPI EnumDisplaySettingsW(u16*,u32,LPDEVMODEW); DLL_IMP i32 WINAPI EnumDisplayDevicesW(u16*,u32,DISPLAY_DEVICEW*,u32);
     DLL_IMP i32 WINAPI EnumDisplaySettingsExW(u16*,u32,LPDEVMODEW,u32); DLL_IMP i32 WINAPI SetPixelFormat(void*,i32,const PIXELFORMATDESCRIPTOR *); DLL_IMP i32 WINAPI ChoosePixelFormat(void* hdc,const PIXELFORMATDESCRIPTOR *ppfd); DLL_IMP i32 WINAPI DescribePixelFormat(void*,i32,u32,PIXELFORMATDESCRIPTOR*); DLL_IMP void* WINAPI CreateBitmap(i32,i32,u32,u32,const void *); DLL_IMP void* WINAPI CreateDIBSection(void*,void*,u32,void**,void*,u32);
     DLL_IMP i32 WINAPI GetDeviceCaps(void*,i32); DLL_IMP HINSTANCE WINAPI LoadLibraryA(const char*);
-    struct WSLib { WSMon** monitors; int monitorCount; WSLibWin32 win32; HINSTANCE instance; };  struct WSCtx { void (*makeCurrent)(WSWin*); void (*swapBuffers)(WSWin*); void (*swapInterval)(int); WSP (*getProcAddress)(const char*); WGLContext wgl; };  struct WSWin { i32 decorated; char mouseButtons[MAX_MOUSE_BUTTONS],keys[WS_KEYCOUNT]; double virtualCursorPosX,virtualCursorPosY; WSCtx context; WSWinWin32 win32; };  struct WSMon { WSMonWin32 win32; };
+    struct WSLib { WSMon** monitors; int monitorCount; WSLibWin32 win32; HINSTANCE instance; };  struct WSCtx { void (*makeCurrent)(void); void (*swapBuffers)(void); void (*swapInterval)(int); WSP (*getProcAddress)(const char*); WGLContext wgl; };  struct WSWin { i32 decorated; char mouseButtons[MAX_MOUSE_BUTTONS],keys[WS_KEYCOUNT]; double virtualCursorPosX,virtualCursorPosY; WSCtx context; WSWinWin32 win32; };  struct WSMon { WSMonWin32 win32; };
     void SetWindowIcon(const WinSysIcon* image) {
         void *dc, *handle, *color, *mask; u8 *target=NULL, *source=image->pixels; BITMAPV5HEADER bi={0}; bi.bV5Size=sizeof(bi); bi.bV5Width=image->width; bi.bV5Height=-image->height; bi.bV5Planes=1; bi.bV5BitCount=32; bi.bV5Compression=3; bi.bV5RedMask=0xff0000; bi.bV5GreenMask=0xff00; bi.bV5BlueMask=0xff; bi.bV5AlphaMask=0xff000000;
         dc=GetDC(NULL); color=CreateDIBSection(dc,&bi,0,(void**)&target,NULL,0); ReleaseDC(NULL,dc); mask=CreateBitmap(image->width,image->height,1,1,NULL); for (int i=0;i<image->width*image->height;i++) { target[0]=source[2]; target[1]=source[1]; target[2]=source[0]; target[3]=source[3]; target+=4; source+=4; }
         ICONINFO ii={0}; ii.fIcon=1; ii.xHotspot=0; ii.yHotspot=0; ii.hbmMask=mask; ii.hbmColor=color; handle=CreateIconIndirect(&ii); DeleteObject(color); DeleteObject(mask); SendMessageW(window->win32.handle,0x80,1,(i64)handle); SendMessageW(window->win32.handle,0x80,0,(i64)handle);
     }
-    static void updateCursorImage(WSWin* w) { if (WinSys.win32.disabledCursorWindow != w) { SetCursor(LoadCursorW(NULL, (u16*)(uintptr_t)32512)); } else { SetCursor(NULL); } }
-    static void captureCursor(WSWin* w) { RECT r; GetClientRect(w->win32.handle,&r); ClientToScreen(w->win32.handle,(POINT*)&r.l); ClientToScreen(w->win32.handle,(POINT*)&r.r); ClipCursor(&r); WinSys.win32.capturedCursorWindow=w; }
+    static void updateCursorImage(void) { if (WinSys.win32.disabledCursorWindow != window) { SetCursor(LoadCursorW(NULL, (u16*)(uintptr_t)32512)); } else { SetCursor(NULL); } }
+    static void captureCursor(void) { RECT r; GetClientRect(window->win32.handle,&r); ClientToScreen(window->win32.handle,(POINT*)&r.l); ClientToScreen(window->win32.handle,(POINT*)&r.r); ClipCursor(&r); WinSys.win32.capturedCursorWindow=window; }
     static void releaseCursor() { ClipCursor(NULL); WinSys.win32.capturedCursorWindow=NULL; }
-    static void disableCursor(WSWin* w) { WinSys.win32.disabledCursorWindow = w; POINT p; GetCursorPos(&p); WinSys.win32.restoreCurPosX = p.x; WinSys.win32.restoreCurPosY = p.y; updateCursorImage(w); captureCursor(w); }
-    static void SetCurV(WSWin* w, double x, double y) { w->win32.lastCurX = (int)x; w->win32.lastCurY = (int)y; POINT p = {(int)x,(int)y}; ClientToScreen(w->win32.handle,&p); SetCursorPos(p.x,p.y); }
-    static void enableCursor(WSWin* w) { WinSys.win32.disabledCursorWindow = NULL; releaseCursor(); SetCurV(w,WinSys.win32.restoreCurPosX,WinSys.win32.restoreCurPosY); updateCursorImage(w); }
+    static void disableCursor(void) { WinSys.win32.disabledCursorWindow = window; POINT p; GetCursorPos(&p); WinSys.win32.restoreCurPosX = p.x; WinSys.win32.restoreCurPosY = p.y; updateCursorImage(); captureCursor(); }
+    static void SetCurV(double x, double y) { window->win32.lastCurX = (int)x; window->win32.lastCurY = (int)y; POINT p = {(int)x,(int)y}; ClientToScreen(window->win32.handle,&p); SetCursorPos(p.x,p.y); }
+    static void enableCursor(void) { WinSys.win32.disabledCursorWindow = NULL; releaseCursor(); SetCurV(WinSys.win32.restoreCurPosX,WinSys.win32.restoreCurPosY); updateCursorImage(); }
     static i64 __stdcall windowProc(void* h, u32 m, u64 w, i64 l) {
-        WSWin* win=GetPropW(h,L"WinSys"); if (!win) return DefWindowProcW(h,m,w,l);
+        if (!window || !window->win32.handle) return DefWindowProcW(h,m,w,l);
         switch (m) {
-            case 0x21: if (((u16)((((u64)(l))>>16)&0xFFFF)) == 0x201 && ((u16)(((u64)(l)) & 0xFFFF))!=1) win->win32.frameAction=1; break;
-            case 0x215: if (l==0&&win->win32.frameAction) { disableCursor(win); win->win32.frameAction=0; } break;
-            case 0x7: InputWindowFocus(1); if (win->win32.frameAction) break; disableCursor(win); return 0;
-            case 0x8: enableCursor(win); InputWindowFocus(0); return 0;
+            case 0x21: if (((u16)((((u64)(l))>>16)&0xFFFF)) == 0x201 && ((u16)(((u64)(l)) & 0xFFFF))!=1) window->win32.frameAction=1; break;
+            case 0x215: if (l==0&&window->win32.frameAction) { disableCursor(); window->win32.frameAction=0; } break;
+            case 0x7: InputWindowFocus(1); if (window->win32.frameAction) break; disableCursor(); return 0;
+            case 0x8: enableCursor(); InputWindowFocus(0); return 0;
             case 0x112: switch(w&0xFFF0){ case 0xF140:case 0xF170:break; case 0xF100:return 0; } break;
             case 0x10: OS_Exit(0);
             case 0x100: case 0x104: case 0x101: case 0x105: {
                 const int action=(((u16)((((u64)(l))>>16)&0xFFFF)) & 0x8000)?INPUT_RELEASE:INPUT_PRESS; int scancode=(((u16)((((u64)(l))>>16)&0xFFFF)) & (0x100|0xff)); if (!scancode) scancode=MapVirtualKeyW((u32)w,0); if (scancode==0x54) scancode=0x137; if (scancode==0x146) scancode=0x45; if (scancode==0x136) scancode=0x36; int key = WinSys.win32.keycodes[scancode];
                 if (w==0x11) {if (((u16)((((u64)(l))>>16)&0xFFFF)) & 0x100) key=KEY_RIGHT_CONTROL; else { MSG g; const u32 time=GetMessageTime(); if (PeekMessageW(&g,NULL,0,0,0)) { if (g.message == 0x100 || g.message == 0x104 || g.message == 0x101 || g.message == 0x105) { if(g.wParam == 0x12 && (((u16)((((u64)g.lParam)>>16)&0xFFFF)) & 0x100)&&g.time==time){break;} } } key=KEY_LEFT_CONTROL; }} else if (w == 0xE5) break;
-                if (action == INPUT_RELEASE && w == 0x10) { InputKey(win->keys,KEY_LEFT_SHIFT,action); InputKey(win->keys,KEY_RIGHT_SHIFT,action); } else if (w == 0x2C) { InputKey(win->keys,key,INPUT_PRESS); InputKey(win->keys,key,INPUT_RELEASE); } else InputKey(win->keys,key,action);
+                if (action == INPUT_RELEASE && w == 0x10) { InputKey(window->keys,KEY_LEFT_SHIFT,action); InputKey(window->keys,KEY_RIGHT_SHIFT,action); } else if (w == 0x2C) { InputKey(window->keys,key,INPUT_PRESS); InputKey(window->keys,key,INPUT_RELEASE); } else InputKey(window->keys,key,action);
                 break; }
             case 0x201: case 0x204: case 0x207: case 0x20B: case 0x202: case 0x205: case 0x208: case 0x20C: {
                 int i,action,button = (m==0x201 || m == 0x202) ? LMB : ((m == 0x204 || m == 0x205) ? RMB : ((m == 0x207 || m == 0x208) ? MOUSE_BUTTON_MIDDLE : (((((u16)((((u64)(w))>>16)&0xFFFF))) == 0x1) ? MOUSE_BUTTON_4 : MOUSE_BUTTON_5))); action=(m == 0x201 || m == 0x204 || m == 0x207 || m == 0x20B) ? INPUT_PRESS : INPUT_RELEASE;
-                i=0; while(i<8 && win->mouseButtons[i]!=INPUT_PRESS) i++; if (i>7) SetCapture(h); InputMouseClick(win->mouseButtons,button,action); i=0; while(i<8 && win->mouseButtons[i]!=INPUT_PRESS) i++; if (i>7) ReleaseCapture(); if (m == 0x20B || m == 0x20C) return 1; return 0; }
-            case 0x200: {const int x=((int)(i16)(l & 0xFFFF)), y=((int)(i16)(l >> 16)); const int dx=x-win->win32.lastCurX,dy=y-win->win32.lastCurY; if (WinSys.win32.disabledCursorWindow!=win) break; InputCursorPos(&win->virtualCursorPosX,&win->virtualCursorPosY,win->virtualCursorPosX+dx,win->virtualCursorPosY+dy); win->win32.lastCurX=x; win->win32.lastCurY=y; return 0; }
+                i=0; while(i<8 && window->mouseButtons[i]!=INPUT_PRESS) i++; if (i>7) SetCapture(h); InputMouseClick(window->mouseButtons,button,action); i=0; while(i<8 && window->mouseButtons[i]!=INPUT_PRESS) i++; if (i>7) ReleaseCapture(); if (m == 0x20B || m == 0x20C) return 1; return 0; }
+            case 0x200: {const int x=((int)(i16)(l & 0xFFFF)), y=((int)(i16)(l >> 16)); const int dx=x-window->win32.lastCurX,dy=y-window->win32.lastCurY; if (WinSys.win32.disabledCursorWindow!=window) break; InputCursorPos(&window->virtualCursorPosX,&window->virtualCursorPosY,window->virtualCursorPosX+dx,window->virtualCursorPosY+dy); window->win32.lastCurX=x; window->win32.lastCurY=y; return 0; }
             case 0x20A: Sys_Input.scrollDelta += (i16)(((u16)((((u64)(w))>>16)&0xFFFF)))/(double)120; return 0;
             case 0x5: if (w == 1) World.paused = true; return 0;
-            case 0x3: if (WinSys.win32.capturedCursorWindow==win) captureCursor(win); return 0;
-            case 0x86: case 0x85: if (!win->decorated) return 1; break;
-            case 0x20: if (((u16)(((u64)(l)) & 0xFFFF)) == 1) { updateCursorImage(win); return 1; } break;
+            case 0x3: if (WinSys.win32.capturedCursorWindow==window) captureCursor(); return 0;
+            case 0x86: case 0x85: if (!window->decorated) return 1; break;
+            case 0x20: if (((u16)(((u64)(l)) & 0xFFFF)) == 1) { updateCursorImage(); return 1; } break;
             case 0x84: { i64 hit = DefWindowProcW(h,m,w,l); if (hit >= 10 && hit <= 17) return 1; return hit; }
         } return DefWindowProcW(h,m,w,l);
     }
-    static void GetWindowPos(WSWin* w, int* x, int* y) { POINT p={0,0}; ClientToScreen(w->win32.handle,&p); *x=p.x; *y=p.y; }
-    static void GetWindowSize(WSWin* w, int* w_, int* h) { RECT a; GetClientRect(w->win32.handle,&a); *w_=a.r; *h=a.b; }
+    static void GetWindowPos(int* x, int* y) { POINT p={0,0}; ClientToScreen(window->win32.handle,&p); *x=p.x; *y=p.y; }
+    static void GetWindowSize(int* w_, int* h) { RECT a; GetClientRect(window->win32.handle,&a); *w_=a.r; *h=a.b; }
     static void SetWindowSize(int w_, int h) { RECT r={0,0,w_,h}; AdjustWindowRectEx(&r,0x60A0000 | (window->decorated ? 0xC00000 : 0x80000000),0,0); SetWindowPos(window->win32.handle,NULL,0,0,r.r-r.l,r.b-r.t,0x216); }
     static void SetWindowMonitor(int x, int y, int wd, int h) { RECT r = {x,y,x+wd,y+h}; u32 s=GetWindowLongW(window->win32.handle,-16),f=0x110; if (window->decorated) { s&=~0x80000000,s|=(0x60A0000 | 0xC00000),SetWindowLongW(window->win32.handle,-16,s),f|=0x20; } AdjustWindowRectEx(&r,0x60A0000 | (window->decorated ? 0xC00000 : 0x80000000),0,0); SetWindowPos(window->win32.handle,(void*)-2,r.l,r.t,r.r-r.l,r.b-r.t,f); }
-    static void SetWindowDecorated(WSWin* w,i32 e) {
-        (void)e; RECT r; u32 s = GetWindowLongW(w->win32.handle,-16); s &= ~(0xC00000|0x80000|0x40000|0x20000|0x10000|0x80000000); s |= (0x60A0000|(window->decorated ? 0xC00000 : 0x80000000)); GetClientRect(w->win32.handle,&r); AdjustWindowRectEx(&r,s,0,0); ClientToScreen(w->win32.handle,(POINT*)&r.l); ClientToScreen(w->win32.handle,(POINT*)&r.r); SetWindowLongW(w->win32.handle,-16,s); SetWindowPos(w->win32.handle,NULL,r.l,r.t,r.r-r.l,r.b-r.t,0x34);
-    }
+    static void SetWindowDecorated(i32 e) { RECT r; u32 s = GetWindowLongW(window->win32.handle,-16); s &= ~(0xC00000|0x80000|0x40000|0x20000|0x10000|0x80000000); s |= (0x60A0000|(e ? 0xC00000 : 0x80000000)); GetClientRect(window->win32.handle,&r); AdjustWindowRectEx(&r,s,0,0); ClientToScreen(window->win32.handle,(POINT*)&r.l); ClientToScreen(window->win32.handle,(POINT*)&r.r); SetWindowLongW(window->win32.handle,-16,s); SetWindowPos(window->win32.handle,NULL,r.l,r.t,r.r-r.l,r.b-r.t,0x34); }
     static void PollEvents() {
         MSG m; while (PeekMessageW(&m,NULL,0,0,0x1)) { if (m.message==0x12) OS_Exit(0); else { TranslateMessage(&m); DispatchMessageW(&m); } } const int k[4][2]={{0xA0,KEY_LEFT_SHIFT},{0xA1,KEY_RIGHT_SHIFT},{0x5B,KEY_LEFT_SUPER},{0x5C,KEY_RIGHT_SUPER}}; for (int i=0;i<4;i++) { if ((GetKeyState(k[i][0])&0x8000)||window->keys[k[i][1]]!=INPUT_PRESS) continue; InputKey(window->keys,k[i][1],INPUT_RELEASE); }
-        if (WinSys.win32.disabledCursorWindow==window) { int W,H; GetWindowSize(window,&W,&H); if (window->win32.lastCurX != W/2 || window->win32.lastCurY != H/2) SetCurV(window,W/2,H/2); }/*Only re-center while the cursor is actually captured*/
+        if (WinSys.win32.disabledCursorWindow==window) { int W,H; GetWindowSize(&W,&H); if (window->win32.lastCurX != W/2 || window->win32.lastCurY != H/2) SetCurV(W/2,H/2); }/*Only re-center while the cursor is actually captured*/
     }
     DLL_IMP FARPROC WINAPI GetProcAddress(HINSTANCE,const char*);
     WSP PlatformGetModuleSymbol(void* m, const char* n) { return (WSP)GetProcAddress((HMODULE)m,n); }
@@ -178,22 +177,22 @@ static const int gl43Attribs[] = {0x2091,4,0x2092,3,0x9126,1,0,0};
         MONITORINFO mi={0}; mi.cbSize=sizeof(mi); if (m->win32.handle && GetMonitorInfoW(m->win32.handle,&mi) && mi.rcWork.r>mi.rcWork.l && mi.rcWork.b>mi.rcWork.t) { *x=mi.rcWork.l; *y=mi.rcWork.t; *w=mi.rcWork.r - mi.rcWork.l; *h=mi.rcWork.b - mi.rcWork.t; return; }
         DEVMODEW dm; mset(&dm,0,sizeof(dm)); dm.dmSize=sizeof(dm); EnumDisplaySettingsExW(m->win32.adapterName,0xFFFFFFFFU,&dm,0x4);*x=dm.dmPosition.x; *y=dm.dmPosition.y; *w=dm.dmPelsWidth; *h=dm.dmPelsHeight;
     }
-    static void makeContextCurrentWGL(WSWin* w) { wglMakeCurrent(w->context.wgl.dc,w->context.wgl.handle); }
-    static void swapBuffersWGL(WSWin* w) { if (!IsWindowsVersionOrGreaterWin32(6,2,0)) { i32 e = 0; if ((i32)(WinSys.win32.dwmapi.IsCompositionEnabled(&e) >= 0) && e) { int c = vabs(w->context.wgl.interval); while (c--) WinSys.win32.dwmapi.Flush(); } } SwapBuffers(w->context.wgl.dc); }
+    static void makeContextCurrentWGL(void) { wglMakeCurrent(window->context.wgl.dc,window->context.wgl.handle); }
+    static void swapBuffersWGL(void) { if (!IsWindowsVersionOrGreaterWin32(6,2,0)) { i32 e = 0; if ((i32)(WinSys.win32.dwmapi.IsCompositionEnabled(&e) >= 0) && e) { int c = vabs(window->context.wgl.interval); while (c--) WinSys.win32.dwmapi.Flush(); } } SwapBuffers(window->context.wgl.dc); }
     static void swapIntervalWGL(int i) { window->context.wgl.interval = i; if (!IsWindowsVersionOrGreaterWin32(6,2,0)) { i32 e = 0; if ((i32)(WinSys.win32.dwmapi.IsCompositionEnabled(&e) >= 0) && e) i = 0; } wglSwapIntervalEXT(i); }
     static WSP getProcAddressWGL(const char* p) { const WSP proc = (WSP)wglGetProcAddress(p); if (proc) return proc; return (WSP)PlatformGetModuleSymbol(WinSys.instance,p); }
-    static void SetWindowPosition(WSWin* w, int x, int y) { RECT r = {x,y,x,y}; AdjustWindowRectEx(&r,0x60A0000 | (w->decorated ? 0xC00000 : 0x80000000),0,0x40000); SetWindowPos(w->win32.handle,NULL,r.l,r.t,0,0,0x215); }
+    static void SetWindowPosition(int x, int y) { RECT r = {x,y,x,y}; AdjustWindowRectEx(&r,0x60A0000 | (window->decorated ? 0xC00000 : 0x80000000),0,0x40000); SetWindowPos(window->win32.handle,NULL,r.l,r.t,0,0,0x215); }
     const FBC* ChooseFBConfig(const FBC* a, u32 c) {
         u32 lowest = -1; const FBC* f = 0;
         for (u32 i=0;i<c;++i) { const FBC* x = a + i; u32 score = (((x->alphaBits == 0) + (x->depthBits == 0) + (x->stencilBits == 0)) * 65536) + (((8 - x->redBits) * (8 - x->redBits) + (8 - x->greenBits) * (8 - x->greenBits) + (8 - x->blueBits) * (8 - x->blueBits)) * 256) + ((8 - x->alphaBits) * (8 - x->alphaBits) + (8 - x->depthBits) * (8 - x->depthBits) + (8 - x->stencilBits) * (8 - x->stencilBits)); if (score < lowest) { lowest = score; f = x; } }
         return f;
     }
-    WSWin* VCreateWindow(WSWin* w, int width, int height) {
+    void VCreateWindow(int width, int height) {
+        window = OS_Alloc(sizeof(WSWin)); mset(window,0,sizeof(*window)); window->decorated = 1;
         u32 style = 0x60A0000 | 0xC00000; WNDCLASSEXW wc= (WNDCLASSEXW){sizeof(wc),0x23,windowProc,0,0,WinSys.win32.instance,NULL,NULL,(void*)4,NULL,L"Voxen",NULL};
         WinSys.win32.mainWindowClass=RegisterClassExW(&wc);
-        RECT r={0,0,width,height}; PIXELFORMATDESCRIPTOR pfd; void *prc,*rc,*pdc,*dc; int fW=r.r-r.l, fH=r.b-r.t; u16* wt = CreateWideStringFromUTF8Win32(GAME_TITLE); w->win32.handle=CreateWindowExW(0,(u16*)(uintptr_t)WinSys.win32.mainWindowClass,wt,style,0x80000000,0x80000000,fW,fH,NULL,NULL,WinSys.win32.instance,NULL);
-        SetPropW(w->win32.handle,L"WinSys",w);
-        WINDOWPLACEMENT wp = {0}; wp.length = sizeof(wp); AdjustWindowRectEx(&r,style,0,0); GetWindowPlacement(w->win32.handle,&wp); OffsetRect(&r,wp.rcNormalPosition.l-r.l,wp.rcNormalPosition.t-r.t); wp.rcNormalPosition = r; wp.showCmd = 0; SetWindowPlacement(w->win32.handle,&wp);
+        RECT r={0,0,width,height}; PIXELFORMATDESCRIPTOR pfd; void *prc,*rc,*pdc,*dc; int fW=r.r-r.l, fH=r.b-r.t; u16* wt = CreateWideStringFromUTF8Win32(GAME_TITLE); window->win32.handle=CreateWindowExW(0,(u16*)(uintptr_t)WinSys.win32.mainWindowClass,wt,style,0x80000000,0x80000000,fW,fH,NULL,NULL,WinSys.win32.instance,NULL);
+        WINDOWPLACEMENT wp = {0}; wp.length = sizeof(wp); AdjustWindowRectEx(&r,style,0,0); GetWindowPlacement(window->win32.handle,&wp); OffsetRect(&r,wp.rcNormalPosition.l-r.l,wp.rcNormalPosition.t-r.t); wp.rcNormalPosition = r; wp.showCmd = 0; SetWindowPlacement(window->win32.handle,&wp);
         WinSys.instance=LoadLibraryA("opengl32.dll");
         wglCreateContext = (PFN_CC)PlatformGetModuleSymbol(WinSys.instance,"wglCreateContext"); wglGetProcAddress = (PFN_wglGetProcAddress)PlatformGetModuleSymbol(WinSys.instance,"wglGetProcAddress"); wglGetCurrentDC = (PFN_wglGetCurrentDC)PlatformGetModuleSymbol(WinSys.instance,"wglGetCurrentDC"); wglGetCurrentContext = (PFN_wglGetCurrentContext)PlatformGetModuleSymbol(WinSys.instance,"wglGetCurrentContext");
         wglMakeCurrent = (PFN_wglMakeCurrent)PlatformGetModuleSymbol(WinSys.instance,"wglMakeCurrent");
@@ -204,17 +203,16 @@ static const int gl43Attribs[] = {0x2091,4,0x2092,3,0x9126,1,0,0};
         FP_CCAA CCAARB = (FP_CCAA)wglGetProcAddress("wglCreateContextAttribsARB"); wglSwapIntervalEXT = (PFN_SWE)wglGetProcAddress("wglSwapIntervalEXT"); GPFAivARB = (PFN_GPFAIVA)wglGetProcAddress("wglGetPixelFormatAttribivARB");
         wglMakeCurrent(pdc,prc);
         if (!CCAARB || !GPFAivARB) { DualLogError("Required WGL extensions missing (WGL_ARB_create_context / WGL_ARB_pixel_format) - GPU driver too old or Microsoft Basic Display is active\n"); OS_Exit(1); }
-        int pixelFormat; PIXELFORMATDESCRIPTOR pfd2; w->context.wgl.dc = GetDC(w->win32.handle); static const int attribs2[] = {0x2010,0x2001,0x2013,0x2003,0x2011,0x2015,0x2017,0x2019,0x201b,0x2022,0x2023}; int values[11], i, nativeCount, usableCount = 0; const int query = 0x2000;
-        GPFAivARB(w->context.wgl.dc,1,0,1,&query,&nativeCount); FBC* usableConfigs = OS_Alloc(nativeCount*sizeof(FBC));
+        int pixelFormat; PIXELFORMATDESCRIPTOR pfd2; window->context.wgl.dc = GetDC(window->win32.handle); static const int attribs2[] = {0x2010,0x2001,0x2013,0x2003,0x2011,0x2015,0x2017,0x2019,0x201b,0x2022,0x2023}; int values[11], i, nativeCount, usableCount = 0; const int query = 0x2000;
+        GPFAivARB(window->context.wgl.dc,1,0,1,&query,&nativeCount); FBC* usableConfigs = OS_Alloc(nativeCount*sizeof(FBC));
         for (i = 0; i < nativeCount; i++) { 
-            FBC* u = usableConfigs + usableCount; pixelFormat = i + 1; GPFAivARB(w->context.wgl.dc,pixelFormat,0,11,attribs2,values); if (values[0] == 0 || values[1] == 0 || (values[2] != 0x202b && values[2] != 0x202a) || values[3] == 0x2025 || values[4] !=  1) continue;
+            FBC* u = usableConfigs + usableCount; pixelFormat = i + 1; GPFAivARB(window->context.wgl.dc,pixelFormat,0,11,attribs2,values); if (values[0] == 0 || values[1] == 0 || (values[2] != 0x202b && values[2] != 0x202a) || values[3] == 0x2025 || values[4] !=  1) continue;
             u->redBits=values[5]; u->greenBits=values[6]; u->blueBits=values[7]; u->alphaBits=values[8]; u->depthBits=values[9]; u->stencilBits=values[10]; u->handle=pixelFormat; usableCount++;
         }
         const FBC* closest = ChooseFBConfig(usableConfigs,usableCount); if (!closest) { OS_Free(usableConfigs,nativeCount * sizeof(FBC)); DualLogError("No usable WGL framebuffer config\n"); OS_Exit(1); }
-        pixelFormat = (int)closest->handle; OS_Free(usableConfigs,nativeCount * sizeof(FBC)); DescribePixelFormat(w->context.wgl.dc,pixelFormat,sizeof(pfd2),&pfd2); SetPixelFormat(w->context.wgl.dc,pixelFormat,&pfd2);
-        w->context.wgl.handle = CCAARB(w->context.wgl.dc,NULL,gl43Attribs); w->context.makeCurrent=makeContextCurrentWGL; w->context.swapBuffers=swapBuffersWGL; w->context.swapInterval=swapIntervalWGL; w->context.getProcAddress=getProcAddressWGL;
-        if (!w->context.wgl.handle) { DualLogError("Failed to create an OpenGL 4.3 core context - GPU driver must support OpenGL 4.3 or newer\n"); OS_Exit(1); }
-        return w;
+        pixelFormat = (int)closest->handle; OS_Free(usableConfigs,nativeCount * sizeof(FBC)); DescribePixelFormat(window->context.wgl.dc,pixelFormat,sizeof(pfd2),&pfd2); SetPixelFormat(window->context.wgl.dc,pixelFormat,&pfd2);
+        window->context.wgl.handle = CCAARB(window->context.wgl.dc,NULL,gl43Attribs); window->context.makeCurrent=makeContextCurrentWGL; window->context.swapBuffers=swapBuffersWGL; window->context.swapInterval=swapIntervalWGL; window->context.getProcAddress=getProcAddressWGL;
+        if (!window->context.wgl.handle) { DualLogError("Failed to create an OpenGL 4.3 core context - GPU driver must support OpenGL 4.3 or newer\n"); OS_Exit(1); }
     }
 // End Windows section
 #else // LINUX
@@ -225,15 +223,15 @@ static const int gl43Attribs[] = {0x2091,4,0x2092,3,0x9126,1,0,0};
     typedef struct{int a; u64 b; int c; void *d; u64 e,f,g,h; int i,j,k,l; u32 m,keycode; int n;} XKeyEvent;          typedef struct{int a; u64 b; int c; Display *d; XID e,f,g; Time h; int i,j,k,l; u32 m,button; int n;}XButtonEvent;                       typedef struct{int a; u64 b; int c; Display *d; XID e,f,g; Time h; int x,y,i,j; u32 k; char l; int m;}XMotionEvent;
     typedef struct { int a; u64 b; int c; Display *d; XID e,f,g; Time h; int x,y; u8 i[32]; } XCrossingEvent;         typedef struct { int a; u64 b; i32 c; Display *d; XID e; int mode,f; } XFocusChangeEvent;    typedef struct { int a; u64 b; i32 c; Display *d; XID e,f,parent; int g,h,i; } XReparentEvent; typedef struct { int a; u64 b; i32 c; Display *d; XID e,f; int x,y,width,height,g; XID h; int i; } XConfigureEvent;
     typedef struct { int a; u64 b; int c; Display *d; XID window; Atom message_type; int format; union { char b[20]; short s[10]; long l[5]; } data; } XClientMessageEvent; typedef struct { int a; u64 b; int send_event; Display *c; XID window; } XAnyEvent;
-    typedef union _XEvent { int type; XAnyEvent xany; XKeyEvent xkey; XButtonEvent xbutton; XMotionEvent xmotion; XCrossingEvent xcrossing; XFocusChangeEvent xfocus; u8 p0[528]; XReparentEvent xreparent; XConfigureEvent xcfg; u8 p1[648]; XClientMessageEvent xclient; u8 p2[224]; } XEvent;       typedef struct { Visual *visual; u8 a[12]; int depth; u8 b[40]; } XVisualInfo; typedef int XContext; typedef XID RROutput,RRCrtc;
+    typedef union _XEvent { int type; XAnyEvent xany; XKeyEvent xkey; XButtonEvent xbutton; XMotionEvent xmotion; XCrossingEvent xcrossing; XFocusChangeEvent xfocus; u8 p0[528]; XReparentEvent xreparent; XConfigureEvent xcfg; u8 p1[648]; XClientMessageEvent xclient; u8 p2[224]; } XEvent;       typedef struct { Visual *visual; u8 a[12]; int depth; u8 b[40]; } XVisualInfo; typedef XID RROutput,RRCrtc;
     typedef struct { u8 a[32]; int noutput; u8 b[4]; RROutput *outputs; u8 c[16];  } XRRScreenResources;
     typedef struct { u8 a[8]; RRCrtc crtc; char *name; u8 b[8]; u64 mm_width,mm_height; Connection connection; u8 c[52]; } XRROutputInfo; typedef struct { u8 a[8]; i32 x,y; u32 width,height; XID mode; Rotation rotation; u8 b[36]; } XRRCrtcInfo; typedef XID GLXWindow,GLXDrawable; typedef struct __GLXFBConfig* GLXFBConfig; typedef struct __GLXcontext* GLXContext;
     typedef void(*__GLXextproc)();                            typedef XSizeHints*(*PFN_XAllocSizeHints)();                       typedef int(*PFN_XChangeProperty)(Display*,XID,Atom,Atom,int,int,const u8*,int);   typedef void(*PFN_XCID)(XcursorImage*);                         typedef void(*PFN_XRRFreeOutputInfo)(XRROutputInfo*);                    typedef XID(*PFN_XCreateColormap)(Display*,XID,Visual*,int);
-    typedef int(*PFN_XDefineCursor)(Display*,XID,XID);        typedef int(*PFN_XDisplayKeycodes)(Display*,int*,int*);            typedef Bool(*PFN_XFilterEvent)(XEvent*,XID);                                      typedef int(*PFN_XFindContext)(Display*,XID,XContext,XPointer*);typedef XID(*PFN_XCreateWindow)(Display*,XID,int,int,u32,u32,u32,int,u32,Visual*,u64,XSetWindowAttributes*);
+    typedef int(*PFN_XDefineCursor)(Display*,XID,XID);        typedef int(*PFN_XDisplayKeycodes)(Display*,int*,int*);            typedef Bool(*PFN_XFilterEvent)(XEvent*,XID);                                      typedef XID(*PFN_XCreateWindow)(Display*,XID,int,int,u32,u32,u32,int,u32,Visual*,u64,XSetWindowAttributes*);
     typedef int(*PFN_XFree)(void*);                           typedef int(*PFN_XGrabPointer)(Display*,XID,Bool,u32,int,int,XID,XID,Time);        typedef XVisualInfo*(*GLX_GVFFBCP)(Display*,GLXFBConfig);          typedef KeySym*(*PFN_XGetKeyboardMapping)(Display*,KeyCode,int,int*);    typedef Status(*PFN_XGetWMNormalHints)(Display*,XID,XSizeHints*,long*);
     typedef Atom(*PFN_XInternAtom)(Display*,const char*,Bool);typedef int(*PFN_XMapWindow)(Display*,XID);                        typedef int(*PFN_XMoveWindow)(Display*,XID,int,int);                               typedef int(*PFN_XMoveResizeWindow)(Display*,XID,int,int,u32,u32);       typedef int(*PFN_XGetWindowProperty)(Display*,XID,Atom,long,long,Bool,Atom,Atom*,int*,u64*,u64*,u8**);
     typedef Status(*PFN_XInitThreads)();                      typedef int(*PFN_XNextEvent)(Display*,XEvent*);                    typedef XRRCrtcInfo*(*PFN_XRRGetCrtcInfo)(Display*,XRRScreenResources*,RRCrtc);    typedef int(*PFN_XPending)(Display*);                           typedef Bool(*PFN_XQueryPointer)(Display*,XID,XID*,XID*,int*,int*,int*,int*,u32*);
-    typedef int(*PFN_XRaiseWindow)(Display*,XID);             typedef int(*PFN_XSaveContext)(Display*,XID,XContext,const char*); typedef int(*PFN_XResizeWindow)(Display*,XID,u32,u32);                             typedef XcursorImage*(*PFN_XCIC)(int,int);                      typedef Status(*PFN_XSendEvent)(Display*,XID,Bool,long,XEvent*);         typedef int(*PFN_XSetInputFocus)(Display*,XID,int,Time);
+    typedef int(*PFN_XRaiseWindow)(Display*,XID);             typedef int(*PFN_XResizeWindow)(Display*,XID,u32,u32);                             typedef XcursorImage*(*PFN_XCIC)(int,int);                      typedef Status(*PFN_XSendEvent)(Display*,XID,Bool,long,XEvent*);         typedef int(*PFN_XSetInputFocus)(Display*,XID,int,Time);
     typedef void(*GLX_SBP)(Display*,GLXDrawable);             typedef Status(*PFN_XSetWMProtocols)(Display*,XID,Atom*,int);      typedef Bool(*PFN_XTranslateCoordinates)(Display*,XID,XID,int,int,int*,int*,XID*); typedef int(*PFN_XUndefineCursor)(Display*,XID);                typedef void(*PFN_XSetWMNormalHints)(Display*,XID,XSizeHints*);          typedef int(*PFN_XWarpPointer)(Display*,XID,XID,int,int,u32,u32,int,int);
     typedef void(*PFN_XRRFreeCrtcInfo)(XRRCrtcInfo*);         typedef int(*PFN_XUngrabPointer)(Display*,Time);                   typedef void(*PFN_XRRFreeScreenResources)(XRRScreenResources*);                    typedef Display*(*PFN_XOpenDisplay)(const char*);               typedef XRROutputInfo*(*PFN_XRRGetOutputInfo)(Display*,XRRScreenResources*,RROutput);
     typedef RROutput(*PFN_XRRGetOutputPrimary)(Display*,XID); typedef void(*PFN_XRRSelectInput)(Display*,XID,int);               typedef XRRScreenResources*(*PFN_XRRGetScreenResourcesCurrent)(Display*,XID);      typedef int(*PFN_XRRUpdateConfiguration)(XEvent*);              typedef Bool(*PFN_XCheckTypedWindowEvent)(Display*,XID,int,XEvent*);     typedef Status(*PFN_XGetWindowAttributes)(Display*,XID,XWindowAttributes*);
@@ -242,35 +240,35 @@ static const int gl43Attribs[] = {0x2091,4,0x2092,3,0x9126,1,0,0};
     typedef GLXWindow(*GLX_CWP)(Display*,GLXFBConfig,XID,const int*); typedef GLXContext(*GLX_CCAA)(Display*,GLXFBConfig,GLXContext,Bool,const int*); typedef struct WSCtxGLX { GLXContext handle; GLXWindow window; } WSCtxGLX;
     typedef struct WSLibGLX { void* handle; GLX_CFBCP ChooseFBConfigs; GLX_MCP MakeCurrent; GLX_SBP SwapBuffers; GLX_GVFFBCP GetVisualFromFBConfig; GLX_CWP CreateWindow; GLX_GPAP GetProcAddress; GLX_SIEP SwapIntervalEXT; GLX_CCAA CreateContextAttribsARB; } WSLibGLX;
     typedef struct WSWinX11 { XID colormap; XID handle,parent; int width,height,xpos,ypos,lastCurX,lastCurY,warpCursorPosX,warpCursorPosY; } WSWinX11;
-    typedef struct WSLibX11 { Display* display; int screen; XID root; XID hiddenCursorHandle; XContext context; i16 keycodes[256]; double restoreCurPosX, restoreCurPosY; WSWin* disabledCursorWindow; Atom NET_SUPPORTED,WM_PROTOCOLS,WM_DELETE_WINDOW,NWM_NAME,NWM_ICON,NWM_PING,NWM_WINDOW_TYPE,NWM_WINDOW_TYPE_NORMAL,NWM_STATE,NWM_STATE_FULLSCREEN,NET_ACTIVE_WINDOW,MOTIF_WM_HINTS,UTF8_STRING;
+    typedef struct WSLibX11 { Display* display; int screen; XID root; XID hiddenCursorHandle; i16 keycodes[256]; double restoreCurPosX, restoreCurPosY; WSWin* disabledCursorWindow; Atom NET_SUPPORTED,WM_PROTOCOLS,WM_DELETE_WINDOW,NWM_NAME,NWM_ICON,NWM_PING,NWM_WINDOW_TYPE,NWM_WINDOW_TYPE_NORMAL,NWM_STATE,NWM_STATE_FULLSCREEN,NET_ACTIVE_WINDOW,MOTIF_WM_HINTS,UTF8_STRING;
                               struct { void* handle; PFN_XAllocSizeHints AllocSizeHints; PFN_XChangeProperty ChangeProperty; PFN_XCheckTypedWindowEvent CheckTypedWindowEvent; PFN_XCreateColormap CreateColormap; PFN_XCreateWindow CreateWindow; PFN_XDefineCursor DefineCursor;
-                              PFN_XDisplayKeycodes DisplayKeycodes; PFN_XFilterEvent FilterEvent; PFN_XFindContext FindContext; PFN_XFree Free; PFN_XGetKeyboardMapping GetKeyboardMapping; PFN_XGetWMNormalHints GetWMNormalHints;
+                              PFN_XDisplayKeycodes DisplayKeycodes; PFN_XFilterEvent FilterEvent; PFN_XFree Free; PFN_XGetKeyboardMapping GetKeyboardMapping; PFN_XGetWMNormalHints GetWMNormalHints;
                               PFN_XGetWindowAttributes GetWindowAttributes; PFN_XGetWindowProperty GetWindowProperty; PFN_XGrabPointer GrabPointer; PFN_XInternAtom InternAtom; PFN_XMapWindow MapWindow; PFN_XMoveResizeWindow MoveResizeWindow; PFN_XMoveWindow MoveWindow; PFN_XPending Pending; 
-                              PFN_XQueryPointer QueryPointer; PFN_XRaiseWindow RaiseWindow; PFN_XResizeWindow ResizeWindow; PFN_XSaveContext SaveContext; PFN_XSendEvent SendEvent; PFN_XSetInputFocus SetInputFocus; PFN_XSetWMNormalHints SetWMNormalHints; PFN_XSetWMProtocols SetWMProtocols; PFN_XTranslateCoordinates TranslateCoordinates; PFN_XUndefineCursor UndefineCursor; PFN_XUngrabPointer UngrabPointer; PFN_XWarpPointer WarpPointer; } xlib;
+                              PFN_XQueryPointer QueryPointer; PFN_XRaiseWindow RaiseWindow; PFN_XResizeWindow ResizeWindow; PFN_XSendEvent SendEvent; PFN_XSetInputFocus SetInputFocus; PFN_XSetWMNormalHints SetWMNormalHints; PFN_XSetWMProtocols SetWMProtocols; PFN_XTranslateCoordinates TranslateCoordinates; PFN_XUndefineCursor UndefineCursor; PFN_XUngrabPointer UngrabPointer; PFN_XWarpPointer WarpPointer; } xlib;
                               struct {void* handle; int eventBase; PFN_XRRFreeCrtcInfo FreeCrtcInfo; PFN_XRRFreeOutputInfo FreeOutputInfo; PFN_XRRFreeScreenResources FreeScreenResources; PFN_XRRGetCrtcInfo GetCrtcInfo; PFN_XRRGetOutputInfo GetOutputInfo; PFN_XRRGetOutputPrimary GetOutputPrimary; PFN_XRRGetScreenResourcesCurrent GetScreenResourcesCurrent; PFN_XRRSelectInput SelectInput; PFN_XRRUpdateConfiguration UpdateConfiguration;}randr;} WSLibX11;
-    PFN_XNextEvent XNextEvent; typedef struct WSMonX11 { RROutput output; RRCrtc crtc; } WSMonX11; static void GetCursorPosV(WSWin*,double*,double*),SetCurV(WSWin*,double,double);
-    struct WSLib {WSMon** monitors; int monitorCount; WSLibX11 x11; WSLibGLX glx;}; struct WSCtx {void (*makeCurrent)(WSWin*); void (*swapBuffers)(WSWin*); void (*swapInterval)(int); WSP (*getProcAddress)(const char*); WSCtxGLX glx;}; struct WSWin{i32 decorated; char mouseButtons[MAX_MOUSE_BUTTONS],keys[WS_KEYCOUNT]; double virtualCursorPosX,virtualCursorPosY; WSCtx context; WSWinX11 x11;}; struct WSMon{WSMonX11 x11;};
+    PFN_XNextEvent XNextEvent; typedef struct WSMonX11 { RROutput output; RRCrtc crtc; } WSMonX11; static void GetCursorPosV(double*,double*),SetCurV(double,double);
+    struct WSLib {WSMon** monitors; int monitorCount; WSLibX11 x11; WSLibGLX glx;}; struct WSCtx {void (*makeCurrent)(void); void (*swapBuffers)(void); void (*swapInterval)(int); WSP (*getProcAddress)(const char*); WSCtxGLX glx;}; struct WSWin{i32 decorated; char mouseButtons[MAX_MOUSE_BUTTONS],keys[WS_KEYCOUNT]; double virtualCursorPosX,virtualCursorPosY; WSCtx context; WSWinX11 x11;}; struct WSMon{WSMonX11 x11;};
     WSP PlatformGetModuleSymbol(void* m, const char* n) { return dlsym(m,n); }
-    u64 WinSysGetWindowPropertyX11(XID win, Atom prop, Atom type, u8** val) { Atom actType; i32 actFmt; u64 itemCount,bytesAfter; WinSys.x11.xlib.GetWindowProperty(WinSys.x11.display,win,prop,0,2147483647,0,type,&actType,&actFmt,&itemCount,&bytesAfter,val); return itemCount; }
-    static void sendEventToWM(WSWin* w, Atom type, i64 a, i64 b, i64 c, i64 d, i64 f) { XEvent e={33}; e.xclient.window = w->x11.handle; e.xclient.format = 32; e.xclient.message_type = type; e.xclient.data.l[0]=a; e.xclient.data.l[1]=b; e.xclient.data.l[2]=c; e.xclient.data.l[3]=d; e.xclient.data.l[4]=f; WinSys.x11.xlib.SendEvent(WinSys.x11.display,WinSys.x11.root,0,(1L<<19)|(1L<<20),&e); }
-    static void updateNormalHints(WSWin* w, int w_, int h) { XSizeHints* hs=WinSys.x11.xlib.AllocSizeHints(); i64 s; WinSys.x11.xlib.GetWMNormalHints(WinSys.x11.display,w->x11.handle,hs,&s); hs->flags &= ~((1L<<4)|(1L<<5)|(1L<<7)); hs->flags|=((1L<<4)|(1L<<5)); hs->min_width=hs->max_width=w_; hs->min_height=hs->max_height=h; WinSys.x11.xlib.SetWMNormalHints(WinSys.x11.display,w->x11.handle,hs); WinSys.x11.xlib.Free(hs); }
-    INLINE void updateCursorImage(WSWin* w) { if (WinSys.x11.disabledCursorWindow != w) { WinSys.x11.xlib.UndefineCursor(WinSys.x11.display,w->x11.handle); } else { WinSys.x11.xlib.DefineCursor(WinSys.x11.display,w->x11.handle,WinSys.x11.hiddenCursorHandle); } }
-    static void captureCursor(WSWin* w) { WinSys.x11.xlib.GrabPointer(WinSys.x11.display,w->x11.handle,1,(1L<<2)|(1L<<3)|(1L<<6),1,1,w->x11.handle,0L,0L); }
+    u64 WinSysGetWindowPropertyX11(XID win, Atom prop, Atom type, u8** val) { Atom actType; i32 actFmt; u64 itemCount,bytesAfter; *val=NULL; if (!WinSys.x11.display || !win) return 0; WinSys.x11.xlib.GetWindowProperty(WinSys.x11.display,win,prop,0,2147483647,0,type,&actType,&actFmt,&itemCount,&bytesAfter,val); return itemCount; }
+    static void sendEventToWM(Atom type, i64 a, i64 b, i64 c, i64 d, i64 f) { XEvent e={33}; e.xclient.window = window->x11.handle; e.xclient.format = 32; e.xclient.message_type = type; e.xclient.data.l[0]=a; e.xclient.data.l[1]=b; e.xclient.data.l[2]=c; e.xclient.data.l[3]=d; e.xclient.data.l[4]=f; WinSys.x11.xlib.SendEvent(WinSys.x11.display,WinSys.x11.root,0,(1L<<19)|(1L<<20),&e); }
+    static void updateNormalHints(int w_, int h) { XSizeHints* hs=WinSys.x11.xlib.AllocSizeHints(); i64 s; WinSys.x11.xlib.GetWMNormalHints(WinSys.x11.display,window->x11.handle,hs,&s); hs->flags &= ~((1L<<4)|(1L<<5)|(1L<<7)); hs->flags|=((1L<<4)|(1L<<5)); hs->min_width=hs->max_width=w_; hs->min_height=hs->max_height=h; WinSys.x11.xlib.SetWMNormalHints(WinSys.x11.display,window->x11.handle,hs); WinSys.x11.xlib.Free(hs); }
+    INLINE void updateCursorImage(void) { if (WinSys.x11.disabledCursorWindow != window) { WinSys.x11.xlib.UndefineCursor(WinSys.x11.display,window->x11.handle); } else { WinSys.x11.xlib.DefineCursor(WinSys.x11.display,window->x11.handle,WinSys.x11.hiddenCursorHandle); } }
+    static void captureCursor(void) { WinSys.x11.xlib.GrabPointer(WinSys.x11.display,window->x11.handle,1,(1L<<2)|(1L<<3)|(1L<<6),1,1,window->x11.handle,0L,0L); }
     static void releaseCursor() { WinSys.x11.xlib.UngrabPointer(WinSys.x11.display,0L); }
-    static void disableCursor(WSWin* w) { WinSys.x11.disabledCursorWindow=w; GetCursorPosV(w,&WinSys.x11.restoreCurPosX,&WinSys.x11.restoreCurPosY); updateCursorImage(w); captureCursor(w); }
-    static void enableCursor(WSWin* w) { WinSys.x11.disabledCursorWindow = NULL; releaseCursor(); SetCurV(w,WinSys.x11.restoreCurPosX,WinSys.x11.restoreCurPosY); updateCursorImage(w); }
+    static void disableCursor(void) { WinSys.x11.disabledCursorWindow=window; GetCursorPosV(&WinSys.x11.restoreCurPosX,&WinSys.x11.restoreCurPosY); updateCursorImage(); captureCursor(); }
+    static void enableCursor(void) { WinSys.x11.disabledCursorWindow = NULL; releaseCursor(); SetCurV(WinSys.x11.restoreCurPosX,WinSys.x11.restoreCurPosY); updateCursorImage(); }
     void SetWindowIcon(const WinSysIcon* image) {
         int lC=2+image[0].width*image[0].height; u64* icon=OS_Alloc(lC*sizeof(u64)), *t=icon; *t++=image[0].width; *t++=image[0].height; for (int j=0;j<image[0].width*image[0].height;++j) *t++=(((u64)image[0].pixels[j*4+0])<<16)|(((u64)image[0].pixels[j*4+1])<<8)|(((u64)image[0].pixels[j*4+2]))|(((u64)image[0].pixels[j*4+3])<<24);
         WinSys.x11.xlib.ChangeProperty(WinSys.x11.display,window->x11.handle,WinSys.x11.NWM_ICON,6,32,0,(u8*)icon,lC); OS_Free(icon,lC*sizeof(u64));
     }
-    static void GetWindowSize(WSWin* w, int* w_, int* h) { XWindowAttributes a; WinSys.x11.xlib.GetWindowAttributes(WinSys.x11.display,w->x11.handle,&a); *w_=a.width; *h=a.height; }
-    static void SetWindowSize(int w_, int h) { w_=vmax(1,w_); h=vmax(1,h); updateNormalHints(window,w_,h); WinSys.x11.xlib.ResizeWindow(WinSys.x11.display,window->x11.handle,w_,h); }
-    static void SetWindowMonitor(int x,int y,int w_,int h){updateNormalHints(window,w_,h); sendEventToWM(window,WinSys.x11.NWM_STATE,0,WinSys.x11.NWM_STATE_FULLSCREEN,0,1,0); WinSys.x11.xlib.MoveResizeWindow(WinSys.x11.display,window->x11.handle,x,y,w_,h); sendEventToWM(window,WinSys.x11.NWM_STATE,1,WinSys.x11.NWM_STATE_FULLSCREEN,0,1,0);}
-    i32 WindowVisible() { XWindowAttributes w; WinSys.x11.xlib.GetWindowAttributes(WinSys.x11.display,window->x11.handle,&w); return w.map_state==2; }
-    static void GetWindowPos(WSWin* w, int* x, int* y) { XID d; WinSys.x11.xlib.TranslateCoordinates(WinSys.x11.display,w->x11.handle,WinSys.x11.root,0,0,x,y,&d); }
-    static void SetWindowDecorated(WSWin* w,i32 e) { struct {u64 f,fun,dec; i64 im; u64 st;} h={0}; h.f=2; h.dec=e?1:0; WinSys.x11.xlib.ChangeProperty(WinSys.x11.display,w->x11.handle,WinSys.x11.MOTIF_WM_HINTS,WinSys.x11.MOTIF_WM_HINTS,32,0,(u8*)&h,sizeof(h)/sizeof(i64)); }
-    static void GetCursorPosV(WSWin* w, double* x, double* y) { XID r,c; int rx,ry,cx,cy; u32 m; WinSys.x11.xlib.QueryPointer(WinSys.x11.display,w->x11.handle,&r,&c,&rx,&ry,&cx,&cy,&m); *x=cx; *y=cy; }
-    static void SetCurV(WSWin* w, double x, double y) { w->x11.warpCursorPosX=(int)x; w->x11.warpCursorPosY=(int)y; WinSys.x11.xlib.WarpPointer(WinSys.x11.display,0L,w->x11.handle,0,0,0,0,(int)x,(int)y); }    
+    static void GetWindowSize(int* w_, int* h) { XWindowAttributes a; WinSys.x11.xlib.GetWindowAttributes(WinSys.x11.display,window->x11.handle,&a); *w_=a.width; *h=a.height; }
+    static void SetWindowSize(int w_, int h) { w_=vmax(1,w_); h=vmax(1,h); updateNormalHints(w_,h); WinSys.x11.xlib.ResizeWindow(WinSys.x11.display,window->x11.handle,w_,h); }
+    static void SetWindowMonitor(int x,int y,int w_,int h){updateNormalHints(w_,h); sendEventToWM(WinSys.x11.NWM_STATE,0,WinSys.x11.NWM_STATE_FULLSCREEN,0,1,0); WinSys.x11.xlib.MoveResizeWindow(WinSys.x11.display,window->x11.handle,x,y,w_,h); sendEventToWM(WinSys.x11.NWM_STATE,1,WinSys.x11.NWM_STATE_FULLSCREEN,0,1,0);}
+    i32 WindowVisible() { if (!window || !window->x11.handle || !WinSys.x11.display) return 0; XWindowAttributes w; WinSys.x11.xlib.GetWindowAttributes(WinSys.x11.display,window->x11.handle,&w); return w.map_state==2; }
+    static void GetWindowPos(int* x, int* y) { XID d; WinSys.x11.xlib.TranslateCoordinates(WinSys.x11.display,window->x11.handle,WinSys.x11.root,0,0,x,y,&d); }
+    static void SetWindowDecorated(i32 e) { struct {u64 f,fun,dec; i64 im; u64 st;} h={0}; h.f=2; h.dec=e?1:0; WinSys.x11.xlib.ChangeProperty(WinSys.x11.display,window->x11.handle,WinSys.x11.MOTIF_WM_HINTS,WinSys.x11.MOTIF_WM_HINTS,32,0,(u8*)&h,sizeof(h)/sizeof(i64)); }
+    static void GetCursorPosV(double* x, double* y) { XID r,c; int rx,ry,cx,cy; u32 m; WinSys.x11.xlib.QueryPointer(WinSys.x11.display,window->x11.handle,&r,&c,&rx,&ry,&cx,&cy,&m); *x=cx; *y=cy; }
+    static void SetCurV(double x, double y) { window->x11.warpCursorPosX=(int)x; window->x11.warpCursorPosY=(int)y; WinSys.x11.xlib.WarpPointer(WinSys.x11.display,0L,window->x11.handle,0,0,0,0,(int)x,(int)y); }
     static void PollMonitors() {
         XRRScreenResources* sr = WinSys.x11.randr.GetScreenResourcesCurrent(WinSys.x11.display,WinSys.x11.root); RROutput p = WinSys.x11.randr.GetOutputPrimary(WinSys.x11.display,WinSys.x11.root); int dC = WinSys.monitorCount; WSMon** d = NULL; if (dC) { d = OS_Alloc(WinSys.monitorCount*sizeof(WSMon*)); mcpy(d,WinSys.monitors,WinSys.monitorCount * sizeof(WSMon*)); }
         for (int i = 0;  i < sr->noutput;  i++) {
@@ -279,29 +277,29 @@ static const int gl43Attribs[] = {0x2091,4,0x2092,3,0x9126,1,0,0};
         } WinSys.x11.randr.FreeScreenResources(sr); for (int i=0;i<dC;++i)  {if (d[i]) { InputMonitor(d[i],0x40002,0); } } if (d) OS_Free(d,WinSys.monitorCount*sizeof(WSMon*));
     }
     static void processEvent(XEvent* e) {
-        static int firstFocus = 1; u32 kc = (e->type==2 || e->type==3) ? e->xkey.keycode : 0; if (e->type==WinSys.x11.randr.eventBase+1) { WinSys.x11.randr.UpdateConfiguration(e); PollMonitors(); return; } if (e->type==35) return; WSWin* w=NULL; if (WinSys.x11.xlib.FindContext(WinSys.x11.display,e->xany.window,WinSys.x11.context,(XPointer*)&w)!=0) return;
+        static int firstFocus = 1; u32 kc = (e->type==2 || e->type==3) ? e->xkey.keycode : 0; if (e->type==WinSys.x11.randr.eventBase+1) { WinSys.x11.randr.UpdateConfiguration(e); PollMonitors(); return; } if (e->type==35) return;
         switch (e->type) {
-            case 21: w->x11.parent=e->xreparent.parent; return;
-            case 2: case 3: { const int k = (kc > 255) ? KEY_UNKNOWN : WinSys.x11.keycodes[kc]; if (k==KEY_UNKNOWN) return; if (e->type == 3) { XEvent n; if(WinSys.x11.xlib.CheckTypedWindowEvent(WinSys.x11.display,e->xany.window,2,&n)){if(n.xkey.keycode == kc && n.xkey.h == e->xkey.h){InputKey(w->keys,k,INPUT_PRESS); return;}else{InputKey(w->keys,k,INPUT_RELEASE); processEvent(&n); return;}}} const int a=(e->type==2)?INPUT_PRESS:INPUT_RELEASE; InputKey(w->keys,k,a); return;}
+            case 21: window->x11.parent=e->xreparent.parent; return;
+            case 2: case 3: { const int k = (kc > 255) ? KEY_UNKNOWN : WinSys.x11.keycodes[kc]; if (k==KEY_UNKNOWN) return; if (e->type == 3) { XEvent n; if(WinSys.x11.xlib.CheckTypedWindowEvent(WinSys.x11.display,e->xany.window,2,&n)){if(n.xkey.keycode == kc && n.xkey.h == e->xkey.h){InputKey(window->keys,k,INPUT_PRESS); return;}else{InputKey(window->keys,k,INPUT_RELEASE); processEvent(&n); return;}}} const int a=(e->type==2)?INPUT_PRESS:INPUT_RELEASE; InputKey(window->keys,k,a); return;}
             case 4: case 5: {
                 const int b = e->xbutton.button; const int a = (e->type == 4) ? INPUT_PRESS : INPUT_RELEASE;
-                if (a == INPUT_PRESS && WinSys.x11.disabledCursorWindow != w) { disableCursor(w); } // Explicitly require a click to lock the mouse
-                if (b == 1) InputMouseClick(w->mouseButtons,LMB,a); else if (b == 2) InputMouseClick(w->mouseButtons,MOUSE_BUTTON_MIDDLE,a); else if (b == 3) InputMouseClick(w->mouseButtons,RMB,a); else if (a == INPUT_PRESS && b == 4) Sys_Input.scrollDelta += 1.0; else if (a == INPUT_PRESS && b == 5) Sys_Input.scrollDelta -= 1.0; else if (b > 7) InputMouseClick(w->mouseButtons,b - 5,a); return; }
-            case 7: { const int x=e->xcrossing.x,y=e->xcrossing.y; InputCursorPos(&w->virtualCursorPosX,&w->virtualCursorPosY,x,y); w->x11.lastCurX=x; w->x11.lastCurY=y; return; }
+                if (a == INPUT_PRESS && WinSys.x11.disabledCursorWindow != window) { disableCursor(); } // Explicitly require a click to lock the mouse
+                if (b == 1) InputMouseClick(window->mouseButtons,LMB,a); else if (b == 2) InputMouseClick(window->mouseButtons,MOUSE_BUTTON_MIDDLE,a); else if (b == 3) InputMouseClick(window->mouseButtons,RMB,a); else if (a == INPUT_PRESS && b == 4) Sys_Input.scrollDelta += 1.0; else if (a == INPUT_PRESS && b == 5) Sys_Input.scrollDelta -= 1.0; else if (b > 7) InputMouseClick(window->mouseButtons,b - 5,a); return; }
+            case 7: { const int x=e->xcrossing.x,y=e->xcrossing.y; InputCursorPos(&window->virtualCursorPosX,&window->virtualCursorPosY,x,y); window->x11.lastCurX=x; window->x11.lastCurY=y; return; }
             case 6/*MotionNotify*/: { 
                 const int x=e->xmotion.x, y=e->xmotion.y;
-                if (x!=w->x11.warpCursorPosX || y!=w->x11.warpCursorPosY) { if(WinSys.x11.disabledCursorWindow!=w) return; InputCursorPos(&w->virtualCursorPosX,&w->virtualCursorPosY,w->virtualCursorPosX + (x - w->x11.lastCurX),w->virtualCursorPosY + (y - w->x11.lastCurY)); int w_,h; GetWindowSize(w,&w_,&h);/*Re-center ONLY in response to physical motion to prevent WM feedback loops*/ SetCurV(w, w_/2, h/2); }
-                w->x11.lastCurX=x; w->x11.lastCurY=y; 
+                if (x!=window->x11.warpCursorPosX || y!=window->x11.warpCursorPosY) { if(WinSys.x11.disabledCursorWindow!=window) return; InputCursorPos(&window->virtualCursorPosX,&window->virtualCursorPosY,window->virtualCursorPosX + (x - window->x11.lastCurX),window->virtualCursorPosY + (y - window->x11.lastCurY)); int w_,h; GetWindowSize(&w_,&h);/*Re-center ONLY in response to physical motion to prevent WM feedback loops*/ SetCurV(w_/2, h/2); }
+                window->x11.lastCurX=x; window->x11.lastCurY=y; 
                 return; }
             case 22: {
-                if (e->xcfg.width!=w->x11.width || e->xcfg.height!=w->x11.height) { w->x11.width=e->xcfg.width; w->x11.height=e->xcfg.height; UpdateScreenSize(e->xcfg.width,e->xcfg.height); }
+                if (e->xcfg.width!=window->x11.width || e->xcfg.height!=window->x11.height) { window->x11.width=e->xcfg.width; window->x11.height=e->xcfg.height; UpdateScreenSize(e->xcfg.width,e->xcfg.height); }
                 int x=e->xcfg.x, y=e->xcfg.y;
-                if (!e->xany.send_event && w->x11.parent!=WinSys.x11.root) { XID d; WinSys.x11.xlib.TranslateCoordinates(WinSys.x11.display,w->x11.parent,WinSys.x11.root,x,y,&x,&y,&d); }
-                w->x11.xpos=x; w->x11.ypos=y;
+                if (!e->xany.send_event && window->x11.parent!=WinSys.x11.root) { XID d; WinSys.x11.xlib.TranslateCoordinates(WinSys.x11.display,window->x11.parent,WinSys.x11.root,x,y,&x,&y,&d); }
+                window->x11.xpos=x; window->x11.ypos=y;
                 return; }
             case 33: { if(WinSys.x11.xlib.FilterEvent(e,0L) || e->xclient.message_type==0L) return; if (e->xclient.message_type==WinSys.x11.WM_PROTOCOLS) {const Atom p=e->xclient.data.l[0]; if (p==0L) return; if (p == WinSys.x11.WM_DELETE_WINDOW) OS_Exit(0); if (p == WinSys.x11.NWM_PING) { XEvent r=*e; r.xclient.window=WinSys.x11.root; WinSys.x11.xlib.SendEvent(WinSys.x11.display,WinSys.x11.root,0,(1L<<19)|(1L<<20),&r); }} return; }
-            case  9: { if (e->xfocus.mode==1 || e->xfocus.mode==2) return; if (firstFocus) { disableCursor(w); firstFocus = 0; } InputWindowFocus(1); return; }
-            case 10: { if (e->xfocus.mode==1 || e->xfocus.mode==2) return; enableCursor(w); InputWindowFocus(0); return; }
+            case  9: { if (e->xfocus.mode==1 || e->xfocus.mode==2) return; if (firstFocus) { disableCursor(); firstFocus = 0; } InputWindowFocus(1); return; }
+            case 10: { if (e->xfocus.mode==1 || e->xfocus.mode==2) return; enableCursor(); InputWindowFocus(0); return; }
         }
     }
     void GetMonitorFullarea(WSMon* m, int* x, int* y, int* w, int* h) { XRRScreenResources* sr = WinSys.x11.randr.GetScreenResourcesCurrent(WinSys.x11.display,WinSys.x11.root); XRRCrtcInfo* ci = WinSys.x11.randr.GetCrtcInfo(WinSys.x11.display,sr,m->x11.crtc); if (ci) { *x = ci->x; *y = ci->y; *w = ci->width; *h = ci->height; WinSys.x11.randr.FreeCrtcInfo(ci); } else { *x = 0; *y = 0; *w = 0; *h = 0; } WinSys.x11.randr.FreeScreenResources(sr);}
@@ -321,12 +319,13 @@ static const int gl43Attribs[] = {0x2091,4,0x2092,3,0x9126,1,0,0};
     }
     static Atom getAtomIfSupported(Atom* a, unsigned long c, const char* n) { const Atom t=WinSys.x11.xlib.InternAtom(WinSys.x11.display,n,0); for (unsigned long i=0;i<c;i++) if (a[i] == t) return t; return 0L; }
     void PollEvents() { WinSys.x11.xlib.Pending(WinSys.x11.display); while (((_XPrivDisplay)(WinSys.x11.display))->qlen) { XEvent e; XNextEvent(WinSys.x11.display,&e); processEvent(&e); } }
-    static void makeContextCurrentGLX(WSWin* w) { WinSys.glx.MakeCurrent(WinSys.x11.display,w->context.glx.window,w->context.glx.handle); }
-    static void swapBuffersGLX(WSWin* w) { WinSys.glx.SwapBuffers(WinSys.x11.display, w->context.glx.window); }
+    static void makeContextCurrentGLX(void) { WinSys.glx.MakeCurrent(WinSys.x11.display,window->context.glx.window,window->context.glx.handle); }
+    static void swapBuffersGLX(void) { WinSys.glx.SwapBuffers(WinSys.x11.display, window->context.glx.window); }
     static void swapIntervalGLX(int i) { WinSys.glx.SwapIntervalEXT(WinSys.x11.display,window->context.glx.window,i); }
     static WSP getProcAddressGLX(const char* p) { return WinSys.glx.GetProcAddress((const u8*) p); }
-    void SetWindowPosition(WSWin* w, int x, int y) {if (!WindowVisible()) { i64 s; XSizeHints* h=WinSys.x11.xlib.AllocSizeHints(); if (WinSys.x11.xlib.GetWMNormalHints(WinSys.x11.display,w->x11.handle,h,&s)) {h->flags|=(1L<<2); h->x=h->y=0; WinSys.x11.xlib.SetWMNormalHints(WinSys.x11.display,w->x11.handle,h);} WinSys.x11.xlib.Free(h); } WinSys.x11.xlib.MoveWindow(WinSys.x11.display,w->x11.handle,x,y); }
-    WSWin* VCreateWindow(WSWin* w, int width, int height) {
+    void SetWindowPosition(int x, int y) {if (!WindowVisible()) { i64 s; XSizeHints* h=WinSys.x11.xlib.AllocSizeHints(); if (WinSys.x11.xlib.GetWMNormalHints(WinSys.x11.display,window->x11.handle,h,&s)) {h->flags|=(1L<<2); h->x=h->y=0; WinSys.x11.xlib.SetWMNormalHints(WinSys.x11.display,window->x11.handle,h);} WinSys.x11.xlib.Free(h); } WinSys.x11.xlib.MoveWindow(WinSys.x11.display,window->x11.handle,x,y); }
+    void VCreateWindow(int width, int height) {
+        window = OS_Alloc(sizeof(WSWin)); mset(window,0,sizeof(*window)); window->decorated = 1;
         const char* names[]={"libGLX.so.0","libGL.so.1","libGL.so",NULL}; for (int i=0;names[i] && !WinSys.glx.handle;i++) { WinSys.glx.handle = dlopen(names[i],2); }
         WinSys.glx.ChooseFBConfigs=(GLX_CFBCP)PlatformGetModuleSymbol(WinSys.glx.handle,"glXChooseFBConfig");                  WinSys.glx.MakeCurrent = (GLX_MCP)PlatformGetModuleSymbol(WinSys.glx.handle,"glXMakeCurrent");        WinSys.glx.SwapBuffers = (GLX_SBP)PlatformGetModuleSymbol(WinSys.glx.handle,"glXSwapBuffers");  WinSys.glx.CreateWindow = (GLX_CWP)PlatformGetModuleSymbol(WinSys.glx.handle,"glXCreateWindow");
         WinSys.glx.GetVisualFromFBConfig = (GLX_GVFFBCP)PlatformGetModuleSymbol(WinSys.glx.handle,"glXGetVisualFromFBConfig"); WinSys.glx.GetProcAddress = (GLX_GPAP)PlatformGetModuleSymbol(WinSys.glx.handle,"glXGetProcAddress"); WinSys.glx.SwapIntervalEXT = (GLX_SIEP)getProcAddressGLX("glXSwapIntervalEXT");                 WinSys.glx.CreateContextAttribsARB = (GLX_CCAA)getProcAddressGLX("glXCreateContextAttribsARB");
@@ -334,23 +333,21 @@ static const int gl43Attribs[] = {0x2091,4,0x2092,3,0x9126,1,0,0};
         GLXFBConfig native=NULL; XVisualInfo* result; GLXFBConfig* nativeConfigs; int nativeCount; static const int chooseAttribs[] = {0x8011/*GLX_DRAWABLE_TYPE*/,1/*GLX_WINDOW_BIT*/, 0x8010/*GLX_RENDER_TYPE*/,1/*GLX_RGBA_BIT*/, 5/*GLX_DOUBLEBUFFER*/,1, 0};
         nativeConfigs = WinSys.glx.ChooseFBConfigs(WinSys.x11.display,WinSys.x11.screen,chooseAttribs,&nativeCount); if (nativeCount > 0) native = nativeConfigs[0]; WinSys.x11.xlib.Free(nativeConfigs); if (!native) { DualLogError("No usable GLX framebuffer config\n"); OS_Exit(1); }
         result = WinSys.glx.GetVisualFromFBConfig(WinSys.x11.display,native); Visual* visual=result->visual; int depth = result->depth; WinSys.x11.xlib.Free(result);
-        w->x11.colormap=WinSys.x11.xlib.CreateColormap(WinSys.x11.display,WinSys.x11.root,visual,0);
-        XSetWindowAttributes wa = {0}; wa.colormap = w->x11.colormap; wa.event_mask = 0x63807F;
-        w->x11.parent = WinSys.x11.root;
+        window->x11.colormap=WinSys.x11.xlib.CreateColormap(WinSys.x11.display,WinSys.x11.root,visual,0);
+        XSetWindowAttributes wa = {0}; wa.colormap = window->x11.colormap; wa.event_mask = 0x63807F;
+        window->x11.parent = WinSys.x11.root;
         int wxp=0,wyp=0; if (WinSys.monitorCount > 0) ComputeWindowPlacement((int)Sys_Settings.CurrentMonitor,&wxp,&wyp); else { DualLogError("No monitors!\n"); OS_Exit(1); }
-        w->x11.handle = WinSys.x11.xlib.CreateWindow(WinSys.x11.display,WinSys.x11.root,wxp,wyp,width,height,0,depth,1,visual,(1L<<1/*CWBackPixel*/)|(1L<<3)|(1L<<13)|(1L<<11),&wa);
-        WinSys.x11.xlib.SaveContext(WinSys.x11.display,w->x11.handle,WinSys.x11.context,(XPointer)w);
+        window->x11.handle = WinSys.x11.xlib.CreateWindow(WinSys.x11.display,WinSys.x11.root,wxp,wyp,width,height,0,depth,1,visual,(1L<<1/*CWBackPixel*/)|(1L<<3)|(1L<<13)|(1L<<11),&wa);
         Atom protocols[]={WinSys.x11.WM_DELETE_WINDOW,WinSys.x11.NWM_PING};
-        WinSys.x11.xlib.SetWMProtocols(WinSys.x11.display,w->x11.handle,protocols,2);
-        if (WinSys.x11.NWM_WINDOW_TYPE && WinSys.x11.NWM_WINDOW_TYPE_NORMAL) { Atom t=WinSys.x11.NWM_WINDOW_TYPE_NORMAL; WinSys.x11.xlib.ChangeProperty(WinSys.x11.display,w->x11.handle,WinSys.x11.NWM_WINDOW_TYPE,4,32,0,(u8*)&t,1); }
-        XSizeHints* sz = WinSys.x11.xlib.AllocSizeHints(); sz->flags|=((1L << 4)|(1L << 5)); sz->min_width=sz->max_width=width; sz->min_height=sz->max_height=height; sz->flags|=(1L << 9); sz->win_gravity=10; sz->x=wxp; sz->y=wyp; sz->flags|=(1L << 2); WinSys.x11.xlib.SetWMNormalHints(WinSys.x11.display,w->x11.handle,sz); WinSys.x11.xlib.Free(sz);
-        WinSys.x11.xlib.ChangeProperty(WinSys.x11.display,w->x11.handle,WinSys.x11.NWM_NAME,WinSys.x11.UTF8_STRING,8,0,(u8*)GAME_TITLE,sizeof(GAME_TITLE) - 1); 
-        GetWindowPos(w,&w->x11.xpos,&w->x11.ypos); GetWindowSize(w,&w->x11.width,&w->x11.height);
-        WinSys.x11.xlib.MapWindow(WinSys.x11.display,w->x11.handle);
-        w->context.glx.handle = WinSys.glx.CreateContextAttribsARB(WinSys.x11.display,native,NULL,1,gl43Attribs); w->context.glx.window = WinSys.glx.CreateWindow(WinSys.x11.display,native,w->x11.handle,NULL); w->context.makeCurrent = makeContextCurrentGLX; w->context.swapBuffers = swapBuffersGLX; w->context.swapInterval = swapIntervalGLX; w->context.getProcAddress = getProcAddressGLX;
-        if (!w->context.glx.handle) { DualLogError("Failed to create an OpenGL 4.3 core context via GLX - GPU driver must support OpenGL 4.3 or newer\n"); OS_Exit(1); } /*Compat: attribs request 4.3 core, so NULL means the driver cannot provide it*/
-        if (WinSys.x11.NET_ACTIVE_WINDOW) sendEventToWM(w,WinSys.x11.NET_ACTIVE_WINDOW,1,0,0,0,0); else { XWindowAttributes attr; if (WinSys.x11.xlib.GetWindowAttributes(WinSys.x11.display,w->x11.handle,&attr) && attr.map_state==2) { WinSys.x11.xlib.RaiseWindow(WinSys.x11.display,w->x11.handle); WinSys.x11.xlib.SetInputFocus(WinSys.x11.display,w->x11.handle,2,0L); } }
-        return w;
+        WinSys.x11.xlib.SetWMProtocols(WinSys.x11.display,window->x11.handle,protocols,2);
+        if (WinSys.x11.NWM_WINDOW_TYPE && WinSys.x11.NWM_WINDOW_TYPE_NORMAL) { Atom t=WinSys.x11.NWM_WINDOW_TYPE_NORMAL; WinSys.x11.xlib.ChangeProperty(WinSys.x11.display,window->x11.handle,WinSys.x11.NWM_WINDOW_TYPE,4,32,0,(u8*)&t,1); }
+        XSizeHints* sz = WinSys.x11.xlib.AllocSizeHints(); sz->flags|=((1L << 4)|(1L << 5)); sz->min_width=sz->max_width=width; sz->min_height=sz->max_height=height; sz->flags|=(1L << 9); sz->win_gravity=10; sz->x=wxp; sz->y=wyp; sz->flags|=(1L << 2); WinSys.x11.xlib.SetWMNormalHints(WinSys.x11.display,window->x11.handle,sz); WinSys.x11.xlib.Free(sz);
+        WinSys.x11.xlib.ChangeProperty(WinSys.x11.display,window->x11.handle,WinSys.x11.NWM_NAME,WinSys.x11.UTF8_STRING,8,0,(u8*)GAME_TITLE,sizeof(GAME_TITLE) - 1); 
+        GetWindowPos(&window->x11.xpos,&window->x11.ypos); GetWindowSize(&window->x11.width,&window->x11.height);
+        WinSys.x11.xlib.MapWindow(WinSys.x11.display,window->x11.handle);
+        window->context.glx.handle = WinSys.glx.CreateContextAttribsARB(WinSys.x11.display,native,NULL,1,gl43Attribs); window->context.glx.window = WinSys.glx.CreateWindow(WinSys.x11.display,native,window->x11.handle,NULL); window->context.makeCurrent = makeContextCurrentGLX; window->context.swapBuffers = swapBuffersGLX; window->context.swapInterval = swapIntervalGLX; window->context.getProcAddress = getProcAddressGLX;
+        if (!window->context.glx.handle) { DualLogError("Failed to create an OpenGL 4.3 core context via GLX - GPU driver must support OpenGL 4.3 or newer\n"); OS_Exit(1); } /*Compat: attribs request 4.3 core, so NULL means the driver cannot provide it*/
+        if (WinSys.x11.NET_ACTIVE_WINDOW) sendEventToWM(WinSys.x11.NET_ACTIVE_WINDOW,1,0,0,0,0); else { XWindowAttributes attr; if (WinSys.x11.xlib.GetWindowAttributes(WinSys.x11.display,window->x11.handle,&attr) && attr.map_state==2) { WinSys.x11.xlib.RaiseWindow(WinSys.x11.display,window->x11.handle); WinSys.x11.xlib.SetInputFocus(WinSys.x11.display,window->x11.handle,2,0L); } }
     }
 #endif // End Linux section
 FGL_AT glActiveTexture; FGL_AS glAttachShader; FGL_BB glBindBuffer;  FGL_BBB glBindBufferBase;    FGL_CPIV glGetProgramiv;FGL_CC glClearColor;    FGL_U4F glUniform4f;        FGL_BFB glBindFramebuffer;FGL_VP glViewport;    FGL_BVA glBindVertexArray; FGL_EVAA glEnableVertexAttribArray;         
@@ -360,8 +357,7 @@ FGL_C glClear;  FGL_DE glDrawElements;  FGL_U2UI glUniform2ui; FGL_UM4FV glUnifo
 FGL_E glEnable; FGL_FF glFrontFace;     FGL_GB glGenBuffers;   FGL_FBT2D glFramebufferTexture2D;FGL_GERR glGetError;  FGL_GFS glGenFramebuffers;   FGL_GT glGenTextures;     FGL_BSD glBufferSubData; FGL_MBR glMapBufferRange;   FGL_U1I glUniform1i;      FGL_T2D glTexImage2D; FGL_BIT glBindImageTexture;FGL_BT glBindTexture; FGL_BBR glBindBufferRange;
 FGL_GIQ glGenQueries; FGL_GQOU64 glGetQueryObjectui64v; FGL_BQ glBeginQuery; FGL_D glEndQuery; FGL_DAI glDrawArraysInstanced; FGL_BB glBlendFunc;  FGL_BF glBlitFramebuffer; FGL_T2D glTexSubImage2D; FGL_GTKP glGetTexLevelParameteriv; FGL_CBSD glCopyBufferSubData; FGL_CLBSD glClearBufferSubData; FGL_CISD glCopyImageSubData; FGL_CPIV glGetBufferParameteriv; FGL_GBSD glGetBufferSubData; FGL_GB glDeleteBuffers; FGL_MB glMemoryBarrier;
 void SetGLContext_GetFunctionPointers() {
-    WSWin* h=window;
-    #define X(n,t) n=(t)h->context.getProcAddress(#n);
+    #define X(n,t) n=(t)window->context.getProcAddress(#n);
     X(glClear,FGL_C)              X(glClearColor,FGL_CC)      X(glColorMask,FGL_CM)        X(glDepthFunc,FGL_DF)           X(glDepthMask,FGL_DM)               X(glDisable,FGL_D)             X(glEnableVertexAttribArray,FGL_EVAA) X(glEnable,FGL_E)   X(glFrontFace,FGL_FF)                 X(glGetError,FGL_GERR)            X(glGetIntegerv,FGL_GIV)
     X(glLineWidth,FGL_LW)         X(glReadPixels,FGL_RP)      X(glTexImage2D,FGL_T2D)      X(glViewport,FGL_VP)            X(glBindTexture,FGL_BT)             X(glDrawArrays,FGL_DA)         X(glDrawElements,FGL_DE)      X(glGenTextures,FGL_GT)     X(glActiveTexture,FGL_AT)             X(glBlendFuncSeparate,FGL_BFS)    X(glBindVertexArray,FGL_BVA)    X(glVertexAttribBinding,FGL_VAB)
     X(glBindBuffer,FGL_BB)        X(glBufferData,FGL_BD)      X(glGenBuffers,FGL_GB)       X(glUnmapBuffer,FGL_UB)         X(glAttachShader,FGL_AS)            X(glCompileShader,FGL_CS)      X(glCreateProgram,FGL_CP)     X(glCreateShader,FGL_CRS)   X(glDrawBuffers,FGL_DB)               X(glGetProgramiv,FGL_CPIV)        X(glGetShaderInfoLog,FGL_GSIL)  X(glGetProgramInfoLog,FGL_GPIL)     X(glGetShaderiv,FGL_GSIV)
@@ -375,15 +371,15 @@ void InputMonitor(WSMon* m, int a, int p) {
     if (a == 0x40001) {WinSys.monitorCount++; WinSys.monitors = WinSys.monitors ? OS_Realloc(WinSys.monitors,monitorAllocationSize,sizeof(WSMon*) * WinSys.monitorCount) : OS_Alloc(WinSys.monitorCount * sizeof(WSMon*)); monitorAllocationSize = WinSys.monitorCount * sizeof(WSMon*); if(p == 0){mmov(WinSys.monitors+1,WinSys.monitors,((size_t)WinSys.monitorCount-1)*sizeof(WSMon*)); WinSys.monitors[0]=m;}else WinSys.monitors[WinSys.monitorCount-1]=m;}
     else if (a == 0x40002) { for (int i=0;i<WinSys.monitorCount;++i) { if (WinSys.monitors[i] == m) { WinSys.monitorCount--; mmov(WinSys.monitors + i, WinSys.monitors + i + 1,((size_t) WinSys.monitorCount - i) * sizeof(WSMon*)); break; } } }
 }
-void InputWindowFocus(i32 f) { window_has_focus = f != 0; ignore_next_mouse_delta = true; WSWin* w = window; if (!f) { for (int k=0;k<WS_KEYCOUNT;++k) if (w->keys[k] == INPUT_PRESS) InputKey(w->keys,k,INPUT_RELEASE); for (int b=0;b<MAX_MOUSE_BUTTONS;++b) if (w->mouseButtons[b] == INPUT_PRESS) InputMouseClick(w->mouseButtons,b,INPUT_RELEASE); } }
-WSMon* GetCurrentMonitor() {int wx=0,wy=0,ww=0,wh=0,bA=0; GetWindowPos(window,&wx,&wy); GetWindowSize(window,&ww,&wh); WSMon *bM = WinSys.monitors[0]; for(int i=0;i<WinSys.monitorCount;++i){int mx,my,mw,mh; GetMonitorFullarea(WinSys.monitors[i],&mx,&my,&mw,&mh); int l=vmax(wx,mx),r=vmin(wx+ww,mx+mw), t=vmax(wy,my),b=vmin(wy+wh,my+mh); int area=(r>l&&b>t) ? (r-l)*(b-t) : 0; if(area > bA){bA =area; bM=WinSys.monitors[i];}} return bM;}
+void InputWindowFocus(i32 f) { window_has_focus = f != 0; ignore_next_mouse_delta = true; if (!f) { for (int k=0;k<WS_KEYCOUNT;++k) if (window->keys[k] == INPUT_PRESS) InputKey(window->keys,k,INPUT_RELEASE); for (int b=0;b<MAX_MOUSE_BUTTONS;++b) if (window->mouseButtons[b] == INPUT_PRESS) InputMouseClick(window->mouseButtons,b,INPUT_RELEASE); } }
+WSMon* GetCurrentMonitor() {int wx=0,wy=0,ww=0,wh=0,bA=0; GetWindowPos(&wx,&wy); GetWindowSize(&ww,&wh); WSMon *bM = WinSys.monitors[0]; for(int i=0;i<WinSys.monitorCount;++i){int mx,my,mw,mh; GetMonitorFullarea(WinSys.monitors[i],&mx,&my,&mw,&mh); int l=vmax(wx,mx),r=vmin(wx+ww,mx+mw), t=vmax(wy,my),b=vmin(wy+wh,my+mh); int area=(r>l&&b>t) ? (r-l)*(b-t) : 0; if(area > bA){bA =area; bM=WinSys.monitors[i];}} return bM;}
 int GetCurrentMonitorIndex() {WSMon* cur=GetCurrentMonitor(); if(!cur){return 0;} for(int i=0;i<WinSys.monitorCount;++i){ if(WinSys.monitors[i]==cur){return i;} } return 0; }
 void GetFrameExtents(int* l,int* t,int* r,int* b) {
 #if defined(_WIN32)
     RECT rc={0,0,0,0}; AdjustWindowRectEx(&rc,0x60A0000|0xC00000,0,0); *l=-rc.l; *t=-rc.t; *r=rc.r; *b=rc.b;
 #else
     static int cl=0,ct=0,cr=0,cb=0,have=0; *l=*t=*r=*b=0;
-    if(window && WinSys.x11.display){ Atom fe=WinSys.x11.xlib.InternAtom(WinSys.x11.display,"_NET_FRAME_EXTENTS",0); u8* raw=0; if(WinSysGetWindowPropertyX11(window->x11.handle,fe,6,(u8**)&raw)>=4){ long* v=(long*)raw; *l=(int)v[0]; *r=(int)v[1]; *t=(int)v[2]; *b=(int)v[3]; WinSys.x11.xlib.Free(raw); } }
+    if(window && window->x11.handle && WinSys.x11.display){ Atom fe=WinSys.x11.xlib.InternAtom(WinSys.x11.display,"_NET_FRAME_EXTENTS",0); u8* raw=0; if(WinSysGetWindowPropertyX11(window->x11.handle,fe,6,(u8**)&raw)>=4){ long* v=(long*)raw; *l=(int)v[0]; *r=(int)v[1]; *t=(int)v[2]; *b=(int)v[3]; WinSys.x11.xlib.Free(raw); } }
     if(*l||*t||*r||*b){ cl=*l; ct=*t; cr=*r; cb=*b; have=1; } else if(have){ *l=cl; *t=ct; *r=cr; *b=cb; }/*undecorated reads go stale: serve last decorated values*/
 #endif
 }
@@ -393,13 +389,13 @@ void ClampWindowSizeToMonitor() {
 }
 void ComputeWindowPlacement(int monIdx, int* px, int* py) { if (monIdx >= WinSys.monitorCount) { monIdx = 0; } WSMon* m=WinSys.monitors[monIdx]; int w = (int)Sys_Settings.ScreenWidth, h = (int)Sys_Settings.ScreenHeight, wx,wy,ww,wh,ddw,ddh, fl = 0; GetMonitorWorkarea(m,&wx,&wy,&ww,&wh); GetDecorationOverhead(&ddw,&ddh); int ft,fr,fb; GetFrameExtents(&fl,&ft,&fr,&fb); *px=(w==ww-ddw) ? wx+fl : wx+(ww-w)/2; *py=(h==wh-ddh) ? wy : wy+(wh-h)/2; }
 void PlaceWindowOnMonitor(int monIdx) {
-    int px,py; ComputeWindowPlacement(monIdx,&px,&py); SetWindowPosition(window,px,py); ignore_next_mouse_delta=true;
+    int px,py; ComputeWindowPlacement(monIdx,&px,&py); SetWindowPosition(px,py); ignore_next_mouse_delta=true;
     #if defined(_WIN32)
         void* hw = window->win32.handle; ShowWindow(hw,5); BringWindowToTop(hw); SetForegroundWindow(hw); SetFocus(hw);
     #endif
 }
 void ApplyStagedWindowedSizeOn(int monIdx) {
-    if (monIdx >= WinSys.monitorCount) { monIdx = 0; } if (resDropdownCount > 0) { if (resSelectedIdx >= resDropdownCount) { resSelectedIdx = vmax((i32)resDropdownCount - 1,0);} Sys_Settings.ScreenWidth = (u32)resModes[resSelectedIdx].w; Sys_Settings.ScreenHeight = (u32)resModes[resSelectedIdx].h; } Sys_Settings.Fullscreen = 0; window->decorated = 1; SetWindowDecorated(window,1);
+    if (monIdx >= WinSys.monitorCount) { monIdx = 0; } if (resDropdownCount > 0) { if (resSelectedIdx >= resDropdownCount) { resSelectedIdx = vmax((i32)resDropdownCount - 1,0);} Sys_Settings.ScreenWidth = (u32)resModes[resSelectedIdx].w; Sys_Settings.ScreenHeight = (u32)resModes[resSelectedIdx].h; } Sys_Settings.Fullscreen = 0; window->decorated = 1; SetWindowDecorated(1);
     WSMon* m = WinSys.monitors[monIdx]; int wx,wy,ww,wh; GetMonitorWorkarea(m,&wx,&wy,&ww,&wh); int ddw,ddh; GetDecorationOverhead(&ddw,&ddh); int w = vmax(vmin((int)Sys_Settings.ScreenWidth,ww - ddw),320), h = vmax(vmin((int)Sys_Settings.ScreenHeight,wh - ddh),200); Sys_Settings.ScreenWidth = (u16)w; Sys_Settings.ScreenHeight = (u16)h; 
     SetWindowSize(w,h); PlaceWindowOnMonitor(monIdx); UpdateScreenSize(w,h); resDropdownOpen = false; resHoverIdx = -1; SaveConfig();
 }
@@ -415,13 +411,13 @@ void GatherResolutionModesFor(int monIdx) {
 }
 void ChangeFullScreenWindowed(bool adjustToFit) {
     int ci=(int)Sys_Settings.CurrentMonitor; if(ci<0||ci>=WinSys.monitorCount){ci=0; Sys_Settings.CurrentMonitor=0;} WSMon* m = WinSys.monitors[ci]; int x,y,w,h; GetMonitorFullarea(m,&x,&y,&w,&h); int sddw,sddh; GetDecorationOverhead(&sddw,&sddh);
-    window->decorated = (i32)(!Sys_Settings.Fullscreen); SetWindowDecorated(window, (i32)(!Sys_Settings.Fullscreen));
+    window->decorated = (i32)(!Sys_Settings.Fullscreen); SetWindowDecorated((i32)(!Sys_Settings.Fullscreen));
     if (Sys_Settings.Fullscreen) { SetWindowMonitor(x,y,w,h); Sys_Settings.ScreenWidth  = w; Sys_Settings.ScreenHeight = h; }
     else {
         if (adjustToFit) { int ax,ay,aw,ah; GetMonitorWorkarea(m,&ax,&ay,&aw,&ah); if (aw-sddw>=320 && ah-sddh>=200) { Sys_Settings.ScreenWidth=aw-sddw; Sys_Settings.ScreenHeight=ah-sddh; } else { Sys_Settings.ScreenWidth=vmax(vmin((w*3)/4,1366),320); Sys_Settings.ScreenHeight=vmax(vmin((h*3)/4,768),200); } SetWindowSize((int)Sys_Settings.ScreenWidth,(int)Sys_Settings.ScreenHeight); }
         #if defined(_WIN32) /*decorated style recalc above restores frame*/
         #else
-            if(WinSys.x11.NWM_STATE && WinSys.x11.NWM_STATE_FULLSCREEN){ sendEventToWM(window,WinSys.x11.NWM_STATE,0,WinSys.x11.NWM_STATE_FULLSCREEN,0,1,0); }
+            if(WinSys.x11.NWM_STATE && WinSys.x11.NWM_STATE_FULLSCREEN){ sendEventToWM(WinSys.x11.NWM_STATE,0,WinSys.x11.NWM_STATE_FULLSCREEN,0,1,0); }
         #endif
         PlaceWindowOnMonitor(ci);
     } UpdateScreenSize(Sys_Settings.ScreenWidth,Sys_Settings.ScreenHeight);
@@ -759,11 +755,12 @@ INLINE RaycastHit RayBox(V3 origin, V3 dir, ShapeBox box, float maxDist) {
     for (int a = 0; a < 3; ++a) { if (vabs(d[a]) < 0.000001f) { if (vabs(o[a]) > he[a]) return h; } else { float t1 = (-he[a] - o[a]) / d[a], t2 = (he[a] - o[a]) / d[a]; float tNear = vmin(t1,t2), tFar = vmax(t1,t2), ns = (d[a] > 0.0f) ? -1.0f : 1.0f; if (tNear > tmin) { tmin = tNear; axis = a; asign = ns; } if (tFar < tmax) { tmax = tFar; } if (tmin > tmax) { return h; } } }
     if (axis < 0) { h.hit = true; h.distance = 0.0f; h.point = origin; h.normal = V3_ScaleByF(dir, -1.0f); return h; } V3 ln = {0.0f, 0.0f, 0.0f}; if (axis == 0) { ln.x = asign; } else if (axis == 1) { ln.y = asign; } else { ln.z = asign; } h.hit = true; h.distance = tmin; h.point = V3Add(origin, V3_ScaleByF(dir, tmin)); h.normal = quat_rot_v3(box.rot, ln); return h;
 }
+INLINE bool SlabHit(float o,float d,float a,float b,float* mn,float* mx) { if (vabs(d) < 0.00000001f) { if (o < a || o > b) return false; } else { float inv=1.0f/d; float t1=(a - o) * inv, t2=(b - o) * inv; if(t1 > t2){float t=t1; t1=t2; t2=t;} if(t1 > *mn){*mn=t1;} if(t2 < *mx){*mx=t2;} if (*mn > *mx) return false; } return true; }
 float BvhRayAABBHit(V3 o, V3 d, V3 a, V3 b, float m) {
     float mn = 0.0f, mx = m;
-    if (vabs(d.x) < 0.00000001f) { if (o.x < a.x || o.x > b.x) return -1.0f; } else { float inv=1.0f/d.x; float t1=(a.x - o.x) * inv, t2=(b.x - o.x) * inv; if(t1 > t2){float t=t1; t1=t2; t2=t;} if(t1 > mn){mn=t1;} if(t2 < mx){mx=t2;} if (mn > mx) return -1.0f; } /*X slab*/
-    if (vabs(d.y) < 0.00000001f) { if (o.y < a.y || o.y > b.y) return -1.0f; } else { float inv=1.0f/d.y; float t1=(a.y - o.y) * inv, t2=(b.y - o.y) * inv; if(t1 > t2){float t=t1; t1=t2; t2=t;} if(t1 > mn){mn=t1;} if(t2 < mx){mx=t2;} if (mn > mx) return -1.0f; } /*Y slab*/
-    if (vabs(d.z) < 0.00000001f) { if (o.z < a.z || o.z > b.z) return -1.0f; } else { float inv=1.0f/d.z; float t1=(a.z - o.z) * inv, t2=(b.z - o.z) * inv; if(t1 > t2){float t=t1; t1=t2; t2=t;} if(t1 > mn){mn=t1;} if(t2 < mx){mx=t2;} if (mn > mx) return -1.0f; } /*Z slab*/ return mn;
+    if (!SlabHit(o.x,d.x,a.x,b.x,&mn,&mx)) return -1.0f; /*X slab*/
+    if (!SlabHit(o.y,d.y,a.y,b.y,&mn,&mx)) return -1.0f; /*Y slab*/
+    if (!SlabHit(o.z,d.z,a.z,b.z,&mn,&mx)) return -1.0f; /*Z slab*/ return mn;
 }
 static u16 rayCellHeads[ARRSIZE],rayNext[INSTANCE_CNT]; static u32 rayGridFrame=U32_MAX;
 INLINE void RayGridRebuild() { rayGridFrame = globalframe; for (u32 c=0;c<ARRSIZE;++c) { rayCellHeads[c] = INSTANCE_CNT; } for (u16 i=0;i<World.instCount;++i){ u16 c=(u16)World.instances[i].cellIndex; if (c>=ARRSIZE){ c = (u16)PosGetCellCoords(World.position[i].x, World.position[i].z); } rayNext[i] = rayCellHeads[c]; rayCellHeads[c] = i; } }
@@ -875,7 +872,7 @@ __attribute__((noinline)) void RenderUIImageExtended(i16 x, i16 y, i16 width, i1
     glBindBuffer(GL_ARRAY_BUFFER, 0);
 }
 __attribute__((noinline)) void RenderUIImage(i16 x, i16 y, i16 width, i16 height, u32 texIndex) { RenderUIImageExtended(x,y,width,height,texIndex,0.0f,0.5f,0.5f,1.0f,1.0f,1.0f); }
-void RenderLoading(const char * restrict text) { glBindFramebuffer(GL_FRAMEBUFFER, 0); glClear(GL_COLOR_BUFFER_BIT); glViewport(0, 0, Sys_Settings.ScreenWidth, Sys_Settings.ScreenHeight); RenderTextC(683,384,T_WHITE,FONT_NORMAL,1,text); window->context.swapBuffers(window); }
+void RenderLoading(const char * restrict text) { glBindFramebuffer(GL_FRAMEBUFFER, 0); glClear(GL_COLOR_BUFFER_BIT); glViewport(0, 0, Sys_Settings.ScreenWidth, Sys_Settings.ScreenHeight); RenderTextC(683,384,T_WHITE,FONT_NORMAL,1,text); window->context.swapBuffers(); }
 void GenerateAndBindTexture(u32 *id, i32 internalFormat, i32 width, i32 height, u32 format, u32 type, i32 filt, u8* bmp) { if (*id == 0) { glGenTextures(1, id); } glBindTexture(GL_TEXTURE_2D,*id); glTexImage2D(GL_TEXTURE_2D,0,internalFormat,width,height,0,format,type,bmp); glTexParameteri(GL_TEXTURE_2D,0x2801/*GL_TEXTURE_MIN_FILTER*/,filt); glTexParameteri(GL_TEXTURE_2D,0x2800/*GL_TEXTURE_MAG_FILTER*/,filt); }
 void AddCamView(V3 p, Quaternion r, u8 fv, u16 w, u16 h, float nr, float fr) { if(camViewCount >= 64) { DualLogWarn("Too many cam views!  Skipped at %f %f %f\n",(double)p.x,(double)p.y,(double)p.z); return; } camViews[camViewCount] = (CamView){p,r,fv,w,h,nr,fr,(World.pauseRelativeTime + ((float)camViewCount * 0.05f) + 0.5f),false}; GenerateAndBindTexture(&camViewTextures[camViewCount],GL_RGBA8,w,h,GL_RGBA,GL_UNSIGNED_BYTE,0x2600/*GL_NEAREST*/,NULL); camViewCount++; }
 void UpdateScreenSize(i32 width, i32 height) {
@@ -1143,6 +1140,7 @@ static u16 AddShadMsh(SortedMesh *sm, u16 i, float *ps, u32 *is, bool *moved, u8
     if (vabs(sc.x) + vabs(sc.y) + vabs(sc.z) >= 0.1f) { Entity* e = &World.instances[i]; u16 mi = ((instanceIsLODArray[i] || Sys_Settings.ModelDetail < 1u) && e->lodIndex < mdlsCnt ? e->lodIndex : e->modelIndex); *sm = (SortedMesh){((u32)mi << 16) | e->texIndex,i,fm}; *is += i + sm->sortKey; *ps += World.position[i].x + World.position[i].y + World.position[i].z; if ((e->entflags & EF_MOVING) && !IdxIsNPC(e->index)) { *moved = true; } return 1u; }
     return 0u;
 }
+INLINE void PackShadowCaster(i32 i,u16 j) { sc_origIdx[i]=j; sc_posX[i]=World.position[j].x; sc_posY[i]=World.position[j].y; sc_posZ[i]=World.position[j].z; sc_radius[i]=World.radius[j]; sc_shadRadius[i]=World.radius[j] * 2.0f; }
 __attribute__((hot, target("avx2,fma"))) void RenderShadowmaps() {
     double shadowStartTime = get_timed(); V3 playerPos=World.position[PLAYER1], pf=World.instances[PLAYER1].forward; u16 numCandidates=0; i32 numCasters=0;
     for (u16 i = 0; i < World.loadedLights; ++i) {
@@ -1167,8 +1165,8 @@ __attribute__((hot, target("avx2,fma"))) void RenderShadowmaps() {
     if (shadowNextSlot+unslotted > MAX_SHADOWMAPS) { mset(shadowSlot, 0xFF, sizeof(shadowSlot)); mset(shadowFaces, 0, sizeof(shadowFaces)); shadowNextSlot = 0; }
     for (u16 i=INSTS_1ST_IDX;i<World.instCount;++i) { if(EntNotVisible(i,(World.instances[i].entflags & EF_NO_SHADOWS)) || IdxIsNPC(World.instances[i].index)){continue;} shadowCasterIndices[numCasters++]=i; if(numCasters >= INSTANCE_CNT){break;} }
     const u16 numCastersAligned = numCasters & ~7u;
-    for (i32 i=0;i<numCastersAligned;++i) { u16 j=shadowCasterIndices[i]; sc_origIdx[i]=j; sc_posX[i]=World.position[j].x; sc_posY[i]=World.position[j].y; sc_posZ[i]=World.position[j].z; sc_radius[i]=World.radius[j]; sc_shadRadius[i]=World.radius[j] * 2.0f; }
-    for (i32 i=numCastersAligned;i<numCasters;++i) { u16 j=shadowCasterIndices[i]; sc_posX[i]=World.position[j].x; sc_posY[i]=World.position[j].y; sc_posZ[i]=World.position[j].z; sc_radius[i]=World.radius[j]; sc_shadRadius[i]=World.radius[j] * 2.0f; sc_origIdx[i]=j; }
+    for (i32 i=0;i<numCastersAligned;++i) { u16 j=shadowCasterIndices[i]; PackShadowCaster(i,j); }
+    for (i32 i=numCastersAligned;i<numCasters;++i) { u16 j=shadowCasterIndices[i]; PackShadowCaster(i,j); }
     if (shadowLevel != (i8)World.curLev) { mset(shadowSlot, 0xFF, sizeof(shadowSlot)); mset(shadowFaces, 0, sizeof(shadowFaces)); mset(shadowPosSum, 0, sizeof(shadowPosSum)); mset(shadowIdSum, 0, sizeof(shadowIdSum)); shadowNextSlot = 0; shadowLevel = (i8)World.curLev; }
     glBindBuffer(GL_SSBO, shadowMapSSBO); glViewport(0, 0, SHADOW_MAP_SIZE, SHADOW_MAP_SIZE); 
     glUseProgram(shadowmapsSP);
@@ -1276,6 +1274,7 @@ void InitSunShadowmap() {
     glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_COMPARE_MODE,GL_COMPARE_REF_TO_TEXTURE); glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_COMPARE_FUNC,GL_LEQUAL);
     glGenFramebuffers(1,&sunShadowFBO); glBindFramebuffer(GL_FRAMEBUFFER,sunShadowFBO); glFramebufferTexture2D(GL_FRAMEBUFFER,GL_DEPTH_ATTACHMENT,GL_TEXTURE_2D,sunShadowTex,0); glDrawBuffers(0,NULL); glActiveTexture((u32)prevUnit); glBindFramebuffer(GL_FRAMEBUFFER,gBufferFBO);
 }
+INLINE float InstRenderRadius(u16 i) { Entity* e=&World.instances[i]; return (e->modelIndex < MAX_MDLS ? modelBounds[e->modelIndex] : 0.0f) * 2.0f * vmax(vmax(World.scale[i].x,World.scale[i].y),World.scale[i].z); }
 void RenderSunShadowmap() {    
     V3 sunDir=SunDirection(); sunDirection=sunDir;
     V3 target=World.position[PLAYER1];
@@ -1295,7 +1294,7 @@ void RenderSunShadowmap() {
     for (u16 i=INSTS_1ST_IDX;i<World.instCount;++i) {
         if (i == World.weaponVModelIndex) continue;
         Entity* e=&World.instances[i]; if (EntNotVisible(i,(e->entflags & EF_NO_SHADOWS))) continue;
-        float radius=(e->modelIndex < MAX_MDLS ? modelBounds[e->modelIndex] : 0.0f) * 2.0f * vmax(vmax(World.scale[i].x,World.scale[i].y),World.scale[i].z); if (!SphereInFrustum(sunShadowFrustum,World.position[i],radius)) continue;
+        float radius=InstRenderRadius(i); if (!SphereInFrustum(sunShadowFrustum,World.position[i],radius)) continue;
         u16 modelType=(instanceIsLODArray[i]||useDetail<1u)&&e->lodIndex<mdlsCnt?e->lodIndex:e->modelIndex;
         u32 sortKey=((u32)modelType<<16)|e->texIndex;
         glUniform1ui(0,i);
@@ -1385,7 +1384,7 @@ static __attribute__((hot)) void Render(bool camView, u8 camViewIdx) {
         Entity* e = &World.instances[i];
         V3 delta = V3_AsubB(World.position[i],playerPos);
         float distSqrd = V3_dot(delta,delta);
-        float radius = (e->modelIndex < MAX_MDLS ? modelBounds[e->modelIndex] : 0.0f) * 2.0f * vmax(vmax(World.scale[i].x,World.scale[i].y),World.scale[i].z);
+        float radius = InstRenderRadius(i);
         if (!SphereInFrustum(playerFrustumPlanes,World.position[i],radius)) { continue; }
         if (IdxIsPortalBlockingDoor(e->index)) { /*Extra checks only needed for opaque portal blocking doors.*/
             if (!(gridCellStates[e->cellIndex] & CELL_VISIBLE) && !NeighborhoodInPVS(e->cellX,e->cellZ,2u)/*!in pvs*/) { continue; }
@@ -1775,10 +1774,10 @@ void InitalizeEnvironment() {
     #else
         void* module = dlopen("libX11.so.6",2); PFN_XOpenDisplay XOpenDisplay = (PFN_XOpenDisplay)PlatformGetModuleSymbol(module,"XOpenDisplay"); Display* display = XOpenDisplay(NULL); WinSys.x11.display = display; WinSys.x11.xlib.handle = module;
         #define X(n) WinSys.x11.xlib.n = (PFN_X##n)PlatformGetModuleSymbol(WinSys.x11.xlib.handle, "X" #n);
-            X(AllocSizeHints) X(ChangeProperty) X(CheckTypedWindowEvent) X(CreateColormap)   X(CreateWindow) X(DefineCursor) X(DisplayKeycodes) X(FilterEvent) X(FindContext)  X(Free)        X(UngrabPointer) X(GetKeyboardMapping) X(GetWMNormalHints) X(GetWindowAttributes)  X(GetWindowProperty)    X(WarpPointer)
-            X(GrabPointer)    X(InternAtom)     X(MapWindow)             X(MoveResizeWindow) X(MoveWindow)   X(Pending)      X(QueryPointer)    X(RaiseWindow) X(ResizeWindow) X(SaveContext) X(SendEvent)     X(SetInputFocus)      X(SetWMNormalHints) X(SetWMProtocols)       X(TranslateCoordinates) X(UndefineCursor) 
+            X(AllocSizeHints) X(ChangeProperty) X(CheckTypedWindowEvent) X(CreateColormap)   X(CreateWindow) X(DefineCursor) X(DisplayKeycodes) X(FilterEvent)  X(Free)        X(UngrabPointer) X(GetKeyboardMapping) X(GetWMNormalHints) X(GetWindowAttributes)  X(GetWindowProperty)    X(WarpPointer)
+            X(GrabPointer)    X(InternAtom)     X(MapWindow)             X(MoveResizeWindow) X(MoveWindow)   X(Pending)      X(QueryPointer)    X(RaiseWindow) X(ResizeWindow) X(SendEvent)     X(SetInputFocus)      X(SetWMNormalHints) X(SetWMProtocols)       X(TranslateCoordinates) X(UndefineCursor) 
         #undef X
-        XNextEvent = (PFN_XNextEvent)PlatformGetModuleSymbol(WinSys.x11.xlib.handle,"XNextEvent"); WinSys.x11.screen = ((_XPrivDisplay)(WinSys.x11.display))->default_screen; WinSys.x11.root = (&((_XPrivDisplay)(WinSys.x11.display))->screens[WinSys.x11.screen])->root; WinSys.x11.context = 1; WinSys.x11.randr.handle = dlopen("libXrandr.so.2",2);
+        XNextEvent = (PFN_XNextEvent)PlatformGetModuleSymbol(WinSys.x11.xlib.handle,"XNextEvent"); WinSys.x11.screen = ((_XPrivDisplay)(WinSys.x11.display))->default_screen; WinSys.x11.root = (&((_XPrivDisplay)(WinSys.x11.display))->screens[WinSys.x11.screen])->root; WinSys.x11.randr.handle = dlopen("libXrandr.so.2",2);
         #define X(n) WinSys.x11.randr.n = (PFN_XRR##n)PlatformGetModuleSymbol(WinSys.x11.randr.handle,"XRR"#n);
             X(FreeCrtcInfo) X(FreeOutputInfo) X(FreeScreenResources) X(GetCrtcInfo) X(GetOutputInfo) X(GetOutputPrimary) X(GetScreenResourcesCurrent) X(SelectInput) X(UpdateConfiguration)
         #undef X
@@ -1810,8 +1809,7 @@ void InitalizeEnvironment() {
     Sys_Settings.ScreenWidth = vmax(Sys_Settings.ScreenWidth,320); Sys_Settings.ScreenHeight = vmax(Sys_Settings.ScreenHeight,200); Sys_Settings.SSR_RES = (u8)vmax(vmin((i32)Sys_Settings.SSR_RES,4),1); OS_Close(f); /*Get settings before setting window size.*/
     OS_Thread fontInitThr; OS_ThreadCreate(&fontInitThr,InitFontAtlasses_Thread,NULL);
     ClampWindowSizeToMonitor();
-    WSWin* w=OS_Alloc(sizeof(WSWin)); w->decorated=1;
-    window = VCreateWindow(w,Sys_Settings.ScreenWidth,Sys_Settings.ScreenHeight); PlaceWindowOnMonitor((int)Sys_Settings.CurrentMonitor); window->context.makeCurrent(window); ((WSWin*)window)->context.swapBuffers(((WSWin*)window)); SetGLContext_GetFunctionPointers();
+    VCreateWindow(Sys_Settings.ScreenWidth,Sys_Settings.ScreenHeight); PlaceWindowOnMonitor((int)Sys_Settings.CurrentMonitor); window->context.makeCurrent(); window->context.swapBuffers(); SetGLContext_GetFunctionPointers();
     i32 major = 0, minor = 0; glGetIntegerv(0x821B/*GL_MAJOR_VERSION*/,&major); glGetIntegerv(0x821C/*GL_MINOR_VERSION*/,&minor); if (major < 4 || (major == 4 && minor < 3)) { DualLogError("Need OpenGL >= 4.3, got %d.%d\n",major,minor); OS_Exit(1); }
     glBlendFuncSeparate(0x302/*GL_SRC_ALPHA*/,0x303/*GL_ONE_MINUS_SRC_ALPHA*/,1,0x303/*GL_ONE_MINUS_SRC_ALPHA*/); glClearColor(0,0,0,1);
     DualLog("Window creation and GL context......................................................took %.6f secs\n",get_timed() - game_start_time);
@@ -1833,12 +1831,10 @@ void InitalizeEnvironment() {
     glBindVertexBuffer(0,textVBO,0,5*sizeof(float)); glBindBuffer(GL_ARRAY_BUFFER,textVBO); glBufferData(GL_ARRAY_BUFFER,TEXT_VTX_FLOATS * sizeof(float),NULL,GL_DYNAMIC_DRAW);
     glBindVertexArray(debugLinesVAO); glBindBuffer(GL_ARRAY_BUFFER,debugLinesVBO); glBufferData(GL_ARRAY_BUFFER,MAX_LINEVRTS * sizeof(WireVrt),NULL,GL_DYNAMIC_DRAW);
     lineVerts = (WireVrt*)OS_Alloc((size_t)MAX_LINEVRTS * sizeof(WireVrt));
-    glVertexAttribFormat(0,3,GL_FLOAT,GL_FALSE,__builtin_offsetof(WireVrt,x)); glVertexAttribBinding(0,0); glEnableVertexAttribArray(0);
-    glVertexAttribFormat(1,4,GL_FLOAT,GL_FALSE,__builtin_offsetof(WireVrt,r)); glVertexAttribBinding(1,0); glEnableVertexAttribArray(1);
+    WireAttribs();
     glBindVertexBuffer(0,debugLinesVBO,0,sizeof(WireVrt)); glBindVertexArray(wireLinesVAO); glBindBuffer(GL_ARRAY_BUFFER,wireLinesVBO); glBufferData(GL_ARRAY_BUFFER,MAX_WIRELINE_QUADS*6*sizeof(WireVrt),NULL,GL_DYNAMIC_DRAW);
     wireVerts = (WireVrt*)OS_Alloc((size_t)MAX_WIRELINE_QUADS*6*sizeof(WireVrt));
-    glVertexAttribFormat(0,3,GL_FLOAT,GL_FALSE,__builtin_offsetof(WireVrt,x)); glVertexAttribBinding(0,0); glEnableVertexAttribArray(0);
-    glVertexAttribFormat(1,4,GL_FLOAT,GL_FALSE,__builtin_offsetof(WireVrt,r)); glVertexAttribBinding(1,0); glEnableVertexAttribArray(1);
+    WireAttribs();
     glBindVertexBuffer(0,wireLinesVBO,0,sizeof(WireVrt));
     glGenVertexArrays(1,&psysquadVAO); glGenBuffers(1,&psysquadVBO);
     float quadVerts[16]={-1.0f,-1.0f,0.0f,0.0f,1.0f,-1.0f,1.0f,0.0f,-1.0f,1.0f,0.0f,1.0f,1.0f,1.0f,1.0f,1.0f,}; 
@@ -1930,7 +1926,7 @@ i32 main() {
             glGetQueryObjectui64v(gpuQ[r][4],0x8866/*GL_QUERY_RESULT*/,&v); World.gpuCompMs   = (double)v * 0.000001; World.gpuFrameMs = World.gpuShadowMs + World.gpuPreMs + World.gpuMainMs + World.gpuSsrMs + World.gpuCompMs;
         }
         gpuQFrame=(gpuQFrame+1)%5;
-        ((WSWin*)window)->context.swapBuffers(((WSWin*)window));
+        window->context.swapBuffers();
         CHECK_GL_ERROR();
         static u32 dbgGameFrame = 0; if (!World.menuActive && !World.paused) { dbgGameFrame++; } static const u32 dbgFrm[] = {4, 100, 200, 500, 1000}; static const char* dbgLbl[] = {"   4"," 100"," 200"," 500","1000"};
         for (int d=0;d<5;d++) { if (dbgGameFrame == dbgFrm[d]) { DualLog("Frm %s timings:::GPU ms::All:%.2f Shad:%.2f Pre:%.2f Main:%.2f SSR:%.2f Comp:%.2f | CPU ms::Shad:%.3f Phys:%.3f Subs:%u Rend:%.3f PrePhys:%.3f Logic:%.3f Raycasts:%.3f(%u) | Shadmap draws:%u\n",dbgLbl[d],World.gpuFrameMs,World.gpuShadowMs,World.gpuPreMs,World.gpuMainMs,World.gpuSsrMs,World.gpuCompMs,shadowTime*1000,physTime*1000,World.substeps,renderTime*1000,prePhys*1000,gameTime*1000,raycastMs*1000,raycastCalls,shadDrawCalls); } }

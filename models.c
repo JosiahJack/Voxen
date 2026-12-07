@@ -816,6 +816,7 @@ AnimationClip mdlAnimClips[MAXANIM][MAX_ANIMCLIPS] = { // speed, frameStart, fra
     [52]={[A_LOOP_ALL]={1.0f,1,40,7446,24}},/*g_energmine*/  [53]={[A_LOOP_ALL]={1.0f,1,260,6076,24}},/*cyber_data*/ [54]={[A_LOOP_ALL]={1.0f,1,80,6336,24}},/*cyber_datafrag*/ [55]={[A_LOOP_ALL]={1.0f,1,100,6416,24}},/*cyber_exit*/                  [56]={[A_LOOP_ALL]={1.0f,1,99,6516,24}},/*cyber_ice*/ [57]={[A_LOOP_ALL]={1.0f,1,260,6615,24}},/*cyber_item*/ [58]={[A_INACTIVE]={1.0f,1,1,80,24},[A_ACTIVATED]={1.0f,2,2,81,24}},/*cyber_switch: 1=off, 2=on*/
 };
 void ChangeAnim(Entity* e, u8 c) { if (e->animationNum >= MAXANIM || c >= MAX_ANIMCLIPS) return; AnimationClip* clip=&mdlAnimClips[e->animationNum][c]; if (clip->framerate <= 0 || clip->speed <= 0 || e->clip == c) return; e->clip=c; e->frame=clip->frameStart; e->modelIndex=clip->frameStartModelIndex; e->currentFrameFinished=0.0; }
+INLINE u32 AdvanceClipAccum(Entity* e,const AnimationClip* clip,float animDT,u32* frameCount) { e->currentFrameFinished += animDT * clip->speed; float timePerFrame = 1.0f / (float)clip->framerate; *frameCount = clip->frameEnd - clip->frameStart + 1; if (e->currentFrameFinished < timePerFrame) { return 0; } u32 framesToAdvance = (u32)(e->currentFrameFinished / timePerFrame); e->currentFrameFinished -= (float)framesToAdvance * timePerFrame; return framesToAdvance; }
 void UpdateAnims() {
     if (World.paused || World.menuActive) { return; } static float lastPauseTime = 0.0f; if (lastPauseTime == 0.0f) { lastPauseTime = World.pauseRelativeTime; } float  animDT = (float)(World.pauseRelativeTime - lastPauseTime); lastPauseTime = World.pauseRelativeTime; if (animDT > 0.1f) { animDT = 0.1f; } if (animDT <= 0.0f) { return; } bool portalsNeedUpdated = false; u8 animTest = Cheats.animTest;
     for (u16 i = INSTS_1ST_IDX; i < INSTANCE_CNT; ++i) {
@@ -848,10 +849,10 @@ void UpdateAnims() {
             }
         }
         if (animTest || e->clip >= MAX_ANIMCLIPS){continue;}
-        AnimationClip* clip = (AnimationClip*)&mdlAnimClips[e->animationNum][e->clip]; if(e->entflags & EF_ASLEEP){e->modelIndex=clip->frameStartModelIndex; continue;} if (clip->framerate <= 0 || clip->speed <= 0) continue; e->currentFrameFinished += animDT * clip->speed; float timePerFrame = 1.0f / (float)clip->framerate;
-        if (e->currentFrameFinished >= timePerFrame) {
-            u32 framesToAdvance = (u32)(e->currentFrameFinished / timePerFrame), frameCount = clip->frameEnd - clip->frameStart + 1; u16 prevFrame = e->frame;
-            e->currentFrameFinished -= (float)framesToAdvance * timePerFrame; e->frame = clip->frameStart + ((e->frame - clip->frameStart + framesToAdvance) % frameCount); e->modelIndex = clip->frameStartModelIndex + (e->frame - clip->frameStart);
+        AnimationClip* clip = (AnimationClip*)&mdlAnimClips[e->animationNum][e->clip]; if(e->entflags & EF_ASLEEP){e->modelIndex=clip->frameStartModelIndex; continue;} if (clip->framerate <= 0 || clip->speed <= 0) continue; u32 frameCount; u32 framesToAdvance = AdvanceClipAccum(e,clip,animDT,&frameCount);
+        if (framesToAdvance) {
+            u16 prevFrame = e->frame;
+            e->frame = clip->frameStart + ((e->frame - clip->frameStart + framesToAdvance) % frameCount); e->modelIndex = clip->frameStartModelIndex + (e->frame - clip->frameStart);
             if (IdxIsDoor(e->index) && (e->clip == A_OPENING || e->clip == A_CLOSING) && (u32)prevFrame - clip->frameStart + framesToAdvance >= frameCount) { e->frame = clip->frameEnd; e->modelIndex = clip->frameStartModelIndex + (clip->frameEnd - clip->frameStart); }
             if (e->frame != prevFrame) e->animFinished = World.current_time;
             if (e->index == 585 && e->frame == 16) { /*prop_sparkingwire sparks effects*/ V3 sparkPos = V3Add(World.position[i],(V3){0.0f,-0.88f * World.scale[i].y,0.0f}); PlaySparkSound(sparkPos); SpawnImpPart(729,sparkPos,(V3){0.0f,1.0f,0.0f}); ai_effect_flash(sparkPos,(Color3){0.9f,0.8f,0.6f},2.84f,4.0f,0.2); }
@@ -861,9 +862,8 @@ void UpdateAnims() {
     if (World.weaponVModelIndex > 0 && World.weaponVModelIndex < INSTANCE_CNT) {
         Entity* e = &World.instances[World.weaponVModelIndex]; if (e->animationNum < MAXANIM && e->clip < MAX_ANIMCLIPS) { AnimationClip* clip = &mdlAnimClips[e->animationNum][e->clip];
             if (clip->framerate > 0 && clip->speed > 0) {
-                e->currentFrameFinished += animDT * clip->speed; float timePerFrame = 1.0f / (float)clip->framerate;
-                if (e->currentFrameFinished >= timePerFrame) {
-                    u32 framesToAdvance = (u32)(e->currentFrameFinished / timePerFrame), frameCount = clip->frameEnd - clip->frameStart + 1; e->currentFrameFinished -= (float)framesToAdvance * timePerFrame;
+                u32 frameCount; u32 framesToAdvance = AdvanceClipAccum(e,clip,animDT,&frameCount);
+                if (framesToAdvance) {
                     u32 offset = (e->frame >= clip->frameStart && e->frame <= clip->frameEnd) ? (e->frame - clip->frameStart) : 0; offset += framesToAdvance;
                     if (offset >= frameCount) { if (e->clip == A_IDLE) { offset = frameCount - 1; e->frame = clip->frameStart + offset; e->modelIndex = clip->frameStartModelIndex + offset; } else { AnimationClip* idle = &mdlAnimClips[e->animationNum][A_IDLE]; e->clip = A_IDLE; e->frame = idle->frameStart; e->modelIndex = idle->frameStartModelIndex; e->currentFrameFinished = 0.0f; } }
                     else { e->frame = clip->frameStart + offset; e->modelIndex = clip->frameStartModelIndex + offset; }

@@ -108,7 +108,7 @@ static void ai_muzzle_flash(Entity* self, i32 attackNum) {
 }
 INLINE V3 ai_sight_pos(Entity* e) { u16 idx=(u16)(e - World.instances); return V3Add(World.position[idx],quat_rot_v3(World.rotation[idx],sightPointOffsets[World.instances[idx].index - 419])); }
 INLINE V3 ai_gun_pos(Entity* e, i32 n) { u16 idx=(u16)(e - World.instances); u16 npc=World.instances[idx].index-419; V3 off=(n==3 && (aiMuzzleOffsets[npc].gunPoint2.x!=0.0f || aiMuzzleOffsets[npc].gunPoint2.y!=0.0f || aiMuzzleOffsets[npc].gunPoint2.z!=0.0f))?aiMuzzleOffsets[npc].gunPoint2:aiMuzzleOffsets[npc].gunPoint; if(off.x==0.0f && off.y==0.0f && off.z==0.0f) off=(V3){0.0f,sightPointOffsets[npc].y+0.3f,0.0f}; return V3Add(World.position[idx],quat_rot_v3(World.rotation[idx],off)); }
-static void ai_spawn_presets(const AIPresetSet* set, V3 pos) { for (u8 i=0;i<set->n;i++){const PSysDef* preset=PSysTypeGet(set->p[i]); if(!preset)continue; PSysDef def=*preset; def.pos=pos; PSysAddInternal(&def,U16_MAX,U16_MAX);} }
+static void ai_spawn_presets(const AIPresetSet* set, V3 pos) { for (u8 i=0;i<set->n;i++){PSysSpawnAt(set->p[i],pos,U16_MAX);} }
 static void ai_muzzle_particles(Entity* self, i32 attackNum) {
     u16 npc=(u16)(self->index-419); static const AIPresetSet aiMuzzleBursts[NUM_AI_TYPES][2] = {[1]={{{72},1}}, [3]={{{96,97,129},3}}, [4]={{{81},1}}, [5]={{{56,58},2}}, [8]={{{81,82},2},{{84,85},2}}, [9]={{{78},1}}, [10]={{{96,97,129},3}}, [11]={{{30,31,29,32},4},{{141,34},2}}, [12]={{{118,121,124},3}}, [13]={{{125},1},{{125},1}}, [14]={{{112,113,114},3}}, [19]={{{106,103,104,105},4}} };
     if (npc==18) { ai_spawn_presets(&aiMuzzleBursts[npc][1],ai_gun_pos(self,1)); ai_muzzle_flash(self,1); } if (attackNum == 1) return; ai_spawn_presets(&aiMuzzleBursts[npc][attackNum==3?1:0],ai_gun_pos(self,attackNum)); ai_muzzle_flash(self,attackNum);
@@ -277,10 +277,10 @@ static void SpawnNPCDeathBurst(Entity* self) {
                                                   [15]={-0.001f,0.85f,0.108f}/*HUMANOID MUTANT  deathBurst*/, [17]={0.186f,0.692f,-0.207f}/*VIRUS MUTANT bloodspurtsmallyellow child*/, [18]={-0.005f,-0.032f,-0.078f}/*SERVBOT deathBurst*/, [22]={0.0f,-0.563f,-0.029f}/*REPAIRBOT particle_deathburst*/, [23]={0.0f,-0.356f,0.0f}/*PLANT MUTANT particle_deathburst*/};
     V3 origin=V3Add(World.position[selfIdx],quat_rot_v3(World.rotation[selfIdx],npcDeathBurstOffset[npc]));
     const PSysDef* primary=PSysTypeGet(self->deathBurst);
-    if (primary) { PSysDef def=*primary; def.pos=origin; PSysAddInternal(&def,U16_MAX,U16_MAX); }
+    if (primary) { PSysSpawnAt(self->deathBurst,origin,U16_MAX); }
     const AIPresetSet aiDeathBursts[NUM_AI_TYPES] = { [0]={{6,50,51,49},4}, [3]={{129,102,126,101},4}, [5]={{53,55,135},3}, [10]={{53,55,135},3}, [11]={{53,55,135},3}, [12]={{117,116,119,120,122},5}, [17]={{17},1}, [19]={{109,107},2}, [22]={{129,102,126,133},4}, [23]={{102,126,128,130,131},5} };
     ai_spawn_presets(&aiDeathBursts[npc],origin);
-    if (npc == 10) { const PSysDef* blue = PSysTypeGet(37); if (blue) { PSysDef def = *blue; def.pos = V3Add(World.position[selfIdx],World.colliderCenter[selfIdx]); PSysAddInternal(&def,U16_MAX,U16_MAX); } }
+    if (npc == 10) { const PSysDef* blue = PSysTypeGet(37); if (blue) { PSysSpawnAt(37,V3Add(World.position[selfIdx],World.colliderCenter[selfIdx]),U16_MAX); } }
     if (npc == 6) { V3 b0=V3Add(origin,quat_rot_v3(World.rotation[selfIdx],(V3){0.389f,-0.842f,-0.274f})); V3 b1=V3Add(origin,quat_rot_v3(World.rotation[selfIdx],(V3){-0.3f,0.2f,-0.274f})); SpawnBeamTrail(167,b0,b1,(Color){0.8235294f,0.83748f,1.0f,1.0f}); }
     const u8 aiDeathBurstLightCount[NUM_AI_TYPES] = { [5]=5, [6]=1, [10]=2, [11]=3, [12]=6, [19]=1 };
     u8 lightCount=aiDeathBurstLightCount[npc];
@@ -373,9 +373,9 @@ static void ProjectileLaunched(Entity* self, i32 n) {
     V3 spos=n==1?ai_sight_pos(self):ai_gun_pos(self,n); u16 eidx=self->enemy; V3 targ=eidx ? self->targettingPosition : (V3){spos.x + self->forward.x*20.0f,spos.y,spos.z + self->forward.z*20.0f}; V3 dir=V3_Normalize(V3_AsubB(targ,spos)); u16 bb = SpawnDynamicObject(masterIdx>0?masterIdx:370);
     if (!EntIdxIsValid(bb)) return; Entity* proj=&World.instances[bb]; World.layer[bb]=L_NPCBullet; World.position[bb]=spos; proj->forward=dir; World.rotation[bb]=(masterIdx==489 && vabs(dir.y)<0.999f)?quat_look_rotation(dir,(V3){0.0f,1.0f,0.0f}):QuatFromToRotation((V3){0.0f,0.0f,1.0f},dir);
     if (IsLiveGrenade(proj->index)) GrenadeInit(bb); else { proj->damage=dd.damage; proj->strength=dd.penetration; proj->speed=dd.offense; } proj->attackType=dd.attackType; proj->recentMostActivator=sidx; ProjectileEffectImpactInitAfterLoad(bb);
-    if (masterIdx == 490) { const PSysDef* r0=PSysTypeGet(154); if (r0) { PSysDef d=*r0; d.pos=World.position[bb]; PSysAddInternal(&d,U16_MAX,bb); } const PSysDef* r1=PSysTypeGet(155); if (r1) { PSysDef d=*r1; d.pos=World.position[bb]; PSysAddInternal(&d,U16_MAX,bb); } }
+    if (masterIdx == 490) { PSysSpawnAt(154,World.position[bb],bb); PSysSpawnAt(155,World.position[bb],bb); }
     V3 shove = V3_ScaleByF(dir, launchSpd); if (World.instances[sidx].hasGrav) { shove.x += World.velocity[sidx].x; shove.z += World.velocity[sidx].z; } World.velocity[bb] = (V3){0}; AddForce(bb,shove,true); flag_set(&proj->entflags,EF_ACTIVE | EF_RIGIDBODY,true);
-    if (proj->index == 491) { const PSysDef* root = &particleTypeDefs[158]; PSysDef d = *root; d.pos = World.position[bb]; PSysAddInternal(&d,U16_MAX,bb); const PSysDef* ch = &particleTypeDefs[157]; PSysDef dc = *ch; dc.pos = World.position[bb]; PSysAddInternal(&dc,U16_MAX,bb); }
+    if (proj->index == 491) { PSysSpawnAt(158,World.position[bb],bb); PSysSpawnAt(157,World.position[bb],bb); }
 }
 static void AIExplodeAttack(Entity* self) { u16 selfIdx=(u16)(self - World.instances); float radius = npcTable[self->index - 419].attack3Radius; V3 epos = ai_sight_pos(self); DamageData dd = SetNPCData(self, 3); dd.damage = GetDamageTakeAmount(&dd); ApplyImpactForceSphere(&dd, epos, radius, dd.damage * 0.15f); TakeDamage(selfIdx, SetNPCData(self, 3)); }
 static void AIMakeAttack(Entity* self, AttType att, i32 ind) { if (ind < 1 || ind > 3){ind=1;/*Melee hitscan by default.*/} switch (att) { case Att_Melee:ProjectileRaycast(self,ind); return; case Att_HitS: case Att_PjBm:ProjectileRaycast(self,ind); break; case Att_Ball:ProjectileLaunched(self,ind); break; default: return; } World.fogFac += 1; }

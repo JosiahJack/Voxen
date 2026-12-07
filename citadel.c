@@ -327,7 +327,7 @@ void ApplyImpactForceSphere(DamageData* dd, V3 center, float radius, float baseV
         if (World.layer[i] & L_NPC) { impactVel *= 0.5f; } ApplyImpactForce(i,vmin(impactVel,(0.5f + 5.0f * EntMass(i)) * damageScale),normal,World.position[i]);
     }
 }
-static void SpawnExplosionPreset(u16 type,V3 pos) { const PSysDef* preset=PSysTypeGet(type); if(!preset)return; PSysDef def=*preset; def.pos=pos; PSysAddInternal(&def,U16_MAX,U16_MAX); }
+static void SpawnExplosionPreset(u16 type,V3 pos) { PSysSpawnAt(type,pos,U16_MAX); }
 void SpawnExplosionEffect(V3 pos, int explosionType) { switch (explosionType) { case 3:  SpawnExplosionPreset(165,pos); SpawnExplosionPreset(168,pos); break;/*GasExplosions*/ case 4:  SpawnExplosionPreset(162,pos); SpawnExplosionPreset(163,pos); SpawnExplosionPreset(164,pos); break;/*GrenadeEMPExplosions*/ default: SpawnExplosionPreset(  5,pos); SpawnExplosionPreset(  6,pos); break;/*GrenadeFragExplosions*/ } }
 void GrenadeExplode(u16 self) {
     if(self>=World.instCount)return; Entity* e = &World.instances[self]; if(!(e->entflags&EF_ACTIVE))return; flag_set(&e->entflags,EF_ACTIVE,false);
@@ -399,7 +399,7 @@ static void HideSelf(u16 self) { if (World.instances[self].index == 279) {return
 static void SpawnSecCpuNodeGibs(u16 self) {
     if (World.instances[self].index != 478) { return; } V3 p = World.position[self]; Quaternion r = World.rotation[self]; for (u16 gibConst = 840; gibConst <= 853; ++gibConst) { u16 gib = SpawnDynamicObject(gibConst); if (!EntIdxIsValid(gib) || gib == self) { continue; } World.position[gib] = p; World.rotation[gib] = r; World.velocity[gib] = (V3){0.0f, World.velocity[self].y, 0.0f}; World.instances[gib].hasGrav = true; World.instances[gib].cellX = World.instances[self].cellX; World.instances[gib].cellZ = World.instances[self].cellZ; World.instances[gib].cellIndex = World.instances[self].cellIndex; World.layer[gib] = L_Corpse; }
 }
-static void SpawnDeathEffectAt(u16 type, V3 pos) { const PSysDef* preset = PSysTypeGet(type); if (!preset) return; PSysDef def = *preset; def.pos = pos; PSysAddInternal(&def,U16_MAX,U16_MAX); }
+static void SpawnDeathEffectAt(u16 type, V3 pos) { PSysSpawnAt(type,pos,U16_MAX); }
 static void NPCDeath(u16 self) { if (World.instances[self].entflags & EF_DEAD_CHECKS_DONE) {return;} flag_set(&World.instances[self].entflags,EF_DEAD_CHECKS_DONE,true); CreateDeathEffects(self,World.instances[self].deathBurst); if (World.instances[self].index == 419/*npc_autobomb*/) play_wav("destroy/explosion1",AppliedFXVol(1.0f),World.position[self],true); if (npcTable[World.instances[self].index - 419].type == NPCType_Cyber) { SpawnDeathEffectAt(190,World.position[self]); SpawnDeathEffectAt(191,World.position[self]); DeleteInstance(self); } }
 static void ObjectDeath(u16 self) {
     static const char* const objDeathSnd[] = {"destroy/explode_minor","destroy/explosion3","destroy/explosion3",NULL,NULL,NULL/*458-463*/,"destroy/crate_break"/*464*/,"physics/impact_soft","physics/impact_soft","physics/impact_soft","physics/impact_soft","physics/impact_soft","physics/impact_soft","physics/impact_soft"/*465-471*/,"destroy/crate_break","destroy/crate_break","destroy/crate_break","destroy/crate_break","destroy/crate_break"/*472-476*/,

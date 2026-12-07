@@ -107,6 +107,7 @@ void DetermineVisibleCells(i32 startX, i32 startZ, u32* cs) {
         }
     }
 }
+static void PortalApplyEdgeState(Portal* prt, bool open) { u16 cellIdxA = (prt->cellA.z * WORLDX) + prt->cellA.x, cellIdxB = (prt->cellB.z * WORLDX) + prt->cellB.x; u32 aEdge = prt->portalNS ? CELL_CLOSEDSOUTH : CELL_CLOSEDWEST, bEdge = prt->portalNS ? CELL_CLOSEDNORTH : CELL_CLOSEDEAST; if (open) { gridCellStates[cellIdxA] &= ~aEdge; gridCellStates[cellIdxB] &= ~bEdge; } else { gridCellStates[cellIdxA] |= aEdge; gridCellStates[cellIdxB] |= bEdge; } }
 void PortalCulling() { // Called just once at end of animation loop for the frame after each frame-perfect change to door models becoming either closed or not closed.
     static u16 previousCell; static u8 previousLevel; u16 cell=PosGetCellCoords(World.position[PLAYER1].x,World.position[PLAYER1].z); bool dirty=false;
     for (u32 p=0;p<World.numActivePortals;++p) if (activePortals[p].lev==World.curLev && activePortals[p].dirty) { dirty=true; break; }
@@ -116,8 +117,7 @@ void PortalCulling() { // Called just once at end of animation loop for the fram
     for (u16 i=0;i<World.loadedLights;++i) { i32 lcell = PosGetCellCoords(World.lights[i].pos.x, World.lights[i].pos.z); if ((gridCellStates[lcell] & CELL_VISIBLE)) {previousLightVisible[i]=true;} }
     for (u32 portalIdx=0;portalIdx<World.numActivePortals;++portalIdx) {
         Portal* prt = &activePortals[portalIdx]; if (!prt->dirty || prt->lev != World.curLev) continue;
-        prt->dirty = false; u16 cellIdxA = (prt->cellA.z * WORLDX) + prt->cellA.x; u16 cellIdxB = (prt->cellB.z * WORLDX) + prt->cellB.x; // Guaranteed order at level load.  A = N or E, B = S or W
-        u32 aEdge = prt->portalNS ? CELL_CLOSEDSOUTH : CELL_CLOSEDWEST, bEdge = prt->portalNS ? CELL_CLOSEDNORTH : CELL_CLOSEDEAST; if (prt->open) { gridCellStates[cellIdxA] &= ~aEdge; gridCellStates[cellIdxB] &= ~bEdge; } else { gridCellStates[cellIdxA] |= aEdge; gridCellStates[cellIdxB] |= bEdge; }
+        prt->dirty = false; PortalApplyEdgeState(prt,prt->open);
     }
     DetermineVisibleCells(PosGetCellCoordX(World.position[PLAYER1].x),PosGetCellCoordZ(World.position[PLAYER1].z),gridCellStates); // Recompute full PVS with new closed edges for all portal states.  So much for the precomputed set.
     for (u16 i=0;i<World.loadedLights;++i) { i32 lcell=PosGetCellCoords(World.lights[i].pos.x, World.lights[i].pos.z); if (!previousLightVisible[i] && (gridCellStates[lcell] & CELL_VISIBLE)) {flag_set(&World.lights[i].lflags,LDIRTY,true);} }
@@ -130,8 +130,7 @@ void CullCore() {
 }
 static void ApplyOpenPortalEdges() {
     for (u32 portalIdx=0;portalIdx<World.numActivePortals;++portalIdx) {
-        Portal* prt = &activePortals[portalIdx]; if (!prt->open || prt->lev != World.curLev){continue;} u16 cellIdxA = (prt->cellA.z * WORLDX) + prt->cellA.x; u16 cellIdxB = (prt->cellB.z * WORLDX) + prt->cellB.x;
-        if (prt->portalNS) { gridCellStates[cellIdxA] &= ~(CELL_CLOSEDSOUTH); gridCellStates[cellIdxB] &= ~(CELL_CLOSEDNORTH); } else { gridCellStates[cellIdxA] &= ~(CELL_CLOSEDWEST);  gridCellStates[cellIdxB] &= ~(CELL_CLOSEDEAST); }
+        Portal* prt = &activePortals[portalIdx]; if (!prt->open || prt->lev != World.curLev){continue;} PortalApplyEdgeState(prt,true);
     }
 }
 static void MarkSkyVisibleChunks() { for (u16 i = INSTS_1ST_IDX; i < World.instCount; ++i) { if (World.instances[i].index != 93/*chunk_grove1_1, the grove ceiling grate window*/) {continue;} u32 cell = (u32)PosGetCellCoords(World.position[i].x, World.position[i].z); gridCellStates[cell] |= CELL_SEES_SKYBOX|CELL_SEES_SUN; } }

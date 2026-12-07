@@ -200,6 +200,8 @@ const PSysDef particleTypeDefs[192] = {
     {.pos=(V3){0},.textureCount=1,.textures=(const u16[1]){244},.emitRate=0.f,.duration=2.0f,.sizeMin=.05f,.sizeMax=.1f,.speedMin=.2f,.speedMax=1.0f,.lifetimeMin=3.0f,.lifetimeMax=4.5f,.gravity=0.f,.animWindow=1.f,.softness=1.f,.shapeRadius=.1f,.shapeAngle=25.f,.shapeType=1,.colStart=(Color){1.f,1.f,1.f,1.f},.colEnd=(Color){1.f,1.f,1.f,0.f},.burstCount=100,.blendMode=1,.blendModeOverride=true},
 };
 PSysDef* PSysTypeGet(u16 index) { return index < 192u ? (PSysDef*)&particleTypeDefs[index] : 0; }
+void PSysSpawnAt(u16 type,V3 pos,u16 parent) { const PSysDef* preset=PSysTypeGet(type); if(!preset){return;} PSysDef def=*preset; def.pos=pos; PSysAddInternal(&def,U16_MAX,parent); }
+void PSysSpawnAtRot(u16 type,V3 pos,Quaternion rot,u16 parent) { const PSysDef* preset=PSysTypeGet(type); if(!preset){return;} PSysDef def=*preset; def.pos=pos; def.rotation=rot; PSysAddInternal(&def,U16_MAX,parent); }
 INLINE u32 pack_rgba8(float r, float g, float b, float a) { return (((u32)(vclamp(a,0,1.0f)*255.0f + 0.5f)) << 24) | (((u32)(vclamp(b,0,1.0f)*255.0f + 0.5f)) << 16) | (((u32)(vclamp(g,0,1.0f)*255.0f + 0.5f)) << 8) | ((u32)(vclamp(r,0,1.0f)*255.0f + 0.5f)); }
 INLINE void unpack_rgba8(u32 p, float* r, float* g, float* b, float* a) { *r = (float)((p >> 0) & 0xFF) / 255.0f; *g = (float)((p >> 8) & 0xFF) / 255.0f; *b = (float)((p >> 16) & 0xFF) / 255.0f; *a = (float)((p >> 24) & 0xFF) / 255.0f; }
 INLINE u32 ColorToU32(Color c) { return pack_rgba8(c.r, c.g, c.b, c.a); }
