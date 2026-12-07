@@ -92,7 +92,7 @@ void main() {
         isSky = (color.a < 0.21);/*Sky hack alpha (alpha of 0 for when noclipping) (the extra color.a < 0.001 check for noclip has no discernible quality impact, leaving)*/ float mappedLat=0.0;
         if (isSky) {
             vec2 ndc = texCoordUsed * 2.0 - 1.0; float fovRad = fov * PI / 180.0; /*Convert FOV to radians*/ float tanHalfFov = tan(fovRad * 0.5); vec3 viewDir = normalize(vec3(ndc.x * tanHalfFov * aspect, ndc.y * tanHalfFov, -1.0)); float cy = cos(sunYaw); float sy = sin(sunYaw);
-            mat3 yawMatrix = mat3(cy, 0.0, sy, 0.0, 1.0, 0.0, -sy, 0.0, cy); vec3 skyDir = yawMatrix * invViewRot * viewDir;
+            mat3 yawMatrix = mat3(cy, 0.0, sy, 0.0, 1.0, 0.0, -sy, 0.0, cy); vec3 skyDir = normalize(yawMatrix * invViewRot * viewDir);
             vec3 microwaveBackground = vec3(0.034, 0.02, 0.05);/*Not really the mbr but sounds cool.*/ vec3 shieldColor = vec3(0.0, 0.0, 0.0); vec3 saturnCenterWorld = vec3(0.0, -6.0, 456.0); vec3 saturnCenter = normalize(vec3(0.0, -0.1, sqrt(1.0 - 0.1*0.1)));/*Lower position for below horizon*/
             if (stationShieldVisible > 0 || groveShieldVisible > 0) {
                 vec3 viewDirNorm = normalize(skyDir); vec3 sunDir = normalize(-saturnCenter); vec3 saturnDir = normalize(saturnCenter); vec3 upDir = vec3(0.0, 1.0, 0.0); float base = 0.2; float sunHighlight = pow(max(dot(viewDirNorm, sunDir), 0.0), 32.0); float saturnHighlight = pow(max(dot(viewDirNorm, saturnDir), 0.0), 16.0);
