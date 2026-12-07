@@ -4532,8 +4532,6 @@ index: 2129
 index: 2130
 #Textures/Sprites/vaporize/546_1297.png
 index: 2131
-#Textures/UI/elnum_null.png
-index: 2132
 #Textures/UI/hudbuttons/keypad_end.png
 index: 2133
 #Textures/UI/hudbuttons/keypad_inner_on.png
@@ -4625,8 +4623,6 @@ index: 3391
 index: 3392
 #Textures/UI/puzzle/grid_alwayson1.png
 index: 3393
-#Textures/UI/puzzle/grid_null.png
-index: 3394
 #Textures/UI/puzzle/gridcontainer_blue.png
 index: 3395
 #Textures/UI/puzzle/gridcontainer_green.png

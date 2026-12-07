@@ -288,7 +288,7 @@ void RenderMenu() {
         double elapsed = World.absoluteTime - start; const float* at = isIntro ? introTextAt : (isDeath ? deathTextAt : outroTextAt); i32 cardCount = isIntro ? 15 : (isDeath ? 2 : 3); double vidLen = isIntro ? 117.141 : (isDeath ? 16.8 : 54.144); double cardsEnd = isIntro ? vidLen : (isDeath ? 16.8 : 14.0);
         i32 frames = isIntro ? 735 : (isDeath ? 506 : 408); u32 frameBase = isIntro ? 2166u : (isDeath ? 3454u : 2901u); if (frameBase + (u32)frames > (u32)texCnt) frames = 0; i32 frame = frames > 0 ? (i32)(elapsed * (double)frames / vidLen) : 0; if (frame<0) frame = 0; else if (frame>=frames) frame = frames-1;
         static u32 heldRt = 0xFFFFFFFFu, heldBase = 0xFFFFFFFFu; if (heldBase != frameBase) { heldBase = frameBase; heldRt = 0xFFFFFFFFu; }
-        if (frames>0) { u32 want = frameBase+(u32)frame; u32 nxt = VideoPeekFrame(want); QueueVideoFrame(want,false); if (nxt != 0xFFFFFFFFu) QueueVideoFrame(nxt,true); u32 rt = VideoFrameTexIndex(want); if (rt != 0xFFFFFFFFu) heldRt = rt; if (heldRt != 0xFFFFFFFFu) RenderUIImage(43,isIntro ? 39 : 0,1280,isIntro ? 600 : 720,heldRt); }    
+        if (frames>0) { u32 want = frameBase+(u32)frame; u32 nxt = VideoPeekFrame(want); QueueVideoFrame(want,false); if (nxt != 0xFFFFFFFFu) QueueVideoFrame(nxt,true); u32 rt = VideoFrameTexIndex(want); if (rt != 0xFFFFFFFFu) heldRt = rt; if (heldRt != 0xFFFFFFFFu) { i16 dx=43, dy=0, dw=1280, dh=720; if (isIntro) { dx=43; dy=39; dw=1280; dh=600; } else if (isDeath) { dx=43; dy=38; dw=1280; dh=642; } else { dx=199; dy=39; dw=956; dh=478; } RenderUIImage(dx,dy,dw,dh,heldRt); } }    
         i32 card = -1; if (elapsed < cardsEnd) { for (i32 i=cardCount-1;i>=0;--i) { if (elapsed >= (double)at[i]) { card = i; break; } } } if (card >= 0) { RenderTextC(546,544,T_VIDEOTEXT,FONT_NORMAL,1.25f,"%s",Sys_Text.stringTable[(isIntro?613:(isDeath?628:610))+card]); }
         bool click = VidSkipPressed(); if (click) { uiClickBlocked = uiClickLock = true; } bool skip = (isIntro || isDeath) ? (elapsed > 1.5 && click) : click; if(skip || elapsed >= vidLen){if (isIntro || isDeath) MenuGoBack(); else { World.creditsActive=true; World.creditsPageIndex=0; }}
     }
@@ -796,7 +796,7 @@ void SideMFD(bool isRH) { // 320x240
             if (data==2) {/*Keycode pad*/
                 for (u8 i=0;i<12;++i) { i16 kx=(i16)(keyBtnX[i%3]+dx),ky=keyBtnY[i/3]; UIRImg(MID(isRH,KEYCODE_0)+keyBtnK[i],kx,ky,42,38,2133);/*keypad_end*/ RenderUIImage((i16)(kx+2),(i16)(ky+3),38,35,2134);/*keypad_inner_on*/ RenderTextC((i16)(kx+21),(i16)(ky+14),T_GREEN,FONT_NORMAL,0.8,"%s",keyBtnLabel[i]); }
                 i8 keyDigits[3]={World.Sys_UI.keycodeHuns,World.Sys_UI.keycodeTens,World.Sys_UI.keycodeOnes};
-                for (u8 d=0;d<3;++d) { i8 dg=keyDigits[d]; UIRImg(MID(isRH,KEYCODE_DIGIT_0)+d,(i16)(90+41*d+dx),526,32,32,dg<0?2132:923+dg); }
+                for (u8 d=0;d<3;++d) { i8 dg=keyDigits[d]; if (dg>=0) UIRImg(MID(isRH,KEYCODE_DIGIT_0)+d,(i16)(90+41*d+dx),526,32,32,(u16)(923+dg)); }
                 UIRImg(MID(isRH,KEYCODE_CLOSE),closeButtonX+dx,closeButtonY,29,29,899); RenderTextL(closeButtonTextX+dx,closeButtonTextY,T_STOPD_RED,FONT_NORMAL,0.8,"X");
             }
             if (data==5) RenderSearch(isRH);

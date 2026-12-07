@@ -27,7 +27,26 @@ sed -i \
     -e 's/^VolumeMusic = .*/VolumeMusic = 25/' \
     -e 's/^MouseSensitivity = .*/MouseSensitivity = 10/' \
     "$STAGE/Data/Config.ini"
+report_sizes=${REPORT_SIZES:-1}
+bytes_of() { du --apparent-size -sb "$1" 2>/dev/null | awk '{print $1}'; }
+human() { numfmt --to=iec --suffix=B "$1" 2>/dev/null || awk -v b="$1" 'BEGIN{split("B KiB MiB GiB TiB",u); i=1; while(b>=1024&&i<5){b/=1024;i++} printf "%.2f %s",b,u[i]}'; }
+
+if [ "$report_sizes" != "0" ]; then
+    echo ""
+    echo "== Uncompressed install size (apparent) =="
+    stage_total=$(bytes_of "$STAGE")
+    printf "%10s  %12s  %s\n" "HUMAN" "BYTES" "ENTRY"
+    for p in "$STAGE"/*; do
+        [ -e "$p" ] || continue
+        b=$(bytes_of "$p")
+        printf "%10s  %12s  %s\n" "$(human "$b")" "$b" "$(basename "$p")"
+    done | sort -k2 -nr
+    printf "%10s  %12s  %s\n" "$(human "$stage_total")" "$stage_total" "TOTAL"
+fi
+
 rm -f "$OUTDIR/$ARCHIVE"
-(cd "$OUTDIR" && 7z a -t7z -m0=lzma -mx=9 -mfb=64 -md=32m -ms=on "$ARCHIVE" "$ARCHIVE_BASE" >/dev/null)
-echo "wrote $OUTDIR/$ARCHIVE"
+(cd "$OUTDIR" && 7z a -t7z -m0=lzma2 -mx=9 -mfb=64 -md=32m -ms=on "$ARCHIVE" "$ARCHIVE_BASE" >/dev/null)
+
+archive_bytes=$(stat -c%s "$OUTDIR/$ARCHIVE")
+echo "Archive size (7z): $(human "$archive_bytes") ($archive_bytes bytes)  $OUTDIR/$ARCHIVE"
 echo "staged folder: $STAGE"

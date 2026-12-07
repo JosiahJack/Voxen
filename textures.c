@@ -222,7 +222,7 @@ void LoadTextures() {
     glBindBuffer(GL_SSBO,textureSizesID);   glBufferData(GL_SSBO,(texCnt + VIDEO_RING) * 2 * sizeof(i32),textureSizes,GL_STATIC_DRAW);
     glBindBuffer(GL_SSBO,texPalOfsID);      glBufferData(GL_SSBO,(texCnt + VIDEO_RING) * sizeof(u32),texturePaletteOffsets,GL_STATIC_DRAW);
     texCnt = (u16)(texCnt + VIDEO_RING);
-    PngArenaInit(&g_vidArena); OS_ThreadCreate(&g_vidThr,vid_worker,NULL);
+    PngArenaInit(&g_vidArena); vid_palscratch = (PalScratch*)OS_Alloc(sizeof(PalScratch)); OS_ThreadCreate(&g_vidThr,vid_worker,NULL);
     for (int t=0;t<(i32)threadCnt;++t) { OS_Free(thread_png_arenas[t].base, 16777216); }
     FHandle fp = OS_OpenReadonly("./Textures/UI/menudot1.png");
     int windowIconFileSize = OS_FileSize(fp);
