@@ -1,10 +1,10 @@
 // text_frag.glsl - Text Fragment shader, supports both SystemShock font with black border around every character and StopD font with 3d drop shadow and top edge highlights
 in vec2 TexCoord;
 layout(location=0) out vec4 outUI; // GL_COLOR_ATTACHMENT0
-layout(location = 1) uniform sampler2D textTexture;  // GL_R8 SDF atlas
-layout(location = 2) uniform uint fontType; // 0 = Josiah's handpainted SystemShockText, 1 = StopD
-layout(location = 3) uniform vec4 textColor;
-layout(location = 4) uniform vec2 texelSize;
+layout(location = 0) uniform sampler2D textTexture;  // GL_R8 SDF atlas
+layout(location = 1) uniform uint fontType; // 0 = Josiah's handpainted SystemShockText, 1 = StopD
+layout(location = 2) uniform vec4 textColor;
+layout(location = 3) uniform vec2 texelSize;
 void main() {
     float sdf = texture(textTexture,TexCoord).r; float dist = max(fwidth(sdf),1e-4); float alpha = clamp((sdf - 0.5) / dist + 0.5, 0.0, 1.0); if (alpha < 0.01 && fontType == 1) { outUI = vec4(0.0); return; }
     vec3 color = textColor.rgb;

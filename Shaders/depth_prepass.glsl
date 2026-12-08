@@ -1,9 +1,8 @@
 // depth_prepass.glsl: Renders all opaque + cutout objects prior to main forward+ pass
-in vec2 TexCoord;
-in vec3 FragPos;
-layout(location=0) uniform uint instanceIndex;
-layout(location=2) uniform mat4 viewProjection;
-layout(location=3) uniform uint texIndex;
+in vec2 TexCoord; in vec3 FragPos;
+/*layout(location=0) uniform uint instanceIndex; Used by vert shader — not redeclared to avoid duplicate explicit uniform locations across stages throwing errors on some GL drivers, e.g. Intel HD 5500, stackoverflow.com/questions/32416889/opengl-explicit-uniform-location-in-different-shader-stages, github.com/KhronosGroup/OpenGL-API/issues/49, and wikis.khronos.org/opengl/Uniform_(GLSL)*/
+/*layout(location=1) uniform mat4 viewProjection; Used by vert shader*/
+layout(location=2) uniform uint texIndex;
 layout(std430,binding=12) buffer ColorBuffer { uint colors[]; }; // 1D color array (RGBA)
 layout(std430,binding=14) buffer TextureOffsets { uint textureOffsets[]; }; // Starting index in colors for each texture
 layout(std430,binding=15) buffer TextureSizes { ivec2 textureSizes[]; }; // x,y pairs for width and height of textures
@@ -19,7 +18,6 @@ vec4 getTextureColor(uint texIdx, ivec2 texCoord) {
     uint color = texturePalettes[paletteOffset + paletteIndex];
     return unpackUnorm4x8(color);
 }
-
 void main() {
     vec3 worldPos = FragPos.xyz;
     ivec2 texSize = textureSizes[texIndex];

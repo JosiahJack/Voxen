@@ -875,7 +875,7 @@ void AddCamView(V3 p, Quaternion r, u8 fv, u16 w, u16 h, float nr, float fr) { i
 void UpdateScreenSize(i32 width, i32 height) {
     u16 w = Sys_Settings.ScreenWidth = vmax(vmin((u16)width,7680u),320u), h = Sys_Settings.ScreenHeight = vmax(vmin((u16)height,4320u),200u); /*Cap at minimum Quake resolution and maximum 8k.*/
     glViewport(0,0,w,h);
-    glUseProgram(imageBlitSP); glUniform1ui(2,w); glUniform1ui(3,h); glUniform1i(26,Sys_Settings.SSR_RES);
+    glUseProgram(imageBlitSP); glUniform1ui(0,w); glUniform1ui(1,h); glUniform1i(20,Sys_Settings.SSR_RES);
     glUseProgram(ssrSP);       glUniform1ui(0,w / Sys_Settings.SSR_RES); glUniform1ui(1,h / Sys_Settings.SSR_RES); glUniform1i(2,Sys_Settings.SSR_RES);
     glUseProgram(rtSP);        glUniform1ui(0,w / Sys_Settings.SSR_RES); glUniform1ui(1,h / Sys_Settings.SSR_RES); glUniform1i(2,Sys_Settings.SSR_RES);
     GenerateAndBindTexture(&inputImageID,                       GL_RGBA8,                       w,                       h,                     GL_RGBA,GL_UNSIGNED_BYTE,0x2600/*GL_NEAREST*/,NULL); /*Lit Raster*/
@@ -1225,7 +1225,7 @@ __attribute__((hot, target("avx2,fma"))) void RenderShadowmaps() {
         if (contentDirty || needFaces) {
             for (u16 j=1;j<nearbyMeshCount;++j) { SortedMesh key = localMeshes[j]; int sk = (int)j - 1; while (sk >= 0 && localMeshes[sk].sortKey > key.sortKey) { localMeshes[sk + 1] = localMeshes[sk]; --sk; } localMeshes[sk + 1] = key; }
             u32 slotOff = (u32)slot * (SHADOW_MAP_SIZE * SHADOW_MAP_SIZE * 6);
-            glUniform3f(3, lpos.x, lpos.y, lpos.z);
+            glUniform3f(2, lpos.x, lpos.y, lpos.z);
             u8 renderFaces = contentDirty ? faceMask : needFaces; // Content change invalidates all faces, but viewpoint change only needs relevant faces.
             #pragma GCC unroll 6
             for (u8 face = 0; face < 6; ++face) {
@@ -1236,7 +1236,7 @@ __attribute__((hot, target("avx2,fma"))) void RenderShadowmaps() {
                 for (u16 j=0;j<nearbyMeshCount;++j) { if (localMeshes[j].faceMask & faceBit) { ++faceCasters; } }
                 if (faceCasters == 0) { continue; }
                 glUniformMatrix4fv(1, 1, GL_FALSE, (float*)lightViewProj[slot][face]);
-                glUniform1ui(7, slotOff + (face * SHADOW_MAP_SIZE * SHADOW_MAP_SIZE));
+                glUniform1ui(4, slotOff + (face * SHADOW_MAP_SIZE * SHADOW_MAP_SIZE));
                 for (u16 j=0;j<nearbyMeshCount;++j) {
                     if (!(localMeshes[j].faceMask & faceBit)) { continue; }
                     u16 instIdx = localMeshes[j].instanceIdx;
@@ -1246,7 +1246,7 @@ __attribute__((hot, target("avx2,fma"))) void RenderShadowmaps() {
                         currentSortKey = sortKey;
                         u16 modelType = (u16)(sortKey >> 16), texIndex = (u16)(sortKey & 0xFFFF);
                         if (currentModelType != modelType) { currentModelType = MdlBind(modelType); currentTriCount = modelTriangleCounts[currentModelType] * 3; }
-                        if (currentTexIndex != texIndex) { currentTexIndex = texIndex; glUniform1ui(6, texIndex); bool texIsTransparent = transparentTexture[texIndex]; if (currentIsTransparent != texIsTransparent) { currentIsTransparent = texIsTransparent; glUniform1ui(8, (u32)currentIsTransparent); } }
+                        if (currentTexIndex != texIndex) { currentTexIndex = texIndex; glUniform1ui(3, texIndex); bool texIsTransparent = transparentTexture[texIndex]; if (currentIsTransparent != texIsTransparent) { currentIsTransparent = texIsTransparent; glUniform1ui(5, (u32)currentIsTransparent); } }
                     }
                     glDrawElements(0x4, currentTriCount, GL_UNSIGNED_SHORT, (void*)(uintptr_t)curIboDrawOfs); drawCalls++; shadDrawCalls++; vertsRendered += currentTriCount;
                 }
@@ -1281,7 +1281,7 @@ void RenderSunShadowmap() {
     glBindFramebuffer(GL_FRAMEBUFFER,sunShadowFBO); glViewport(0,0,SUN_SHADOW_SIZE,SUN_SHADOW_SIZE); glClear(GL_DEPTH_BUFFER_BIT);
     glDisable(GL_CULL_FACE);
     glEnable(GL_DEPTH_TEST); glDepthMask(GL_TRUE); glDepthFunc(0x201/*GL_LESS*/); glDisable(GL_BLEND);
-    glUseProgram(depthPrepassSP); glUniformMatrix4fv(2,1,GL_FALSE,sunShadowMatrix);
+    glUseProgram(depthPrepassSP); glUniformMatrix4fv(1,1,GL_FALSE,sunShadowMatrix);
     u16 currentModelType=U16_MAX,currentTexIndex=U16_MAX; u32 currentSortKey=U32_MAX, currentTriCount=0; bool useDetail=Sys_Settings.ModelDetail;
     for (u16 i=INSTS_1ST_IDX;i<World.instCount;++i) {
         if (i == World.weaponVModelIndex) continue;
@@ -1290,7 +1290,7 @@ void RenderSunShadowmap() {
         u16 modelType=(instanceIsLODArray[i]||useDetail<1u)&&e->lodIndex<mdlsCnt?e->lodIndex:e->modelIndex;
         u32 sortKey=((u32)modelType<<16)|e->texIndex;
         glUniform1ui(0,i);
-        if (sortKey != currentSortKey) { currentSortKey=sortKey; if (modelType != currentModelType) { currentModelType=MdlBind(modelType); currentTriCount=modelTriangleCounts[currentModelType]*3; } if (e->texIndex != currentTexIndex) { currentTexIndex=e->texIndex; glUniform1ui(3,(u32)currentTexIndex); } }
+        if (sortKey != currentSortKey) { currentSortKey=sortKey; if (modelType != currentModelType) { currentModelType=MdlBind(modelType); currentTriCount=modelTriangleCounts[currentModelType]*3; } if (e->texIndex != currentTexIndex) { currentTexIndex=e->texIndex; glUniform1ui(2,(u32)currentTexIndex); } }
         glDrawElements(0x4/*GL_TRIANGLES*/,currentTriCount,GL_UNSIGNED_SHORT,(void*)(uintptr_t)curIboDrawOfs); drawCalls++; shadDrawCalls++; vertsRendered+=currentTriCount;
     }
     glEnable(GL_CULL_FACE); glBindFramebuffer(GL_FRAMEBUFFER,gBufferFBO); glViewport(0,0,Sys_Settings.ScreenWidth,Sys_Settings.ScreenHeight);
@@ -1316,18 +1316,18 @@ void DrawEntity(Entity* e, u16 i, u16 constIndex, u16 tex, u16* curN, u16* curT,
     }
     if (Cheats.showPhys) { if (World.col[i] == CT_BOX) { DrawBoxColliderColored(i,ColliderColor(i)); } else if (World.col[i] == CT_SPH) { DrawSphereCollider(i); } else if (World.col[i] == CT_CVX || World.col[i] == CT_MSH) { DrawMeshCollider(i); } else if (World.col[i] == CT_CAP) { DrawCapsuleCollider(i); }    DrawAngularVelocity(i); }
     if (e->modelIndex < MAX_MDLS) {
-        float redTint = 0.0f, rimStrength = 0.0f; if (e->deathAnimationActive && e->index == 433) { float elapsed = vmax(World.pauseRelativeTime - e->deathAnimationStart,0.0f); u32 tick = (u32)(elapsed / 0.05f); redTint = elapsed < 0.35f ? 0.5f * vmin((float)tick,6.0f) : 0.0f; rimStrength = vmax(0.0f,1.0f - ((float)tick * 15.0f / 255.0f)); } glUniform2f(33,redTint,rimStrength); // Set Hopper death glow effect strength.
-        glUniform1ui(17,tex==316?1u:0u);
-        glUniform1ui(25,constIndex);
-        float vol = (constIndex == 21 || constIndex == 22) ? vmax(0.02f, cyberWallFade[i]) : 0.0f; if (*curV != vol) { *curV = vol; glUniform1f(27, vol); }
-        glUniform1ui(13,(tex==36||tex==887) ? 1u : 0u);
-        if (grayscaleEnabled) { float npcHeat = IdxIsNPC(constIndex) ? ((constIndex==419 || constIndex==422 || constIndex==424 || constIndex==429 || constIndex==430 || constIndex==431 || constIndex==433 || constIndex==437 || constIndex==438 || constIndex==441) ? 1.5f : 4.0f) : 0.0f; glUniform1f(16,npcHeat); }
-        glUniform1ui(30,e->camView < camViewCount ? 1u : 0u);
-        if(e->camView < camViewCount) { glActiveTexture(GL_TEXTURE6); glBindTexture(GL_TEXTURE_2D,camViewTextures[e->camView]); glUniform2ui(28,camViews[e->camView].width,camViews[e->camView].height); }
+        float redTint = 0.0f, rimStrength = 0.0f; if (e->deathAnimationActive && e->index == 433) { float elapsed = vmax(World.pauseRelativeTime - e->deathAnimationStart,0.0f); u32 tick = (u32)(elapsed / 0.05f); redTint = elapsed < 0.35f ? 0.5f * vmin((float)tick,6.0f) : 0.0f; rimStrength = vmax(0.0f,1.0f - ((float)tick * 15.0f / 255.0f)); } glUniform2f(27,redTint,rimStrength); // Set Hopper death glow effect strength.
+        glUniform1ui(11,tex==316?1u:0u);
+        glUniform1ui(19,constIndex);
+        float vol = (constIndex == 21 || constIndex == 22) ? vmax(0.02f, cyberWallFade[i]) : 0.0f; if (*curV != vol) { *curV = vol; glUniform1f(21, vol); }
+        glUniform1ui(7,(tex==36||tex==887) ? 1u : 0u);
+        if (grayscaleEnabled) { float npcHeat = IdxIsNPC(constIndex) ? ((constIndex==419 || constIndex==422 || constIndex==424 || constIndex==429 || constIndex==430 || constIndex==431 || constIndex==433 || constIndex==437 || constIndex==438 || constIndex==441) ? 1.5f : 4.0f) : 0.0f; glUniform1f(10,npcHeat); }
+        glUniform1ui(24,e->camView < camViewCount ? 1u : 0u);
+        if(e->camView < camViewCount) { glActiveTexture(GL_TEXTURE6); glBindTexture(GL_TEXTURE_2D,camViewTextures[e->camView]); glUniform2ui(22,camViews[e->camView].width,camViews[e->camView].height); }
         if((*curN) != (norm)) { *curN=norm; glUniform1ui( 1,(u32)norm); }
-        if((*curT) != ( tex)) { *curT= tex; glUniform1ui(18,(u32)tex ); }
-        if((*curG) != (glow)) { *curG=glow; glUniform1ui(19,(u32)glow); }
-        if((*curS) != (spec)) { *curS=spec; glUniform1ui(20,(u32)spec); }
+        if((*curT) != ( tex)) { *curT= tex; glUniform1ui(12,(u32)tex ); }
+        if((*curG) != (glow)) { *curG=glow; glUniform1ui(13,(u32)glow); }
+        if((*curS) != (spec)) { *curS=spec; glUniform1ui(14,(u32)spec); }
         *curM = GetAndBindModel(i,*curM); u32 vc = modelTriangleCounts[*curM]*3;
         glDrawElements(0x4,vc,GL_UNSIGNED_SHORT,(void*)(uintptr_t)curIboDrawOfs); drawCalls++; vertsRendered += vc;
     }
@@ -1398,7 +1398,7 @@ static __attribute__((hot)) void Render(bool camView, u8 camViewIdx) {
     }
     mcpy(visibleInstances + opaqueCount,tmpTransparent,tcnt * sizeof(DepthSort));
     glUseProgram(depthPrepassSP);
-    glUniformMatrix4fv(2,1,0,viewProj);
+    glUniformMatrix4fv(1,1,0,viewProj);
     glEnable(GL_DEPTH_TEST); glColorMask(0,0,0,0); glDepthMask(1); glDepthFunc(0x201/*GL_LESS*/); glDisable(GL_BLEND);
     if (opaqueCount > 1) qsort_new(visibleInstances,opaqueCount,sizeof(DepthSort),dsortInv);/*Needed for cutout bushes/foliage*/
     if (tcnt > 1) qsort_new(visibleInstances + opaqueCount,tcnt,sizeof(DepthSort),dsort);
@@ -1410,27 +1410,27 @@ static __attribute__((hot)) void Render(bool camView, u8 camViewIdx) {
              if (unlikely(doubleSidedTexture[tex] || World.scale[i].x<0.0f || World.scale[i].y<0.0f || World.scale[i].z<0.0f)) { glDisable(GL_CULL_FACE); } /*Doublesided (incl. transparent doublesided, e.g. cyberspace panels)*/
         else if (unlikely(transparentTexture[tex]))                                                                            {  glEnable(GL_CULL_FACE); } /*Transparents (with sort)*/
         else                                                                                                                   {  glEnable(GL_CULL_FACE); } /*Opaque*/
-        currentModelType = GetAndBindModel(i,currentModelType); if (tex != currentTexIndex) { currentTexIndex=tex; glUniform1ui(3,(u32)tex); } u32 vertCount = modelTriangleCounts[currentModelType] * 3; glDrawElements(0x4/*GL_TRIANGLES*/,(i32)vertCount,GL_UNSIGNED_SHORT,(void*)(uintptr_t)curIboDrawOfs); drawCalls++; vertsRendered += vertCount;
+        currentModelType = GetAndBindModel(i,currentModelType); if (tex != currentTexIndex) { currentTexIndex=tex; glUniform1ui(2,(u32)tex); } u32 vertCount = modelTriangleCounts[currentModelType] * 3; glDrawElements(0x4/*GL_TRIANGLES*/,(i32)vertCount,GL_UNSIGNED_SHORT,(void*)(uintptr_t)curIboDrawOfs); drawCalls++; vertsRendered += vertCount;
     }
     glEndQuery(0x88BF/*GL_TIME_ELAPSED*/);
     glBeginQuery(0x88BF/*GL_TIME_ELAPSED*/, gpuQ[gpuQFrame][2]);
     glUseProgram(chunkSP);
     glUniformMatrix4fv(2,1,0,viewProj);
-    glUniform1ui(25,0u); /*default constIndex*/
-    glUniform1ui(32,0u);
-    glUniform1ui(34,(World.curLev == LEVEL_CYBERSPACE) ? 1u : 0u); /*cyberspace: shader uses hardcoded neon directionals, else the sun*/
-    glUniform1ui(21,(u32)(sunEnabled ? 1u : 0u));
-    if (sunEnabled) { glUniform3f(26,sunDirection.x,sunDirection.y,sunDirection.z); glUniformMatrix4fv(6,1,GL_FALSE,sunShadowMatrix); glActiveTexture(GL_TEXTURE10); glBindTexture(GL_TEXTURE_2D,sunShadowTex); glActiveTexture(GL_TEXTURE0); }
+    glUniform1ui(19,0u); /*default constIndex*/
+    glUniform1ui(26,0u);
+    glUniform1ui(28,(World.curLev == LEVEL_CYBERSPACE) ? 1u : 0u); /*cyberspace: shader uses hardcoded neon directionals, else the sun*/
+    glUniform1ui(15,(u32)(sunEnabled ? 1u : 0u));
+    if (sunEnabled) { glUniform3f(20,sunDirection.x,sunDirection.y,sunDirection.z); glUniformMatrix4fv(3,1,GL_FALSE,sunShadowMatrix); glActiveTexture(GL_TEXTURE10); glBindTexture(GL_TEXTURE_2D,sunShadowTex); glActiveTexture(GL_TEXTURE0); }
     bool grayscaleEnabled = ((World.invP1.hasHardware & HW_INF) && (World.invP1.hardwareIsActive & HW_INF) > 0);
     float fogActual = World.fogColor[World.curLev].a + ((float)World.fogFac / 255.0f); /*Alpha is base density for level.*/
-    glUniform2f(11, World.worldMin_x[World.curLev], World.worldMin_z[World.curLev]);/*Must set every frame since DrawSensaroundQuad changes it when sensaround is active, TODO cache and only update on change?*/
-    glUniform3f(12, World.fogColor[World.curLev].r * fogActual,World.fogColor[World.curLev].g * fogActual, World.fogColor[World.curLev].b * fogActual); /*Fog Color(which is density)*/
-    glUniform1f(16,0.0f); // Reset heat for infrared vision
-    glUniform1f(22,World.curLev == LEVEL_CYBERSPACE ? 1.0f / 190.0f : 1.0f / World.farPlane[World.curLev]);
-    glUniform1f(35, World.fogColor[World.curLev].a);
-    glUniform1ui(14,Sys_Settings.Reflections);
-    glUniform1ui(15,Sys_Settings.Shadows);
-    glUniform3f(10,px,py,pz);
+    glUniform2f(5, World.worldMin_x[World.curLev], World.worldMin_z[World.curLev]);/*Must set every frame since DrawSensaroundQuad changes it when sensaround is active, TODO cache and only update on change?*/
+    glUniform3f(6, World.fogColor[World.curLev].r * fogActual,World.fogColor[World.curLev].g * fogActual, World.fogColor[World.curLev].b * fogActual); /*Fog Color(which is density)*/
+    glUniform1f(10,0.0f); // Reset heat for infrared vision
+    glUniform1f(16,World.curLev == LEVEL_CYBERSPACE ? 1.0f / 190.0f : 1.0f / World.farPlane[World.curLev]);
+    glUniform1f(29, World.fogColor[World.curLev].a);
+    glUniform1ui(8,Sys_Settings.Reflections);
+    glUniform1ui(9,Sys_Settings.Shadows);
+    glUniform3f(4,px,py,pz);
     glColorMask(1,1,1,1);
     glDepthMask(0);
     glDepthFunc(0x203/*GL_LEQUAL*/); /*Opaque Pass*/
@@ -1447,9 +1447,9 @@ static __attribute__((hot)) void Render(bool camView, u8 camViewIdx) {
         DrawEntity(e,i,constIndex,tex,&currentNormIndex,&currentTexIndex,&currentGlowIndex,&currentSpecIndex,&currentModelType,&currentVol,grayscaleEnabled);
     }
     glDepthMask(1);
-    glUniform1ui(32,1);
+    glUniform1ui(26,1);
     glDepthFunc(0x203/*GL_LEQUAL*/);
-    glUniform1ui(1,0u); glUniform1ui(17,0u); glUniform1ui(19,0u); glUniform1ui(20,0u); glUniform1ui(13,0u); glUniform1ui(30,0u); glUniform2f(33,0.0f,0.0f); glUniform1f(27,0.0f);
+    glUniform1ui(1,0u); glUniform1ui(11,0u); glUniform1ui(13,0u); glUniform1ui(14,0u); glUniform1ui(7,0u); glUniform1ui(24,0u); glUniform2f(27,0.0f,0.0f); glUniform1f(21,0.0f);
     glActiveTexture(0x84C9/*GL_TEXTURE9*/);
     u8 tdLev = World.curLev;
     for (u16 i = INSTS_1ST_IDX; i < World.instCount; ++i) { // 3D text decals 592 text_decal, 593 text_decalStopDSS1
@@ -1459,14 +1459,14 @@ static __attribute__((hot)) void Render(bool camView, u8 camViewIdx) {
         if (!((gridCellStates[World.instances[i].cellIndex] & CELL_VISIBLE) || ((gridCellStates[World.instances[i].cellIndex] & CELL_OPEN) == CELL_OPEN))) { continue; }
         if (cullBlendState != 2) { /*Double-sided*/ glDisable(GL_CULL_FACE); glEnable(GL_BLEND); cullBlendState = 2; }
         glUniform1ui(0,(u32)i);
-        glUniform1ui(18,(u32)World.instances[i].texIndex);
-        glUniform1ui(25,(u32)cIdx);
+        glUniform1ui(12,(u32)World.instances[i].texIndex);
+        glUniform1ui(19,(u32)cIdx);
         glBindTexture(GL_TEXTURE_2D,(cIdx == 593) ? fontAtlasTexStopD : fontAtlasTex);
         glBindVertexBuffer(0, textDecalVBO[tdLev][i], 0, 16/*VRT_ATT_SZ*/);
         glDrawArrays(0x4/*GL_TRIANGLES*/,0,(i32)textDecalVertexCount[tdLev][i]); drawCalls++; vertsRendered += textDecalVertexCount[tdLev][i];
     }
     glBindTexture(GL_TEXTURE_2D,0);
-    glUniform1ui(32,0u); /* restore chunkSP font-atlas off for subsequent draws */
+    glUniform1ui(26,0u); /* restore chunkSP font-atlas off for subsequent draws */
     u16 wvi = World.weaponVModelIndex;
     if (wvi > 0 && wvi < INSTANCE_CNT) {
         int wep16 = Get16WeaponIndexFromConstIndex(World.instances[wvi].index);
@@ -1485,7 +1485,7 @@ static __attribute__((hot)) void Render(bool camView, u8 camViewIdx) {
     if (Sys_Settings.Reflections==1u || Sys_Settings.Reflections==2u) {
         bool rt=Sys_Settings.Reflections==2u;
         glUseProgram(rt ? rtSP : ssrSP); if (rt) glBindBufferBase(GL_SSBO,20,modelVBO);
-        glUniform3f(3,playerPos.x,playerPos.y,playerPos.z); glUniformMatrix4fv(6,1,0,invViewProj); glUniformMatrix4fv(4,1,GL_FALSE,viewProj); if (rt) { glUniform2f(7,World.worldMin_x[World.curLev],World.worldMin_z[World.curLev]); glUniform1ui(9,texCnt); }
+        glUniform3f(3,playerPos.x,playerPos.y,playerPos.z); glUniformMatrix4fv(6,1,0,invViewProj); glUniformMatrix4fv(4,1,GL_FALSE,viewProj); if (rt) { glUniform2f(7,World.worldMin_x[World.curLev],World.worldMin_z[World.curLev]); glUniform1ui(8,texCnt); }
         u32 group = rt ? 8 : 32;
         glDispatchCompute((Sys_Settings.ScreenWidth / Sys_Settings.SSR_RES + group - 1)/group,(Sys_Settings.ScreenHeight / Sys_Settings.SSR_RES + group - 1) / group,1);
         glMemoryBarrier(0x20/*GL_SHADER_IMAGE_ACCESS_BARRIER_BIT*/ | 0x8/*GL_TEXTURE_FETCH_BARRIER_BIT*/); /*Compat: SSR/RT wrote outputImage via imageStore; the composite pass samples it as a texture right after - undefined without a barrier per GL4.3/ES3.1*/
@@ -1496,34 +1496,34 @@ static __attribute__((hot)) void Render(bool camView, u8 camViewIdx) {
     RenderUI();
     glBindFramebuffer(GL_FRAMEBUFFER,0); glViewport(0,0,swidth,sheight);
     glUseProgram(imageBlitSP);
-    glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D,inputImageID); glUniform1i(4,4); // outputImage texture sampler2D, don't remember why when active texture is texture 0. meh.... oh maybe to not read and write same binding?
-    glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D,inputUIID);    glUniform1i(31,1);
-    glUniform1i(32,3); glUniformMatrix4fv(33,1,0,invViewProj);
+    glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D,inputImageID); glUniform1i(2,4); // outputImage texture sampler2D, don't remember why when active texture is texture 0. meh.... oh maybe to not read and write same binding?
+    glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D,inputUIID);    glUniform1i(25,1);
+    glUniform1i(26,3); glUniformMatrix4fv(27,1,0,invViewProj);
     float berserkTimeRemainingNormalized = World.invP1.berserkFinished > 0.0001f ? (World.invP1.berserkFinished - World.pauseRelativeTime) / 20.0f : 0.0f;
     if (World.invP1.berserkFinished < World.pauseRelativeTime && World.invP1.berserkFinished > 0.0001f) { World.invP1.berserkFinished = berserkTimeRemainingNormalized = 0.0f; }
-    glUniform1ui(5,Sys_Settings.Reflections); glUniform1ui(6,Sys_Settings.FXAA); glUniform1f(14,Sys_Settings.FOV); glUniform1ui(11,Sys_Settings.Brightness);
-    glUniform1f(16,aspect3D);
-    glUniform1f(9,(float)berserkTimeRemainingNormalized);
-    glUniform1f(10,berserkSeedTime);
-    glUniform3f(12,deg2rad(World.cam_yaw), deg2rad(World.cam_pitch), deg2rad(World.cam_roll));
-    glUniform3f(13,px,py,pz);
-    glUniform1f(15,World.pauseRelativeTime * 0.1f);
-    SunDirection(); glUniform1f(30,sunYawCur); /*Sky yaw phase from the SAME float the sun shadow direction uses, so the skybox sun and the chunk shadow rotation are locked together and smooth (SunDirection() is pure + cheap; also refreshes it when shadows are disabled and the shadow pass never ran this frame)*/
-    glUniform1ui(17,(gridCellStates[playerCellIdx] & CELL_SEES_SKYBOX) || World.curLev == LEVEL_CYBERSPACE);
-    glUniform1ui(18,(gridCellStates[playerCellIdx] & CELL_SEES_SUN) && World.curLev != LEVEL_CYBERSPACE);
-    glUniform1ui(19,((World.curLev >= 10 && World.curLev < LEVEL_CYBERSPACE) ? 1u : 0u) && (gridCellStates[playerCellIdx] & CELL_SEES_SKYBOX));
+    glUniform1ui(3,Sys_Settings.Reflections); glUniform1ui(4,Sys_Settings.FXAA); glUniform1f(10,Sys_Settings.FOV); glUniform1ui(7,Sys_Settings.Brightness);
+    glUniform1f(12,aspect3D);
+    glUniform1f(5,(float)berserkTimeRemainingNormalized);
+    glUniform1f(6,berserkSeedTime);
+    glUniform3f(8,deg2rad(World.cam_yaw), deg2rad(World.cam_pitch), deg2rad(World.cam_roll));
+    glUniform3f(9,px,py,pz);
+    glUniform1f(11,World.pauseRelativeTime * 0.1f);
+    SunDirection(); glUniform1f(24,sunYawCur); /*Sky yaw phase from the SAME float the sun shadow direction uses, so the skybox sun and the chunk shadow rotation are locked together and smooth (SunDirection() is pure + cheap; also refreshes it when shadows are disabled and the shadow pass never ran this frame)*/
+    glUniform1ui(13,(gridCellStates[playerCellIdx] & CELL_SEES_SKYBOX) || World.curLev == LEVEL_CYBERSPACE);
+    glUniform1ui(14,(gridCellStates[playerCellIdx] & CELL_SEES_SUN) && World.curLev != LEVEL_CYBERSPACE);
+    glUniform1ui(15,((World.curLev >= 10 && World.curLev < LEVEL_CYBERSPACE) ? 1u : 0u) && (gridCellStates[playerCellIdx] & CELL_SEES_SKYBOX));
     u32 shieldOnType = 0u/*No shield green tint*/;
     if (World.instances[WORLD].ioflags & QB_ShieldActivated) { shieldOnType=(World.curLev <= 5) ? 1u/*Shielding everywhere*/ : 2u/*Shielding only below, levels 6+*/; }
-    glUniform1ui(20,shieldOnType); // Green Shield
+    glUniform1ui(16,shieldOnType); // Green Shield
     Color3 painStaticColor = cyberStaticAlpha > 0.0f ? (Color3){1.0f,1.0f,1.0f} : World.empStaticAlpha > 0.0f ? (Color3){0.2f,0.5f,1.0f}/*Blue EMP static*/ : (Color3){1.0f,0.0f,0.0f}; /*Static color priority: cyber white > EMP blue > pain red*/
-    glUniform3f(23,painStaticColor.r, painStaticColor.g, painStaticColor.b);
-    glUniformMatrix3fv(25,1,0,invViewRot);
-    glUniform1i(27,0);
-    glUniform1f(28,vclamp(World.painStaticAlpha + World.empStaticAlpha + cyberStaticAlpha,0.0f,1.0f));
-    glUniform1ui(21,World.empStaticAlpha > 0.0f ? 1u : 0u); /*EMP screen rolling (composite_frag.glsl scrolls texCoordUsed.y while active)*/
+    glUniform3f(18,painStaticColor.r, painStaticColor.g, painStaticColor.b);
+    glUniformMatrix3fv(19,1,0,invViewRot);
+    glUniform1i(21,0);
+    glUniform1f(22,vclamp(World.painStaticAlpha + World.empStaticAlpha + cyberStaticAlpha,0.0f,1.0f));
+    glUniform1ui(17,World.empStaticAlpha > 0.0f ? 1u : 0u); /*EMP screen rolling (composite_frag.glsl scrolls texCoordUsed.y while active)*/
     float flash = World.pauseRelativeTime < healFlashFinished ? 1.0f : 0.0f; if (World.pauseRelativeTime < chargeFlashFinished) flash = 0.5f;
-    glUniform1f(37,flash);
-    glUniform1ui(29,(u32)((World.invP1.hasHardware & HW_INF) && (World.invP1.hardwareIsActive & HW_INF) > 0));
+    glUniform1f(28,flash);
+    glUniform1ui(23,(u32)((World.invP1.hasHardware & HW_INF) && (World.invP1.hardwareIsActive & HW_INF) > 0));
     glBindVertexArray(quadVAO);
     glDisable(GL_DEPTH_TEST);
     glDrawArrays(0x6/*GL_TRIANGLE_FAN*/, 0, 4); drawCalls++; vertsRendered += 4; /*Just a quad for the final composite*/
@@ -1689,7 +1689,7 @@ static void RtWriteModelNodes(u32* nodes, u32 nodeBase, u32 triBase, u16 m) {
         d[3] = (src->triCount > 0) ? (triBase + src->triStart * 2u) : 0xFFFFFFFFu; d[7] = src->triCount; for (int c=0;c<8;++c) { d[8+c] = (src->children[c] >= 0) ? (nodeBase + (u32)src->children[c] * 4u) : 0xFFFFFFFFu; }
     }
 }
-static void RtDispatchModelCopy(u16 m) { u32 tcnt = modelBVHTriOrderCounts[m]; if (!tcnt) { return; } glBindBufferRange(GL_SSBO, 18, modelIBO, (intptr_t)mdlIboOfs[m], (size_t)((size_t)modelTriangleCounts[m]*6u + 4u)); glUniform1ui(3, tcnt); glUniform1ui(4, rtModelInfo[m].triBase); glUniform1ui(5, rtModelInfo[m].orderBase); glDispatchCompute((tcnt + 255u) / 256u, 1, 1); glMemoryBarrier(0x2000/*GL_SHADER_STORAGE_BARRIER_BIT*/); }
+static void RtDispatchModelCopy(u16 m) { u32 tcnt = modelBVHTriOrderCounts[m]; if (!tcnt) { return; } glBindBufferRange(GL_SSBO, 18, modelIBO, (intptr_t)mdlIboOfs[m], (size_t)((size_t)modelTriangleCounts[m]*6u + 4u)); glUniform1ui(0, tcnt); glUniform1ui(1, rtModelInfo[m].triBase); glUniform1ui(2, rtModelInfo[m].orderBase); glDispatchCompute((tcnt + 255u) / 256u, 1, 1); glMemoryBarrier(0x2000/*GL_SHADER_STORAGE_BARRIER_BIT*/); }
 void EnsureReflectionResources() {
     if (Sys_Settings.Reflections >= 1u && outputImageID == 0) { GenerateAndBindTexture(&outputImageID,GL_RGBA8,Sys_Settings.ScreenWidth / Sys_Settings.SSR_RES,Sys_Settings.ScreenHeight / Sys_Settings.SSR_RES,GL_RGBA,GL_UNSIGNED_BYTE,0x2601/*GL_LINEAR*/,NULL); glBindImageTexture(4,outputImageID,0,GL_FALSE,0,GL_READ_WRITE,GL_RGBA8); glActiveTexture(GL_TEXTURE4); glBindTexture(GL_TEXTURE_2D,outputImageID); }
     if (Sys_Settings.Reflections == 2u && !rtAccelBuilt) {
@@ -1836,7 +1836,7 @@ void InitalizeEnvironment() {
     OS_ThreadJoin(&fontInitThr);
     GenerateAndBindTexture(&fontAtlasTex,0x8229,FONT_ATLAS_SIZE,FONT_ATLAS_SIZE,0x1903,GL_UNSIGNED_BYTE,0x2601,fontBmp1);
     GenerateAndBindTexture(&fontAtlasTexStopD,0x8229,FONT_ATLAS_SIZE2,FONT_ATLAS_SIZE2,0x1903,GL_UNSIGNED_BYTE,0x2601,fontBmp2);
-    glUseProgram(textSP); glUniform1i(1,2);
+    glUseProgram(textSP); glUniform1i(0,2);
     GenerateAndBindTexture(&inputUIID, GL_RGBA8, UI_W, UI_H, GL_RGBA, GL_UNSIGNED_BYTE, 0x2600/*GL_NEAREST*/, NULL);/*UI Fixed Size Raster*/ glGenFramebuffers(1, &uiFBO); glBindFramebuffer(GL_FRAMEBUFFER, uiFBO); glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, inputUIID);
     glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,inputUIID,0); u32 drawBuffersUI[] = {GL_COLOR_ATTACHMENT0}; glDrawBuffers(1,drawBuffersUI); glBindImageTexture(0,inputUIID,0,GL_FALSE,0,GL_READ_WRITE,GL_RGBA8);/* UI Rendered Color*/
     MinigameInit();
@@ -1861,8 +1861,8 @@ void InitalizeEnvironment() {
     colorBufferID         = MakeSSBO(&colorBufferID,12,MAX_TOTAL_PIXELS*sizeof(u8),NULL,GL_STATIC_DRAW);
     textureOffsetsID      = MakeSSBO(&textureOffsetsID,14,MAXTEX * sizeof(u32),NULL,GL_STATIC_DRAW);
     textureSizesID        = MakeSSBO(&textureSizesID,15,MAXTEX*2*sizeof(i32),NULL,GL_STATIC_DRAW);
-    glUseProgram(shadowmapsSP); glUniform1ui( 9, SHADOW_MAP_SIZE); // Set permanent uniforms on shaders (keeps c in sync with glsl for constants)
-    glUseProgram(chunkSP);      glUniform1ui(23,LIGHT_CNT); glUniform1ui(24,(u32)MAX_LIGHTS_PER_VOXEL); glUniform1i(29,6); glUniform1i(31,9); glUniform1i(36,10);
+    glUseProgram(shadowmapsSP); glUniform1ui( 6, SHADOW_MAP_SIZE); // Set permanent uniforms on shaders (keeps c in sync with glsl for constants)
+    glUseProgram(chunkSP);      glUniform1ui(17,LIGHT_CNT); glUniform1ui(18,(u32)MAX_LIGHTS_PER_VOXEL); glUniform1i(23,6); glUniform1i(25,9); glUniform1i(30,10);
     glUseProgram(ssrSP);        glUniform1i(5,3); glUseProgram(rtSP); glUniform1i(5,3);
     for (int q=0;q<5;++q) { glGenQueries(5,gpuQ[q]); }
     DualLog("SSBO and shadow buffer setup........................................................took %.6f secs\n",get_timed() - initSSBOStart);

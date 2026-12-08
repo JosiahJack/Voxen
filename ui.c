@@ -697,19 +697,19 @@ void DrawSensaroundQuad(i16 x, i16 y, i16 w, i16 h, u8 camViewIdx) {// Draw the 
     glUniformMatrix4fv(2,1,GL_FALSE,vp);
     glUniform1ui(0,0);       /*instanceIndex -> identity modelMatrices[0]*/
     glUniform1ui(1,0);       /*normInstanceIndex*/
-    glUniform3f(10,0.0f,0.0f,1000.0f);/*camPos: fixed far point so viewDir normalization in the shader can't hit a zero length*/
-    glUniform2f(11,0.0f,0.0f);/*worldMin: forces quad voxel lookup into range (quad spans [0,1])*/
-    glUniform1ui(14,0);      /*reflectionsEnabled*/
-    glUniform1ui(15,0);      /*shadowsEnabled*/
-    glUniform1f(16,0.0f);     /*heat*/
-    glUniform1ui(17,1);      /*unlit: skip fog, output albedo straight*/
-    glUniform1ui(19,0);      /*glowIndex*/
-    glUniform1ui(20,0);      /*specIndex*/
-    glUniform1f(27,1.0f);    /*volume: >= 0.05 so alpha isn't discarded*/
-    glUniform2ui(28,(u32)camViews[camViewIdx].width,(u32)camViews[camViewIdx].height);/*camViewSize*/
-    glActiveTexture(GL_TEXTURE6); glBindTexture(GL_TEXTURE_2D,camViewTextures[camViewIdx]); glUniform1i(29,6);/*camViewTex*/
-    glUniform1ui(30,1);      /*useCamView*/
-    glUniform1ui(32,0);      /*useFontAtlas*/
+    glUniform3f(4,0.0f,0.0f,1000.0f);/*camPos: fixed far point so viewDir normalization in the shader can't hit a zero length*/
+    glUniform2f(5,0.0f,0.0f);/*worldMin: forces quad voxel lookup into range (quad spans [0,1])*/
+    glUniform1ui(8,0);      /*reflectionsEnabled*/
+    glUniform1ui(9,0);      /*shadowsEnabled*/
+    glUniform1f(10,0.0f);     /*heat*/
+    glUniform1ui(11,1);      /*unlit: skip fog, output albedo straight*/
+    glUniform1ui(13,0);      /*glowIndex*/
+    glUniform1ui(14,0);      /*specIndex*/
+    glUniform1f(21,1.0f);    /*volume: >= 0.05 so alpha isn't discarded*/
+    glUniform2ui(22,(u32)camViews[camViewIdx].width,(u32)camViews[camViewIdx].height);/*camViewSize*/
+    glActiveTexture(GL_TEXTURE6); glBindTexture(GL_TEXTURE_2D,camViewTextures[camViewIdx]); glUniform1i(23,6);/*camViewTex*/
+    glUniform1ui(24,1);      /*useCamView*/
+    glUniform1ui(26,0);      /*useFontAtlas*/
     i32 wasCull=0,wasDepth=0,wasBlend=0; glGetIntegerv(GL_CULL_FACE,&wasCull); glGetIntegerv(GL_DEPTH_TEST,&wasDepth); glGetIntegerv(GL_BLEND,&wasBlend);
     glDisable(GL_CULL_FACE); glDisable(GL_DEPTH_TEST); glDisable(GL_BLEND);/*blend off for the blit only: the camview target is already opaque, and the chunk shader's unlit path emits a straight alpha that would otherwise blend against the HUD*/
     glDrawArrays(0x4/*GL_TRIANGLES*/,0,6); drawCalls++; uiDrawCalls++; vertsRendered += 6;

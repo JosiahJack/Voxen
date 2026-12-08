@@ -1,50 +1,42 @@
 // composite.glsl - Composite rendered view + UI overlay, custom AA, VHS blur (subtle, magic!), SSR with tapped blur, Procedural skybox w/ stars + saturn + sun + station shield (if on!) that rotate, berserk color hallucinations, EMP screen rolling, fog, infrared grayscale.
 in vec2 TexCoord; out vec4 FragColor;
-
-
-layout(location =  2) uniform uint screenWidth;
-layout(location =  3) uniform uint screenHeight;
-layout(location =  4) uniform sampler2D outputImage;
-layout(location =  5) uniform uint reflectionsEnabled;
-layout(location =  6) uniform uint aaEnabled;
-
-
-layout(location =  9) uniform float berserkTimeRemaining;
-layout(location = 10) uniform float berserkSeedTimestamp;
-layout(location = 11) uniform uint brightnessSetting;
-layout(location = 12) uniform vec3 camRot;
-layout(location = 13) uniform vec3 camPos;
-layout(location = 14) uniform float fov;
-layout(location = 15) uniform float timeVal;
-layout(location = 16) uniform float aspect;
-layout(location = 17) uniform uint skyVisible;
-layout(location = 18) uniform uint planetaryBodiesVisible;
-layout(location = 19) uniform uint groveShieldVisible;
-layout(location = 20) uniform uint stationShieldVisible;
-layout(location = 21) uniform uint empEffectActive;
-
-layout(location = 23) uniform vec3 staticColor;
-
-layout(location = 25) uniform mat3 invViewRot;
-layout(location = 26) uniform int SSR_RES;
-layout(location = 27) uniform sampler2D tex;
-layout(location = 28) uniform float staticIntensity;
-layout(location = 29) uniform uint grayscaleEnabled;
-layout(location = 30) uniform float sunYaw; /*CPU-computed sun yaw phase (rotates smoothly with the same shared clock the chunk sun shadow direction uses); replaces timeVal*skyRotateSpeed so the sky sun and the shadow angle stay bit-exact and rotate without any quantization mismatch*/
-layout(location = 31) uniform sampler2D uiImage;
-layout(location = 32) uniform sampler2D inputDepthID;
-layout(location = 33) uniform mat4 invViewProj;
-layout(location = 37) uniform float healFlashAlpha;
+layout(location =  0) uniform uint screenWidth;
+layout(location =  1) uniform uint screenHeight;
+layout(location =  2) uniform sampler2D outputImage;
+layout(location =  3) uniform uint reflectionsEnabled;
+layout(location =  4) uniform uint aaEnabled;
+layout(location =  5) uniform float berserkTimeRemaining;
+layout(location =  6) uniform float berserkSeedTimestamp;
+layout(location =  7) uniform uint brightnessSetting;
+layout(location =  8) uniform vec3 camRot;
+layout(location =  9) uniform vec3 camPos;
+layout(location = 10) uniform float fov;
+layout(location = 11) uniform float timeVal;
+layout(location = 12) uniform float aspect;
+layout(location = 13) uniform uint skyVisible;
+layout(location = 14) uniform uint planetaryBodiesVisible;
+layout(location = 15) uniform uint groveShieldVisible;
+layout(location = 16) uniform uint stationShieldVisible;
+layout(location = 17) uniform uint empEffectActive;
+layout(location = 18) uniform vec3 staticColor;
+layout(location = 19) uniform mat3 invViewRot;
+layout(location = 20) uniform int SSR_RES;
+layout(location = 21) uniform sampler2D tex;
+layout(location = 22) uniform float staticIntensity;
+layout(location = 23) uniform uint grayscaleEnabled;
+layout(location = 24) uniform float sunYaw; /*CPU-computed sun yaw phase (rotates smoothly with the same shared clock the chunk sun shadow direction uses); replaces timeVal*skyRotateSpeed so the sky sun and the shadow angle stay bit-exact and rotate without any quantization mismatch*/
+layout(location = 25) uniform sampler2D uiImage;
+layout(location = 26) uniform sampler2D inputDepthID;
+layout(location = 27) uniform mat4 invViewProj;
+layout(location = 28) uniform float healFlashAlpha;
 const float vhsBlurAmount=0.5 /* Cannot be overstated just how magical and impactful this setting is.  DO NOT EVER TURN OFF EVER!!  I recant my former statement about avoiding blur at all costs in all scenarios.*/,vhsRadiusMax=3.0,staticBandThickness=0.005,staticScrollSpeed=200.0,WORLDCELL_WIDTH_F=2.56,VOXEL_SIZE=0.32,PI=3.14159265359,aaThreshold=0.05;
-// Simplex noise
 vec3 mod289(vec3 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
 vec2 mod289(vec2 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
 vec3 permute(vec3 x) { return mod289(((x * 34.0) + 1.0) * x); }
-float snoise(vec2 v) {
+float snoise(vec2 v) { // Simplex noise
     const vec4 C=vec4(0.211324865405187,0.366025403784439,-0.577350269189626,0.024390243902439); vec2 i=floor(v+dot(v,C.yy)); vec2 x0=v-i+dot(i,C.xx); vec2 i1=(x0.x>x0.y) ? vec2(1.0,0.0) : vec2(0.0,1.0); vec4 x12=x0.xyxy+C.xxzz; x12.xy-=i1; i=mod289(i); vec3 p=permute(permute(i.y+vec3(0.0,i1.y,1.0))+i.x+vec3(0.0,i1.x,1.0));
     vec3 m=max(0.5-vec3(dot(x0,x0),dot(x12.xy,x12.xy),dot(x12.zw,x12.zw)),0.0); m=m*m; m=m*m; vec3 x=2.0*fract(p*C.www)-1.0; vec3 h=abs(x)-0.5,ox=floor(x + 0.5); vec3 a0=x-ox; m*=1.79284291400159 - 0.85373472095314*(a0*a0 + h*h); vec3 g; g.x=a0.x*x0.x + h.x*x0.y; g.yz=a0.yz*x12.xz + h.yz*x12.yw; return 130.0 * dot(m, g);
 }
-
 float dither(vec2 uv, float scale, float fac, float finalMultiplier) { return fract(snoise(uv * vec2(screenWidth, screenHeight) * 0.5) * 0.025) * finalMultiplier; }
 vec3 reconstructWorldPos(vec2 uv) { float depth = texture(inputDepthID, uv).r; if (depth >= 0.9999) return vec3(0.0);/*invalid*/ vec4 clip = vec4(uv * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0); vec4 world = invViewProj * clip; return world.xyz / world.w; }
 // Cellular noise for star field with density and size variation
@@ -60,7 +52,6 @@ vec3 cellularStar(vec2 uv, float scale, float brightness, float time, float dens
     }
     float star = smoothstep(sizeMod, 0.0, minDist) * brightness * densityMod; return starColor * star;
 }
-
 vec3 starField(vec3 dir, float density, float brightness) { // Star field generation with density variation in polar coordinates
     float theta=atan(dir.z,dir.x);/*Azimuth [0, 2PI] Convert direction to polar coordinates*/ float phi=acos(dir.y);/*Elevation [0, PI]*/ vec2 noiseUV=vec2(theta,phi);/*Use raw polar coords for noise*/ float densityMod=snoise(noiseUV*0.5)*0.5 + 0.5; densityMod=mix(0.0,2.5,densityMod);/*Layered Simplex noise for density variation*/
     float densityMod2=snoise(noiseUV*10.5 + vec2(10.0))*0.5 + 0.5;/*Higher frequency, phase-shifted*/ densityMod=mix(densityMod,0.0,densityMod2*3.2);/*Stronger dark patches*/ return cellularStar(noiseUV,40.0,brightness,timeVal * 0.1,densityMod)*density;
@@ -70,13 +61,11 @@ vec3 milkyWay(vec3 dir) {
     float phi=acos(dir.y)/*Elevation [0, PI]*/,theta=atan(dir.z, dir.x);/*Azimuth [0, 2PI]*/ /*Blend across theta = ±π to avoid seam:*/ vec2 noiseUV=vec2(theta*0.5,phi);/*Scale theta for smoother noise*/ float tiltAngle=60.0*PI/180.0; float phiMilky=abs((phi-tiltAngle*cos(theta))-(0.5*PI+cos(theta*2.0)*0.1)); float intensity=exp(-phiMilky*phiMilky*4.0);
     intensity*=(snoise(noiseUV*0.6)*0.2+0.8); intensity=(smoothstep(0.0,2.0,phi)*smoothstep(0.0,2.0,PI-phi))*(1.0-smoothstep(PI-0.2,PI,abs(theta))*0.5);/*Apply seam + pole fade near ±π*/ vec3 tint=mix(vec3(0.7,0.85,0.7),vec3(1.0,0.95,0.99),clamp(snoise(noiseUV*0.3+vec2(5.0))*0.5+0.5,0.0,1.0)); return vec3(intensity)*tint*0.06+vec3(dither(noiseUV,0.2,0.015,0.01));
 }
-
 vec3 bandedStatic(vec2 uv) {
     float baseThickness = clamp(staticBandThickness, 0.001, 1.0), screenY = uv.y * float(screenHeight), scroll = timeVal * staticScrollSpeed; float thicknessPx = baseThickness * float(screenHeight); float bandCoord = (screenY + scroll) / thicknessPx; float bandIndex = floor(bandCoord); float cluster = snoise(vec2(bandIndex * 0.05, timeVal * 5.2));
     float minGap = 0.1; /*min empty space fraction*/ float maxGap = 0.9; /*max empty space fraction*/ float gapFrac = mix(maxGap, minGap, staticIntensity);  cluster = smoothstep(0.0, 1.0, cluster); cluster = step(gapFrac, cluster); float speck = snoise(uv * 200.0 + timeVal * 10.0) * 0.5 + 0.5; float bandNoiseVal = snoise(vec2(bandIndex * 0.3, uv.x * 5.0 + timeVal * 0.1));
     float intensity = mix(bandNoiseVal, speck, 0.6) * cluster; return staticColor * intensity;
 }
-
 vec3 rgb2hsv(vec3 c) { vec4 K = vec4(0.0, -1.0/3.0, 2.0/3.0, -1.0); vec4 p = mix(vec4(c.bg, K.wz), vec4(c.gb, K.xy), step(c.b, c.g)); vec4 q = mix(vec4(p.xyw, c.r), vec4(c.r, p.yzx), step(p.x, c.r)); float d = q.x - min(q.w, q.y); float e = 1e-10; return vec3(abs(q.z + (q.w - q.y) / (6.0 * d + e)), d / (q.x + e), q.x); }
 vec3 hsv2rgb(vec3 c) { vec3 rgb = abs(mod(c.x * 6.0 + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0; rgb = clamp(rgb, 0.0, 1.0); return c.z * mix(vec3(1.0), rgb, c.y); }
 vec3 applyBerserk(vec3 worldPos, vec3 base) {

@@ -3,8 +3,8 @@ layout(local_size_x = 256) in;
 layout(std430, binding = 18) readonly buffer SrcTris { uint srcWords[]; };
 layout(std430, binding = 19) readonly buffer SrcOrder { uint orderWords[]; };
 layout(std430, binding = 16) buffer RTGeom { uint rtWords[]; };
-layout(location = 3) uniform uint triCount;
-layout(location = 4) uniform uint triWordBase;
-layout(location = 5) uniform uint orderBase;
+layout(location = 0) uniform uint triCount;
+layout(location = 1) uniform uint triWordBase;
+layout(location = 2) uniform uint orderBase;
 uint U16At(uint i) { return (srcWords[i >> 1u] >> ((i & 1u) << 4)) & 0xFFFFu; }
 void main() { uint i = gl_GlobalInvocationID.x; if (i < triCount) { uint j = orderBase + i; uint t = ((orderWords[j >> 1u] >> ((j & 1u) << 4)) & 0xFFFFu) * 3u; uint b = triWordBase + i * 2u; rtWords[b] = U16At(t) | (U16At(t + 1u) << 16); rtWords[b + 1u] = U16At(t + 2u); } }

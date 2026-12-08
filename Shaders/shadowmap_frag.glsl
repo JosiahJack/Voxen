@@ -2,11 +2,11 @@
 in vec3 FragPos;
 in vec2 TexCoord;
 layout(std430,binding=5) buffer ShadowMaps { uint depthData[]; };
-layout(location=3) uniform vec3 lightPos;
-layout(location=6) uniform uint texIndex;
-layout(location=7) uniform uint offsetIntoSSBO;
-layout(location=8) uniform uint isTransparent;
-layout(location=9) uniform uint shadowMapSize;
+layout(location=2) uniform vec3 lightPos;
+layout(location=3) uniform uint texIndex;
+layout(location=4) uniform uint offsetIntoSSBO;
+layout(location=5) uniform uint isTransparent;
+layout(location=6) uniform uint shadowMapSize;
 layout(std430,binding=12) buffer ColorBuffer { uint colors[]; }; // 1D color array (RGBA)
 layout(std430,binding=14) buffer TextureOffsets { uint textureOffsets[]; }; // Starting index in colors for each texture
 layout(std430,binding=15) buffer TextureSizes { ivec2 textureSizes[]; }; // x,y pairs for width and height of textures

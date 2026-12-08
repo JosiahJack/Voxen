@@ -2,7 +2,7 @@
 layout(location = 0) in vec2 inCorner;
 layout(location = 1) in vec2 inUV;
 layout(location = 0) uniform mat4 uViewProj;
-layout(location = 6) uniform vec2 worldMin;
+layout(location = 1) uniform vec2 worldMin;
 layout(std430, binding = 7) readonly buffer CullingData { uint gridCellStates[]; };
 struct TrailInstance { vec4 p0; vec4 p1; vec4 c00; vec4 c01; vec4 c10; vec4 c11; uvec4 data; vec4 vtxExtra; };
 layout(std430, binding = 11) readonly buffer TrailInstanceBlock { TrailInstance instances[4096]; };

@@ -1,42 +1,36 @@
 // chunk_frag.glsl: Generic shader for all world objects
 in vec2 TexCoord; in vec3 Normal; in vec3 FragPos;
-layout(location=0) uniform uint instanceIndex; /*Used by vert shader*/
+/*layout(location=0) uniform uint instanceIndex; Used by vert shader — not redeclared to avoid duplicate explicit uniform locations across stages throwing errors on some GL drivers, e.g. Intel HD 5500, stackoverflow.com/questions/32416889/opengl-explicit-uniform-location-in-different-shader-stages, github.com/KhronosGroup/OpenGL-API/issues/49, and wikis.khronos.org/opengl/Uniform_(GLSL)*/
 layout(location=1) uniform uint normInstanceIndex;
 /*layout(location=2) uniform mat4 viewProjection; Used by vert shader */
-
-
-
-layout(location=6) uniform mat4 sunShadowMatrix; /* sunlight ortho shadowmap matrix*/
-
-
-
-layout(location=10) uniform vec3 camPos;
-layout(location=11) uniform vec2 worldMin;
-layout(location=12) uniform vec3 fogColor;
-layout(location=13) uniform uint useStrengthMod;
-layout(location=14) uniform uint reflectionsEnabled;
-layout(location=15) uniform uint shadowsEnabled;
-layout(location=16) uniform float heat;
-layout(location=17) uniform uint unlit;
-layout(location=18) uniform uint texIndex;
-layout(location=19) uniform uint glowIndex;
-layout(location=20) uniform uint specIndex;
-layout(location=21) uniform uint sunEnabled;
-layout(location=22) uniform float fogInvDist;
-layout(location=23) uniform uint lightCount; // LIGHT_CNT constant
-layout(location=24) uniform uint maxLightsPerVoxel; // MAX_LIGHTS_PER_VOXEL constant
-layout(location=25) uniform uint constIndex;
-layout(location=26) uniform vec3 sunDirection;
-layout(location=27) uniform float volume;
-layout(location=28) uniform uvec2 camViewSize;
-layout(location=29) uniform sampler2D camViewTex;
-layout(location=30) uniform uint useCamView;
-layout(location=31) uniform sampler2D fontAtlas;
-layout(location=32) uniform uint useFontAtlas;
-layout(location=33) uniform vec2 hopperDeathEffect; // x: red tint, y: normalized magenta rim strength
-layout(location=34) uniform uint isCyberspace;
-layout(location=35) uniform float fogDensityScale;
-layout(location=36) uniform sampler2DShadow sunShadowMap;
+layout(location=3) uniform mat4 sunShadowMatrix; /* sunlight ortho shadowmap matrix*/
+layout(location=4) uniform vec3 camPos;
+layout(location=5) uniform vec2 worldMin;
+layout(location=6) uniform vec3 fogColor;
+layout(location=7) uniform uint useStrengthMod;
+layout(location=8) uniform uint reflectionsEnabled;
+layout(location=9) uniform uint shadowsEnabled;
+layout(location=10) uniform float heat;
+layout(location=11) uniform uint unlit;
+layout(location=12) uniform uint texIndex;
+layout(location=13) uniform uint glowIndex;
+layout(location=14) uniform uint specIndex;
+layout(location=15) uniform uint sunEnabled;
+layout(location=16) uniform float fogInvDist;
+layout(location=17) uniform uint lightCount; // LIGHT_CNT constant
+layout(location=18) uniform uint maxLightsPerVoxel; // MAX_LIGHTS_PER_VOXEL constant
+layout(location=19) uniform uint constIndex;
+layout(location=20) uniform vec3 sunDirection;
+layout(location=21) uniform float volume;
+layout(location=22) uniform uvec2 camViewSize;
+layout(location=23) uniform sampler2D camViewTex;
+layout(location=24) uniform uint useCamView;
+layout(location=25) uniform sampler2D fontAtlas;
+layout(location=26) uniform uint useFontAtlas;
+layout(location=27) uniform vec2 hopperDeathEffect; // x: red tint, y: normalized magenta rim strength
+layout(location=28) uniform uint isCyberspace;
+layout(location=29) uniform float fogDensityScale;
+layout(location=30) uniform sampler2DShadow sunShadowMap;
 struct Light { vec3 pos; float intensity; vec3 col; uint lflags; float range; float spotAng; float maxIntensity; float minIntensity; vec4 spotDir; };
 layout(location=0) out vec4 outAlbedo;   // GL_COLOR_ATTACHMENT0
 layout(location=1) out vec4 outSpecular; // GL_COLOR_ATTACHMENT1
