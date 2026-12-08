@@ -29,7 +29,6 @@ bool VoxelOrNeighborVisible(float x, float z) {
     if (CellVisible(x,z - 1.30)) return true;
     return false;
 }
-
 void GetCubemapSampleCoord(vec3 toLight, uint shadowIndex, out uint faceOff, out vec2 tc) {
     vec3 a = abs(toLight);
     float mx = step(a.y,a.x) * step(a.z,a.x);
@@ -48,10 +47,8 @@ void GetCubemapSampleCoord(vec3 toLight, uint shadowIndex, out uint faceOff, out
     faceOff = (shadowIndex * shadSizeSqd * 6u) + (face * shadSizeSqd);
     tc = uv * float(shadowMapSize);
 }
-
 void main() {
     if (gl_GlobalInvocationID.x >= WORLD_X_VOXELCOUNT || gl_GlobalInvocationID.y >= WORLD_X_VOXELCOUNT) return;
-
     uint voxelIndex = (gl_GlobalInvocationID.y * WORLD_X_VOXELCOUNT) + gl_GlobalInvocationID.x;
     uint baseOffset = voxelIndex * maxLightsPerVoxel;
     float vx = voxMinCtr.x + float(gl_GlobalInvocationID.x) * VOXEL_SIZE; float vz = voxMinCtr.y + float(gl_GlobalInvocationID.y) * VOXEL_SIZE; float vy = 0.0;
@@ -61,7 +58,6 @@ void main() {
     bool needsLights = VoxelOrNeighborVisible(vx, vz);
     if (!needsLights && reflectionSetting == 2u && distToCamSq <= 32.0*32.0) needsLights = true; // Include lights behind player that raytraced reflectons will need.
     if (!needsLights) { voxelLightListCounts[voxelIndex] = 0u; return; }
-
     uint count = 0u; uint weakestSlot = 0u; float weakestScore = 1e38;
     for (uint lightIdx = 0u; lightIdx < loadedLights; ++lightIdx) {
         vec3 lpos = lights[lightIdx].pos;
@@ -69,7 +65,6 @@ void main() {
         float distSq = dx*dx + dz*dz; if (distSq >= range*range) continue;
         float intensity = lights[lightIdx].intensity; if (intensity < 0.1) continue;
         if (!CellVisible(lx, lz) && !(reflectionSetting == 2u && (lx - camPos.x)*(lx - camPos.x) + (lz - camPos.z)*(lz - camPos.z) <= 32.0*32.0)) continue;/*RT-only: lights near camera but in non-visible cells still light raytraced hits; SSR (1) skips this entirely*/
-
         if (count < maxLightsPerVoxel) {
             uniqueLightLists[baseOffset + count] = lightIdx;
             if (intensity < weakestScore) { weakestScore = intensity; weakestSlot = count; }
@@ -83,6 +78,5 @@ void main() {
             }
         }
     }
-
     voxelLightListCounts[voxelIndex] = count;
 }

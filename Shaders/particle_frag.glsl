@@ -9,12 +9,7 @@ layout(location = 11) uniform vec2 uViewportSize;
 layout(location = 12) uniform float uNear;
 layout(location = 13) uniform float uFar;
 layout(location = 7) uniform int uBlendMode;
-in vec2 vUV;
-in vec4 vColor;
-in float vViewDist;
-in float vSoftness;
-flat in uint vFlags;
-flat in uint vTexIndex;
+in vec2 vUV; in vec4 vColor; in float vViewDist; in float vSoftness; flat in uint vFlags; flat in uint vTexIndex;
 out vec4 outColor;
 vec4 getParticleTextureColor(ivec2 texCoord, int texSizeX) { uint pixelOffset=textureOffsets[vTexIndex]+uint(texCoord.y)*uint(texSizeX)+uint(texCoord.x); uint localOffset=pixelOffset & 3u; return unpackUnorm4x8(texturePalettes[texturePaletteOffsets[vTexIndex] + (((colors[pixelOffset>>2u])>>(localOffset<<3u))&0xFFu)]); }
 float linearizeSceneDepth(vec2 screenUV) { float rawDepth = texture(uSceneDepth, screenUV).r; float ndcZ = rawDepth * 2.0 - 1.0; return (2.0 * uNear * uFar) / (uFar + uNear - ndcZ * (uFar - uNear)); }

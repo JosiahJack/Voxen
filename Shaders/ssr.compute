@@ -10,10 +10,7 @@ layout(location=2) uniform int SSR_RES;
 layout(location=3) uniform vec3 camPos;
 layout(location=4) uniform mat4 viewProjection;
 layout(location=5) uniform sampler2D inputDepthID;
-layout(location=6) uniform mat4 invViewProj; /*
-layout(location=7) some weird
-layout(location=8) padding apparently, so say some docs anyhow
-layout(location=9) */
+layout(location=6) uniform mat4 invViewProj;
 vec3 DecodeOctahedral(vec2 enc) { vec2 encN = enc * 2.0 - 1.0; vec3 n = vec3(encN, 1.0 - abs(encN.x) - abs(encN.y)); n.xy -= max(-n.z, 0.0) * vec2(n.x >= 0.0 ? 1.0 : -1.0, n.y >= 0.0 ? 1.0 : -1.0); return normalize(n); }
 vec3 reconstructWorldPos(vec2 uv) { vec3 retval = vec3(0.0); float depth = texture(inputDepthID, uv).r; if (depth < 0.9999) { vec4 clip = vec4(uv * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0); vec4 world = invViewProj * clip; retval = world.xyz / world.w; } return retval; }
 const float MAX_THICKNESS = 1.2;

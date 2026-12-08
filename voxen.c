@@ -1132,11 +1132,6 @@ INLINE u8 FaceMaskFromViewer(V3 d, V3 fdir, float r) {
     if (fdir.z >= 0.0f) { if (T > 0.0f) { m |= 16; } if (T > rz) { m |= 32; } } else { if (T > 0.0f) { m |= 32; } if (T > rz) { m |= 16; } }    return m;
 }
 typedef struct { u32 sortKey; u16 instanceIdx; u8 faceMask; } SortedMesh;
-static u16 AddShadMsh(SortedMesh *sm, u16 i, float *ps, u32 *is, bool *moved, u8 fm) {
-    V3 sc = World.scale[i]; 
-    if (vabs(sc.x) + vabs(sc.y) + vabs(sc.z) >= 0.1f) { Entity* e = &World.instances[i]; u16 mi = ((instanceIsLODArray[i] || Sys_Settings.ModelDetail < 1u) && e->lodIndex < mdlsCnt ? e->lodIndex : e->modelIndex); *sm = (SortedMesh){((u32)mi << 16) | e->texIndex,i,fm}; *is += i + sm->sortKey; *ps += World.position[i].x + World.position[i].y + World.position[i].z; if ((e->entflags & EF_MOVING) && !IdxIsNPC(e->index)) { *moved = true; } return 1u; }
-    return 0u;
-}
 INLINE void PackShadowCaster(i32 i,u16 j) { sc_origIdx[i]=j; sc_posX[i]=World.position[j].x; sc_posY[i]=World.position[j].y; sc_posZ[i]=World.position[j].z; sc_radius[i]=World.radius[j]; sc_shadRadius[i]=World.radius[j] * 2.0f; }
 __attribute__((hot, target("avx2,fma"))) void RenderShadowmaps() {
     double shadowStartTime = get_timed(); V3 playerPos=World.position[PLAYER1], pf=World.instances[PLAYER1].forward; u16 numCandidates=0; i32 numCasters=0;
@@ -1216,16 +1211,16 @@ __attribute__((hot, target("avx2,fma"))) void RenderShadowmaps() {
             _mm256_store_ps((float*)laneFaceView, _mm256_or_ps(_mm256_or_ps(faceTwo, faceSecond), faceThird));
             const __m256 valid = _mm256_and_ps(inRange, anyFace);
             unsigned mask = (unsigned)_mm256_movemask_ps(valid);
-            while (mask) { int bit = __builtin_ctz(mask); mask &= mask - 1; if (unlikely(nearbyMeshCount >= SHADOW_NEARMESH_MAX)) { DualLogWarn("Shadowmapping ran out of nearMeshes at %u!  Skipping some renderables for light %u!\n", SHADOW_NEARMESH_MAX, lightIdx); k = numCastersAligned; break; } u16 instIdx = sc_origIdx[k + bit]; nearbyMeshCount += AddShadMsh(&localMeshes[nearbyMeshCount],instIdx,&posSum,&idSum,&anyMoved,(u8)laneFaceView[bit]); }
+            while (mask) { int bit = __builtin_ctz(mask); mask &= mask - 1; if (unlikely(nearbyMeshCount >= SHADOW_NEARMESH_MAX)) { DualLogWarn("Shadowmapping ran out of nearMeshes at %u!  Skipping some renderables for light %u!\n", SHADOW_NEARMESH_MAX, lightIdx); k = numCastersAligned; break; } u16 instIdx = sc_origIdx[k + bit]; V3 sc = World.scale[instIdx]; if (vabs(sc.x) + vabs(sc.y) + vabs(sc.z) >= 0.1f) { Entity* e = &World.instances[instIdx]; u16 mi = ((instanceIsLODArray[instIdx] || Sys_Settings.ModelDetail < 1u) && e->lodIndex < mdlsCnt ? e->lodIndex : e->modelIndex); localMeshes[nearbyMeshCount] = (SortedMesh){((u32)mi << 16) | e->texIndex,instIdx,(u8)laneFaceView[bit]}; idSum += instIdx + localMeshes[nearbyMeshCount].sortKey; posSum += World.position[instIdx].x + World.position[instIdx].y + World.position[instIdx].z; if ((e->entflags & EF_MOVING) && !IdxIsNPC(e->index)) { anyMoved = true; } ++nearbyMeshCount; } }
         }
         if (nearbyMeshCount < SHADOW_NEARMESH_MAX) {
             for (; k < numCasters; ++k) {
                 V3 d = V3_AsubB(World.position[sc_origIdx[k]], lpos); float distToLightSqrd = V3_dot(d,d); float radSum = (effectiveRadius + World.radius[sc_origIdx[k]]); if (distToLightSqrd >= radSum * radSum) { continue; } u8 faceMaskScalar = GetCubemapFaceMask(d, World.radius[sc_origIdx[k]] * 2.0f); if (faceMaskScalar == 0) { continue; }
-                u16 instIdx = sc_origIdx[k]; nearbyMeshCount += AddShadMsh(&localMeshes[nearbyMeshCount],instIdx,&posSum,&idSum,&anyMoved,faceMaskScalar); if (nearbyMeshCount >= SHADOW_NEARMESH_MAX) { DualLogWarn("Shadowmapping ran out of nearMeshes at %u!  Skipping some renderables for light %u!\n", SHADOW_NEARMESH_MAX, lightIdx); break; }
+                u16 instIdx = sc_origIdx[k]; V3 sc = World.scale[instIdx]; if (vabs(sc.x) + vabs(sc.y) + vabs(sc.z) >= 0.1f) { Entity* e = &World.instances[instIdx]; u16 mi = ((instanceIsLODArray[instIdx] || Sys_Settings.ModelDetail < 1u) && e->lodIndex < mdlsCnt ? e->lodIndex : e->modelIndex); localMeshes[nearbyMeshCount] = (SortedMesh){((u32)mi << 16) | e->texIndex,instIdx,faceMaskScalar}; idSum += instIdx + localMeshes[nearbyMeshCount].sortKey; posSum += World.position[instIdx].x + World.position[instIdx].y + World.position[instIdx].z; if ((e->entflags & EF_MOVING) && !IdxIsNPC(e->index)) { anyMoved = true; } ++nearbyMeshCount; } if (nearbyMeshCount >= SHADOW_NEARMESH_MAX) { DualLogWarn("Shadowmapping ran out of nearMeshes at %u!  Skipping some renderables for light %u!\n", SHADOW_NEARMESH_MAX, lightIdx); break; }
             }
         }
         if (nearbyMeshCount == 0) { shadowmapIndirectionList[lightIdx] = LIGHT_CNT; if (slotNew) { shadowSlot[lightIdx] = U16_MAX; shadowNextSlot--; } continue; }
-        bool contentDirty = (anyMoved || posSum != shadowPosSum[lightIdx] || idSum != shadowIdSum[lightIdx] || slot == U16_MAX);
+        bool contentDirty = true;//(anyMoved || posSum != shadowPosSum[lightIdx] || idSum != shadowIdSum[lightIdx] || slot == U16_MAX);
         u8 needFaces = (u8)(faceMask & ~shadowFaces[lightIdx]);
         if (contentDirty || needFaces) {
             for (u16 j=1;j<nearbyMeshCount;++j) { SortedMesh key = localMeshes[j]; int sk = (int)j - 1; while (sk >= 0 && localMeshes[sk].sortKey > key.sortKey) { localMeshes[sk + 1] = localMeshes[sk]; --sk; } localMeshes[sk + 1] = key; }
@@ -1326,7 +1321,7 @@ void DrawEntity(Entity* e, u16 i, u16 constIndex, u16 tex, u16* curN, u16* curT,
         glUniform1ui(25,constIndex);
         float vol = (constIndex == 21 || constIndex == 22) ? vmax(0.02f, cyberWallFade[i]) : 0.0f; if (*curV != vol) { *curV = vol; glUniform1f(27, vol); }
         glUniform1ui(13,(tex==36||tex==887) ? 1u : 0u);
-        if (grayscaleEnabled) { float npcHeat = IdxIsNPC(constIndex) ? ((constIndex==419 || constIndex==422 || constIndex==424 || constIndex==429 || constIndex==430 || constIndex==431 || constIndex==433 || constIndex==437 || constIndex==438 || constIndex==441) ? 1.5f : 4.0f) : 0.0f; glUniform1f(9,npcHeat); }
+        if (grayscaleEnabled) { float npcHeat = IdxIsNPC(constIndex) ? ((constIndex==419 || constIndex==422 || constIndex==424 || constIndex==429 || constIndex==430 || constIndex==431 || constIndex==433 || constIndex==437 || constIndex==438 || constIndex==441) ? 1.5f : 4.0f) : 0.0f; glUniform1f(16,npcHeat); }
         glUniform1ui(30,e->camView < camViewCount ? 1u : 0u);
         if(e->camView < camViewCount) { glActiveTexture(GL_TEXTURE6); glBindTexture(GL_TEXTURE_2D,camViewTextures[e->camView]); glUniform2ui(28,camViews[e->camView].width,camViews[e->camView].height); }
         if((*curN) != (norm)) { *curN=norm; glUniform1ui( 1,(u32)norm); }
@@ -1358,10 +1353,10 @@ static __attribute__((hot)) void Render(bool camView, u8 camViewIdx) {
     ExtractFrustumPlanes(viewProj, playerFrustumPlanes);
     glBindVertexArray(chunkVAO);/*Common vao for RenderDynamicShadowmaps and Rasterized Geometry*/
     glEnable(GL_DEPTH_TEST);
-    bool sunActive = !camView && likely(Sys_Settings.Shadows > 0u) && ((gridCellStates[playerCellIdx] & CELL_SEES_SUN) && World.curLev != LEVEL_CYBERSPACE)/*Sun visible*/;
-    if (sunActive && sunShadowFBO == 0u) { InitSunShadowmap(); }
+    bool sunEnabled = !camView && likely(Sys_Settings.Shadows > 0u) && ((gridCellStates[playerCellIdx] & CELL_SEES_SUN) && World.curLev != LEVEL_CYBERSPACE)/*Sun visible*/;
+    if (sunEnabled && sunShadowFBO == 0u) { InitSunShadowmap(); }
     glBeginQuery(0x88BF/*GL_TIME_ELAPSED*/, gpuQ[gpuQFrame][0]);
-    if (likely(Sys_Settings.Shadows > 0u) && !camView) { glDisable(GL_DEPTH_TEST); RenderShadowmaps(); glEnable(GL_DEPTH_TEST); if (sunActive) { RenderSunShadowmap(); } }
+    if (likely(Sys_Settings.Shadows > 0u) && !camView) { glDisable(GL_DEPTH_TEST); RenderShadowmaps(); glEnable(GL_DEPTH_TEST); if (sunEnabled) { RenderSunShadowmap(); } }
     glEndQuery(0x88BF/*GL_TIME_ELAPSED*/);
     glBeginQuery(0x88BF/*GL_TIME_ELAPSED*/, gpuQ[gpuQFrame][1]);
     double rendStart = get_timed();
@@ -1423,24 +1418,23 @@ static __attribute__((hot)) void Render(bool camView, u8 camViewIdx) {
     glUniformMatrix4fv(2,1,0,viewProj);
     glUniform1ui(25,0u); /*default constIndex*/
     glUniform1ui(32,0u);
-    glUniform1ui(34, (World.curLev == LEVEL_CYBERSPACE) ? 1u : 0u); /*cyberspace: shader uses hardcoded neon directionals, else the sun*/
-    glUniform1ui(37, (u32)(sunActive?1u:0u));
-    if (sunActive) { glUniform3f(38, sunDirection.x, sunDirection.y, sunDirection.z); glUniformMatrix4fv(40, 1, GL_FALSE, sunShadowMatrix); glActiveTexture(GL_TEXTURE10); glBindTexture(GL_TEXTURE_2D, sunShadowTex); glActiveTexture(GL_TEXTURE0); }
+    glUniform1ui(34,(World.curLev == LEVEL_CYBERSPACE) ? 1u : 0u); /*cyberspace: shader uses hardcoded neon directionals, else the sun*/
+    glUniform1ui(21,(u32)(sunEnabled ? 1u : 0u));
+    if (sunEnabled) { glUniform3f(26,sunDirection.x,sunDirection.y,sunDirection.z); glUniformMatrix4fv(6,1,GL_FALSE,sunShadowMatrix); glActiveTexture(GL_TEXTURE10); glBindTexture(GL_TEXTURE_2D,sunShadowTex); glActiveTexture(GL_TEXTURE0); }
     bool grayscaleEnabled = ((World.invP1.hasHardware & HW_INF) && (World.invP1.hardwareIsActive & HW_INF) > 0);
-    glUniform1ui(26,(u32)grayscaleEnabled);
     float fogActual = World.fogColor[World.curLev].a + ((float)World.fogFac / 255.0f); /*Alpha is base density for level.*/
+    glUniform2f(11, World.worldMin_x[World.curLev], World.worldMin_z[World.curLev]);/*Must set every frame since DrawSensaroundQuad changes it when sensaround is active, TODO cache and only update on change?*/
     glUniform3f(12, World.fogColor[World.curLev].r * fogActual,World.fogColor[World.curLev].g * fogActual, World.fogColor[World.curLev].b * fogActual); /*Fog Color(which is density)*/
-    glUniform1f(39, World.curLev == LEVEL_CYBERSPACE ? 1.0f / 190.0f : 1.0f / World.farPlane[World.curLev]);
+    glUniform1f(16,0.0f); // Reset heat for infrared vision
+    glUniform1f(22,World.curLev == LEVEL_CYBERSPACE ? 1.0f / 190.0f : 1.0f / World.farPlane[World.curLev]);
     glUniform1f(35, World.fogColor[World.curLev].a);
     glUniform1ui(14,Sys_Settings.Reflections);
     glUniform1ui(15,Sys_Settings.Shadows);
-    glUniform2f(8, World.worldMin_x[World.curLev], World.worldMin_z[World.curLev]);
     glUniform3f(10,px,py,pz);
     glColorMask(1,1,1,1);
     glDepthMask(0);
     glDepthFunc(0x203/*GL_LEQUAL*/); /*Opaque Pass*/
     currentTexIndex = currentNormIndex = currentGlowIndex = currentSpecIndex = currentModelType = U16_MAX;
-    glUniform1f(9,0.0f); // Reset heat for infrared vision
     float currentVol = -1.0f;
     for (u16 visibleIndex=0;visibleIndex<opaqueCount+tcnt;++visibleIndex) {
         bool alpha=visibleIndex>=opaqueCount; if (visibleIndex==opaqueCount) glDepthMask(1);
@@ -1507,7 +1501,7 @@ static __attribute__((hot)) void Render(bool camView, u8 camViewIdx) {
     glUniform1i(32,3); glUniformMatrix4fv(33,1,0,invViewProj);
     float berserkTimeRemainingNormalized = World.invP1.berserkFinished > 0.0001f ? (World.invP1.berserkFinished - World.pauseRelativeTime) / 20.0f : 0.0f;
     if (World.invP1.berserkFinished < World.pauseRelativeTime && World.invP1.berserkFinished > 0.0001f) { World.invP1.berserkFinished = berserkTimeRemainingNormalized = 0.0f; }
-    glUniform1ui(5,Sys_Settings.Reflections); glUniform1ui(6,Sys_Settings.FXAA); glUniform1f(14,Sys_Settings.FOV); glUniform1ui(22,Sys_Settings.Shadows); glUniform1ui(11,Sys_Settings.Brightness);
+    glUniform1ui(5,Sys_Settings.Reflections); glUniform1ui(6,Sys_Settings.FXAA); glUniform1f(14,Sys_Settings.FOV); glUniform1ui(11,Sys_Settings.Brightness);
     glUniform1f(16,aspect3D);
     glUniform1f(9,(float)berserkTimeRemainingNormalized);
     glUniform1f(10,berserkSeedTime);
@@ -1523,7 +1517,6 @@ static __attribute__((hot)) void Render(bool camView, u8 camViewIdx) {
     glUniform1ui(20,shieldOnType); // Green Shield
     Color3 painStaticColor = cyberStaticAlpha > 0.0f ? (Color3){1.0f,1.0f,1.0f} : World.empStaticAlpha > 0.0f ? (Color3){0.2f,0.5f,1.0f}/*Blue EMP static*/ : (Color3){1.0f,0.0f,0.0f}; /*Static color priority: cyber white > EMP blue > pain red*/
     glUniform3f(23,painStaticColor.r, painStaticColor.g, painStaticColor.b);
-    glUniformMatrix4fv(24,1,0,viewProj);
     glUniformMatrix3fv(25,1,0,invViewRot);
     glUniform1i(27,0);
     glUniform1f(28,vclamp(World.painStaticAlpha + World.empStaticAlpha + cyberStaticAlpha,0.0f,1.0f));
@@ -1869,7 +1862,7 @@ void InitalizeEnvironment() {
     textureOffsetsID      = MakeSSBO(&textureOffsetsID,14,MAXTEX * sizeof(u32),NULL,GL_STATIC_DRAW);
     textureSizesID        = MakeSSBO(&textureSizesID,15,MAXTEX*2*sizeof(i32),NULL,GL_STATIC_DRAW);
     glUseProgram(shadowmapsSP); glUniform1ui( 9, SHADOW_MAP_SIZE); // Set permanent uniforms on shaders (keeps c in sync with glsl for constants)
-    glUseProgram(chunkSP);      glUniform1ui(21, SHADOW_MAP_SIZE); glUniform1f(22, (float)SHADOW_MAP_SIZE); glUniform1ui(23,LIGHT_CNT); glUniform1ui(24,(u32)MAX_LIGHTS_PER_VOXEL); glUniform1ui(11,SHADOW_MAP_SIZE * SHADOW_MAP_SIZE); glUniform1i(29,6); glUniform1i(31,9); glUniform1i(36,10);
+    glUseProgram(chunkSP);      glUniform1ui(23,LIGHT_CNT); glUniform1ui(24,(u32)MAX_LIGHTS_PER_VOXEL); glUniform1i(29,6); glUniform1i(31,9); glUniform1i(36,10);
     glUseProgram(ssrSP);        glUniform1i(5,3); glUseProgram(rtSP); glUniform1i(5,3);
     for (int q=0;q<5;++q) { glGenQueries(5,gpuQ[q]); }
     DualLog("SSBO and shadow buffer setup........................................................took %.6f secs\n",get_timed() - initSSBOStart);

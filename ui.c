@@ -697,11 +697,11 @@ void DrawSensaroundQuad(i16 x, i16 y, i16 w, i16 h, u8 camViewIdx) {// Draw the 
     glUniformMatrix4fv(2,1,GL_FALSE,vp);
     glUniform1ui(0,0);       /*instanceIndex -> identity modelMatrices[0]*/
     glUniform1ui(1,0);       /*normInstanceIndex*/
-    glUniform2f(8,0.0f,0.0f);/*worldMin: forces quad voxel lookup into range (quad spans [0,1])*/
-    glUniform1f(9,0.0f);     /*heat*/
     glUniform3f(10,0.0f,0.0f,1000.0f);/*camPos: fixed far point so viewDir normalization in the shader can't hit a zero length*/
+    glUniform2f(11,0.0f,0.0f);/*worldMin: forces quad voxel lookup into range (quad spans [0,1])*/
     glUniform1ui(14,0);      /*reflectionsEnabled*/
     glUniform1ui(15,0);      /*shadowsEnabled*/
+    glUniform1f(16,0.0f);     /*heat*/
     glUniform1ui(17,1);      /*unlit: skip fog, output albedo straight*/
     glUniform1ui(19,0);      /*glowIndex*/
     glUniform1ui(20,0);      /*specIndex*/

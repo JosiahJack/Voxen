@@ -2,28 +2,31 @@
 in vec2 TexCoord; in vec3 Normal; in vec3 FragPos;
 layout(location=0) uniform uint instanceIndex; /*Used by vert shader*/
 layout(location=1) uniform uint normInstanceIndex;
-layout(location=2) uniform mat4 viewProjection; /* Used by vert shader
-layout(location=3) some weird
-layout(location=4) padding apparently, so say some docs anyhow
-layout(location=5) */
-layout(location=8) uniform vec2 worldMin;
-layout(location=9) uniform float heat;
+/*layout(location=2) uniform mat4 viewProjection; Used by vert shader */
+
+
+
+layout(location=6) uniform mat4 sunShadowMatrix; /* sunlight ortho shadowmap matrix*/
+
+
+
 layout(location=10) uniform vec3 camPos;
-layout(location=11) uniform uint shadSizeSqd; // SHADOW_MAP_SIZE * SHADOW_MAP_SIZE constant
+layout(location=11) uniform vec2 worldMin;
 layout(location=12) uniform vec3 fogColor;
 layout(location=13) uniform uint useStrengthMod;
 layout(location=14) uniform uint reflectionsEnabled;
 layout(location=15) uniform uint shadowsEnabled;
+layout(location=16) uniform float heat;
 layout(location=17) uniform uint unlit;
 layout(location=18) uniform uint texIndex;
 layout(location=19) uniform uint glowIndex;
 layout(location=20) uniform uint specIndex;
-layout(location=21) uniform uint shadowMapSize;
-layout(location=22) uniform float shadowMapSizeF;
+layout(location=21) uniform uint sunEnabled;
+layout(location=22) uniform float fogInvDist;
 layout(location=23) uniform uint lightCount; // LIGHT_CNT constant
 layout(location=24) uniform uint maxLightsPerVoxel; // MAX_LIGHTS_PER_VOXEL constant
 layout(location=25) uniform uint constIndex;
-layout(location=26) uniform uint grayscaleEnabled;
+layout(location=26) uniform vec3 sunDirection;
 layout(location=27) uniform float volume;
 layout(location=28) uniform uvec2 camViewSize;
 layout(location=29) uniform sampler2D camViewTex;
@@ -34,13 +37,6 @@ layout(location=33) uniform vec2 hopperDeathEffect; // x: red tint, y: normalize
 layout(location=34) uniform uint isCyberspace;
 layout(location=35) uniform float fogDensityScale;
 layout(location=36) uniform sampler2DShadow sunShadowMap;
-layout(location=37) uniform uint sunEnabled;
-layout(location=38) uniform vec3 sunDirection;
-layout(location=39) uniform float fogInvDist;
-layout(location=40) uniform mat4 sunShadowMatrix; /* sunlight ortho shadowmap matrix
-layout(location=41) some weird
-layout(location=42) padding apparently, so say some docs anyhow
-layout(location=43)*/
 struct Light { vec3 pos; float intensity; vec3 col; uint lflags; float range; float spotAng; float maxIntensity; float minIntensity; vec4 spotDir; };
 layout(location=0) out vec4 outAlbedo;   // GL_COLOR_ATTACHMENT0
 layout(location=1) out vec4 outSpecular; // GL_COLOR_ATTACHMENT1
@@ -56,7 +52,7 @@ layout(std430,binding=15) buffer TextureSizes { ivec2 textureSizes[]; }; // x,y 
 layout(std430,binding=8) buffer TexturePalettes { uint texturePalettes[]; }; // Palette colors
 layout(std430,binding=9) buffer TexturePaletteOffsets { uint texturePaletteOffsets[]; }; // Palette starting indices for each texture
 float getBlueNoise(ivec2 p) {uint n = (uint(p.x) * 73856093u) ^ (uint(p.y) * 19349663u); n=(n^(n >> 13u))*1274126177u; return float(n & 0xFFu) * 0.00392156862; }// 0.00392156862 == 1.0 / 255.0
-const float VOXEL_SIZE = 0.32; const uint SHADON = 2u;
+const float VOXEL_SIZE = 0.32, shadowMapSizeF/*SHADOW_MAP_SIZEF*/ = 128.0; const uint SHADON = 2u, shadowMapSize/*SHADOW_MAP_SIZE*/ = 128u, shadSizeSqd = 16384u;
 uint GetVoxelIndex(vec3 worldPos) { float offsetX = worldPos.x - worldMin.x; float offsetZ = worldPos.z - worldMin.y; uint voxelX = uint(offsetX / VOXEL_SIZE); uint voxelZ = uint(offsetZ / VOXEL_SIZE); return (voxelZ * 512) + voxelX; }
 const int PCF_SAMPLES = 12; const float invSamples = 1.0 / float(PCF_SAMPLES); const vec2 poissonDisk[PCF_SAMPLES] = vec2[](vec2(0.2085,0.0000),vec2(-0.2663,0.2440),vec2(0.0408,-0.4645),vec2(0.3357,0.4378),vec2(-0.6160,-0.1090),vec2(0.5835,-0.3712),vec2(-0.1952,0.7260),vec2(-0.3722,-0.7167),vec2(0.8076,0.2949),vec2(-0.8401,0.3468),vec2(0.4050,-0.8655),vec2(0.2993,0.9542)); // Golden-angle spiral, 12 taps, wider spread for smoother penumbra without reintroducing center-step issues
 const float SUN_PCF_SCALE = 2.5; /*Sun texels are ~0.03 units (4096^2 over 128 units), so widen the same Poisson scheme a bit to put the sun penumbra in the same world-scale softness family as the point-light taps above. Widen enough to smooth the shadow edge across several light texels, not so wide as to leak light past thin geometry.*/

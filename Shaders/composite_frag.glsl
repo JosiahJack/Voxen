@@ -1,10 +1,14 @@
 // composite.glsl - Composite rendered view + UI overlay, custom AA, VHS blur (subtle, magic!), SSR with tapped blur, Procedural skybox w/ stars + saturn + sun + station shield (if on!) that rotate, berserk color hallucinations, EMP screen rolling, fog, infrared grayscale.
 in vec2 TexCoord; out vec4 FragColor;
+
+
 layout(location =  2) uniform uint screenWidth;
 layout(location =  3) uniform uint screenHeight;
 layout(location =  4) uniform sampler2D outputImage;
 layout(location =  5) uniform uint reflectionsEnabled;
 layout(location =  6) uniform uint aaEnabled;
+
+
 layout(location =  9) uniform float berserkTimeRemaining;
 layout(location = 10) uniform float berserkSeedTimestamp;
 layout(location = 11) uniform uint brightnessSetting;
@@ -18,9 +22,9 @@ layout(location = 18) uniform uint planetaryBodiesVisible;
 layout(location = 19) uniform uint groveShieldVisible;
 layout(location = 20) uniform uint stationShieldVisible;
 layout(location = 21) uniform uint empEffectActive;
-layout(location = 22) uniform uint shadowsEnabled;
+
 layout(location = 23) uniform vec3 staticColor;
-layout(location = 24) uniform mat4 viewProjection;
+
 layout(location = 25) uniform mat3 invViewRot;
 layout(location = 26) uniform int SSR_RES;
 layout(location = 27) uniform sampler2D tex;
@@ -29,10 +33,7 @@ layout(location = 29) uniform uint grayscaleEnabled;
 layout(location = 30) uniform float sunYaw; /*CPU-computed sun yaw phase (rotates smoothly with the same shared clock the chunk sun shadow direction uses); replaces timeVal*skyRotateSpeed so the sky sun and the shadow angle stay bit-exact and rotate without any quantization mismatch*/
 layout(location = 31) uniform sampler2D uiImage;
 layout(location = 32) uniform sampler2D inputDepthID;
-layout(location = 33) uniform mat4 invViewProj; /*
-layout(location = 34) some weird
-layout(location = 35) padding apparently, so say some docs anyhow
-layout(location = 36) */
+layout(location = 33) uniform mat4 invViewProj;
 layout(location = 37) uniform float healFlashAlpha;
 const float vhsBlurAmount=0.5 /* Cannot be overstated just how magical and impactful this setting is.  DO NOT EVER TURN OFF EVER!!  I recant my former statement about avoiding blur at all costs in all scenarios.*/,vhsRadiusMax=3.0,staticBandThickness=0.005,staticScrollSpeed=200.0,WORLDCELL_WIDTH_F=2.56,VOXEL_SIZE=0.32,PI=3.14159265359,aaThreshold=0.05;
 // Simplex noise
